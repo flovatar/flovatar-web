@@ -92,6 +92,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     showTerraKit: false,
     showDustPack: false,
     dustPackWrapperClass: '',
+    showGenesis: null,      // 'standard' | 'deluxe' while a Genesis pack is in the open modal
+    genesisOpening: false,
     activeTab: 'flovatar',
     burnList: Alpine.$persist([]),
     burnRarity: Alpine.$persist(null),
@@ -123,6 +125,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         });
         this.$watch('showPackModal', () => {
             if(!self.showPackModal){
+                self.showGenesis = null;
+                self.genesisOpening = false;
                 self.showPackAnimation = false;
                 self.showPackOpening = false;
                 self.fadePackOpening = false;
@@ -841,6 +845,20 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
                 return !check;
             });
 
+            if(this.showGenesis && this.genesisOpening){ this.loadComponents(); return; }  // already playing
+            if(this.showGenesis){
+                // 2021 opening animation (7.2 s), then the usual fade to the pack contents
+                self.fadePackOpening = false;
+                self.genesisOpening = true;
+                this.$nextTick(() => {
+                    const v = this.$refs.genesisOpen;
+                    if(v){ v.currentTime = 0; v.play().catch(() => null); }
+                });
+                setTimeout(function(){ self.fadePackOpening = true; }, 4700);
+                setTimeout(function(){ self.fadePackCompleted = true; }, 7000);
+                this.loadComponents();
+                return;
+            }
             if(this.showTerraKit){
                 document.getElementById("front_panel_pulse").classList.add('hide')
 
@@ -1182,9 +1200,11 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
             const type = this.packType(pack);
             this.selectedPackType = type;
             this.componentsPackTemp = this.components;
-            if(type == 'flobits' || type == 'terrakit' || type == 'dustpack'){
+            if(type == 'flobits' || type == 'terrakit' || type == 'dustpack' || type == 'standard' || type == 'deluxe'){
                 this.showTerraKit = type == 'terrakit';
                 this.showDustPack = type == 'dustpack';
+                this.showGenesis = (type == 'standard' || type == 'deluxe') ? type : null;
+                this.genesisOpening = false;
                 console.log(pack);
                 console.log(this.showTerraKit);
                 console.log(this.showDustPack);
@@ -1197,6 +1217,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     },
     startPackOpening(){
         this.showPackAnimation = true;
+        if(this.showGenesis){ return; }  // the loop video keeps playing until the tx is sealed
 
         if(this.showTerraKit){
             document.getElementById("pulse1").beginElement()

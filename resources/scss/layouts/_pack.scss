@@ -477,6 +477,25 @@
 
 .modal-pack-box {
     background: #180830;
+    transition: background-color .3s;
+
+    // Genesis Standard / Deluxe: the 2021 videos have an opaque purple background, so the box takes the same colour
+    &.is-genesis {
+        background: #421b8d;
+
+        .genesis-pack {
+            max-width: 1100px;
+            margin: 0 auto;
+
+            video {
+                display: block;
+                width: 100%;
+                height: auto;
+                pointer-events: none;
+            }
+        }
+    }
+
     border: 4px solid #3A1C72;
     border-radius: 8px;
     min-height: 80vh;

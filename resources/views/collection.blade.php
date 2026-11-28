@@ -618,17 +618,24 @@
         <div class="modal-wrapper pack-modal-wrapper jshidden" x-show="showPackModal">
             <div class="modal-content">
                 <div class="modal-inner">
-                    <div class="modal-pack-box">
+                    <div class="modal-pack-box" x-bind:class="showGenesis ? 'is-genesis' : ''">
                         <button x-show="!fadePackOpening" @click.prevent.stop="showPackModal = false" class="close"><i class="icon-cross02"></i></button>
                         <div class="open-pack">
                             <div class="img-pack" x-show="!fadePackCompleted" x-bind:class="fadePackOpening ? 'fade-out' : ''">
-                                <template x-if="showTerraKit">
+                                {{-- Genesis Standard / Deluxe: the original 2021 loop + opening animations (mp4 from the 2021 GIFs) --}}
+                                <template x-if="showGenesis">
+                                    <div class="genesis-pack" data-pack="genesis">
+                                        <video x-show="!genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-loop.mp4'" autoplay loop muted playsinline></video>
+                                        <video x-ref="genesisOpen" x-show="genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-open.mp4'" preload="auto" muted playsinline></video>
+                                    </div>
+                                </template>
+                                <template x-if="!showGenesis && showTerraKit">
                                     @include('partials.pack-terrakit-svg')
                                 </template>
-                                <template x-if="!showTerraKit && showDustPack">
+                                <template x-if="!showGenesis && !showTerraKit && showDustPack">
                                     @include('partials.pack-dust-svg')
                                 </template>
-                                <template x-if="!showTerraKit && !showDustPack">
+                                <template x-if="!showGenesis && !showTerraKit && !showDustPack">
                                     @include('partials.pack-svg')
                                 </template>
                             </div>
