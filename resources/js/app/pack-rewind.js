@@ -67,6 +67,7 @@ Alpine.data('packRewind', (initial) => ({
     needsVerify: false,
     grant: null,           // passkey starting FLOW {enabled, amount, state, txId}
     reveal: {open: false, stage: 'idle', pack: null, items: [], shown: 0},
+    deepLinked: false,
     fmtPrice, fmtNum, fmtDate,
 
     get chapters() { return chapters(this.series); },
@@ -115,6 +116,7 @@ Alpine.data('packRewind', (initial) => ({
             } else {
                 this.owned = [];
             }
+            this.deepLinkOpen();
         } catch (e) {
             console.warn('pack-rewind wallet read failed', e);
         }
@@ -224,6 +226,18 @@ Alpine.data('packRewind', (initial) => ({
         } finally {
             this.busy = '';
         }
+    },
+
+    // /pack-rewind?open=sportvatar-123 (collection page Packs tab): show that pack's reveal dialog once, ready to open
+    deepLinkOpen() {
+        if (this.deepLinked) { return; }
+        const m = /^(flovatar|sportvatar)-(\d+)$/.exec(new URLSearchParams(location.search).get('open') || '');
+        if (!m) { return; }
+        const pack = this.owned.find((p) => p.collection === m[1] && Number(p.packId) === Number(m[2]) && !p.opened);
+        if (!pack) { return; }
+        this.deepLinked = true;
+        history.replaceState(null, '', location.pathname + location.hash);
+        this.openReveal(pack, 'bought');
     },
 
     openReveal(pack, stage = 'bought') {

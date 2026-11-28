@@ -218,6 +218,48 @@ class PackRewindController extends AuthController
         return response()->json(['packs' => $out])->header('Cache-Control', 'private, no-store');
     }
 
+    /**
+     * Unopened packs a wallet holds, read on chain (both collections), with their rewind data. Used by the collection
+     * page's Packs tab (testnet ids are NOT in the mainnet id ranges, so the page can't derive the type from the id).
+     * ?address=0x… → {flovatar: [packJson|{packId}], sportvatar: [...]}
+     */
+    public function owned(Request $request): JsonResponse
+    {
+        $address = strtolower((string) $request->query('address', ''));
+        if (! preg_match('/^0x[0-9a-f]{16}$/', $address)) {
+            return response()->json(['error' => 'Bad address'], 422);
+        }
+        $out = Cache::remember('pack-rewind:owned:'.$address, 10, function () use ($address) {
+            $fl = PackRewind::flovatarContract();
+            $sv = PackRewind::sportvatarContract();
+            $code = "import FlovatarPack from $fl\nimport SportvatarPack from $sv\n"
+                ."access(all) fun main(a: Address): {String: [UInt64]} {\n"
+                ."  return {\"flovatar\": FlovatarPack.getPacks(address: a) ?? [], \"sportvatar\": SportvatarPack.getPacks(address: a) ?? []}\n}";
+            try {
+                $ids = (array) $this->gw()->script($code, [['type' => 'Address', 'value' => $address]]);
+            } catch (Throwable $e) {
+                Log::warning('pack-rewind owned: '.$e->getMessage());
+
+                return null;
+            }
+            $res = [];
+            foreach (['flovatar', 'sportvatar'] as $col) {
+                $list = array_slice(array_map('intval', (array) ($ids[$col] ?? [])), 0, 500);
+                sort($list);
+                $known = $list ? PackRewindPack::where('collection', $col)->whereIn('testnet_id', $list)->get()->keyBy('testnet_id') : collect();
+                $res[$col] = array_map(fn ($id) => isset($known[$id]) ? $this->packJson($known[$id])
+                    : ['collection' => $col, 'packId' => $id, 'series' => null], $list);
+            }
+
+            return $res;
+        });
+        if ($out === null) {
+            return response()->json(['error' => 'Chain read failed'], 503);
+        }
+
+        return response()->json($out)->header('Cache-Control', 'private, no-store');
+    }
+
     /** After an open tx sealed: mark the pack opened (cosmetic; contents already came from the chain). */
     public function opened(Request $request): JsonResponse
     {

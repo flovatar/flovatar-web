@@ -296,7 +296,7 @@
                         <div class="col" x-show="groupCategory('spark', 'common') && sparkCount>0">
                             <a href="#" @click.prevent.stop="groupSpark = false" class="card stack">
                                 <div class="img-hold">
-                                    <img src="/api/image/template/458" alt="spark" />
+                                    <img x-bind:src="tplImg('spark', 458)" alt="spark" />
                                 </div>
                                 <div class="wrap">
                                     <dl>
@@ -316,7 +316,7 @@
                         <div class="col" x-show="groupCategory('boost', 'rare') && rareCount>0">
                             <a href="#" @click.prevent.stop="groupBoosterRare = false" class="card stack rare">
                                 <div class="img-hold">
-                                    <img src="/api/image/template/75" alt="rare booster"  />
+                                    <img x-bind:src="tplImg('rare', 75)" alt="rare booster"  />
                                 </div>
                                 <div class="wrap">
                                     <dl>
@@ -336,7 +336,7 @@
                         <div class="col" x-show="groupCategory('boost', 'epic') && epicCount>0">
                             <a href="#" @click.prevent.stop="groupBoosterEpic = false" class="card stack epic">
                                 <div class="img-hold">
-                                    <img src="/api/image/template/73" alt="epic booster" />
+                                    <img x-bind:src="tplImg('epic', 73)" alt="epic booster" />
                                 </div>
                                 <div class="wrap">
                                     <dl>
@@ -356,7 +356,7 @@
                         <div class="col" x-show="groupCategory('boost', 'legendary') && legendaryCount>0">
                             <a href="#" @click.prevent.stop="groupBoosterLegendary = false" class="card stack legendary">
                                 <div class="img-hold">
-                                    <img src="/api/image/template/74" alt="legendary booster" />
+                                    <img x-bind:src="tplImg('legendary', 74)" alt="legendary booster" />
                                 </div>
                                 <div class="wrap">
                                     <dl>
@@ -443,8 +443,26 @@
                         <template x-for="pack in packs" :key="pack">
                             @include('partials.pack')
                         </template>
+                        {{-- Pack Rewind (testnet): Sportvatar packs next to the Flovatar ones; opened on /pack-rewind --}}
+                        <template x-for="sp in sportPacks" :key="'sv' + sp.packId">
+                            <div class="col" data-rewind="sv-pack">
+                                <a x-bind:href="isCollectionOwner() ? sportPackUrl(sp) : '#'" @click="if(!isCollectionOwner()){ $event.preventDefault(); }" class="card" x-bind:class="sportPackClass(sp)">
+                                    <div class="img-hold">
+                                        <img x-bind:src="sp.art || '/images/pack-rewind/sv-common.svg'" x-bind:alt="sp.title || 'Sportvatar pack'" />
+                                    </div>
+                                    <div class="wrap">
+                                        <dl>
+                                            <dt>Mint</dt>
+                                            <dd x-text="'#' + sp.packId"></dd>
+                                            <dt>Type</dt>
+                                            <dd x-text="sp.title ? sp.title.replace(/ Pack$/, '') : 'Sportvatar'"></dd>
+                                        </dl>
+                                    </div>
+                                </a>
+                            </div>
+                        </template>
                     </div>
-                    <div x-show="packs.length == 0">
+                    <div x-show="packCountTotal() == 0">
                         <span class="no-results-msg">No Packs yet. Please wait for our next drop to buy some!</span>
                     </div>
                 </div>

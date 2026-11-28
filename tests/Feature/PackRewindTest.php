@@ -226,4 +226,27 @@ class PackRewindTest extends TestCase
         $this->assertSame('sent', $this->svc($sent)->grant($a, $this->req())->status);
         $this->assertSame(1, PasskeyFlowGrant::count());
     }
+
+    public function test_owned_reads_both_collections_on_chain_with_rewind_series(): void
+    {
+        config(['pack_rewind.sportvatar.contract' => '0xc80df59e5354ca8a']);
+        $this->routes();
+        PackRewindPack::create(['collection' => 'flovatar', 'series' => 'flobit-s2', 'mainnet_id' => 9800, 'testnet_id' => 9792,
+            'name' => 'Flobit S2', 'price' => '39', 'contents' => []]);
+        PackRewindPack::create(['collection' => 'sportvatar', 'series' => 'sv-s1-rare', 'mainnet_id' => 13621, 'testnet_id' => 13494,
+            'name' => 'S1 Rare', 'price' => '9', 'contents' => []]);
+        $arr = fn (array $ids) => ['type' => 'Array', 'value' => array_map(fn ($i) => ['type' => 'UInt64', 'value' => (string) $i], $ids)];
+        $cdc = ['type' => 'Dictionary', 'value' => [
+            ['key' => ['type' => 'String', 'value' => 'flovatar'], 'value' => $arr([9792, 5])],
+            ['key' => ['type' => 'String', 'value' => 'sportvatar'], 'value' => $arr([13494])],
+        ]];
+        \Illuminate\Support\Facades\Http::fake(['*/v1/scripts*' => \Illuminate\Support\Facades\Http::response('"'.base64_encode(json_encode($cdc)).'"')]);
+
+        $r = $this->getJson('/api/pack-rewind/owned?address=0x10203edde26caec2')->assertOk();
+        $this->assertSame([5, 9792], array_column($r->json('flovatar'), 'packId'));
+        $this->assertNull($r->json('flovatar.0.series'));              // pre-rewind test pack: plain card
+        $this->assertSame('flobit-s2', $r->json('flovatar.1.series')); // testnet id 9792 would be "Deluxe" by mainnet ranges
+        $this->assertSame('sv-s1-rare', $r->json('sportvatar.0.series'));
+        $this->getJson('/api/pack-rewind/owned?address=nope')->assertStatus(422);
+    }
 }
