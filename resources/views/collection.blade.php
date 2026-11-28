@@ -625,8 +625,8 @@
                                 {{-- Genesis Standard / Deluxe: the original 2021 loop + opening animations (mp4 from the 2021 GIFs) --}}
                                 <template x-if="showGenesis">
                                     <div class="genesis-pack" data-pack="genesis">
-                                        <video x-show="!genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-loop.mp4'" autoplay loop muted playsinline></video>
-                                        <video x-ref="genesisOpen" x-show="genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-open.mp4'" preload="auto" muted playsinline></video>
+                                        <video x-show="!genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-loop.mp4?v=2'" autoplay loop muted playsinline></video>
+                                        <video x-ref="genesisOpen" x-show="genesisOpening" x-bind:src="'/images/pack-genesis/' + showGenesis + '-open.mp4?v=2'" preload="auto" muted playsinline></video>
                                     </div>
                                 </template>
                                 <template x-if="!showGenesis && showTerraKit">
