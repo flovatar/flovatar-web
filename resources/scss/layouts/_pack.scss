@@ -480,8 +480,9 @@
     transition: background-color .3s;
 
     // Genesis Standard / Deluxe: the 2021 videos have an opaque purple background, so the box takes the same colour
+    // (browsers render the H.264 purple a few shades off the CSS colour, so the video edges are feathered: no seam)
     &.is-genesis {
-        background: #421b8d;
+        background: #4b1e97;
 
         .genesis-pack {
             max-width: 1100px;
@@ -492,6 +493,10 @@
                 width: 100%;
                 height: auto;
                 pointer-events: none;
+                -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+                -webkit-mask-composite: source-in;
+                mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+                mask-composite: intersect;
             }
         }
     }
