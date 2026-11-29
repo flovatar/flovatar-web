@@ -46,7 +46,7 @@ class ViewCampaign extends ViewRecord
         $hours = $n / max(1, $c->ratePerHour());
 
         return sprintf('%s subscribed recipients at %d/hour: about %s.', number_format($n), $c->ratePerHour(),
-            $hours < 1 ? max(1, (int) round($hours * 60)).' minutes' : round($hours, 1).' hours');
+            $hours < 1 ? trans_choice(':count minute|:count minutes', max(1, (int) round($hours * 60))) : round($hours, 1).' hours');
     }
 
     protected function getHeaderActions(): array
