@@ -3,9 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {CLAIM_LIMITS, MAX_PER_CALL, claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits} from '../../resources/js/app/claim-plan.mjs';
+import {CLAIM_LIMITS, MAX_PER_CALL, claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits, computeLimit, maxFee, txFee,
+    storageReserve, flowCheck, parseStorageError, flowToAdd, feeFromEvents, pageClaimLimit, minFlowToClaim, ceilFlow} from '../../resources/js/app/claim-plan.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const legacy0 = () => fs.readFileSync(path.join(root, 'resources/js/flow/claim-flobits.tx.js'), 'utf8');
 const ME = '0x2a0eccae942667be';
 const KID = '0x989eaeed9ce94cd2';
 const KID2 = '0x1111111111111111';
@@ -108,7 +110,9 @@ test('claim transaction Cadence: argument order matches the planner output; the 
     const tx = fs.readFileSync(path.join(root, 'resources/js/flow/claim-flobits-by-ids.tx.js'), 'utf8');
     assert.match(tx, /transaction\(ids: \[UInt64\], owners: \[Address\], claimWallet: Bool\)/);
     assert.match(tx, /FlovatarInbox\.withdrawFlovatarComponent\(id: ids\[i\], address: owners\[i\]\)/);
-    assert.match(tx, /limit: 9999/);
+    assert.match(tx, /limit: claimLimit\(limit\)/);
+    assert.match(tx, /export async function claimFlobitsByIdsTx\(ids, owners, claimWallet, limit\)/);
+    assert.match(legacy0(), /limit: 9999/);
     const legacy = fs.readFileSync(path.join(root, 'resources/js/flow/claim-flobits.tx.js'), 'utf8');
     assert.match(legacy, /count < UInt32\(20\)/);
     assert.match(legacy, /transaction\(\) \{/);
@@ -120,4 +124,112 @@ test('claimables script returns the per-Flovatar lists the planner reads', () =>
         'childFlovatarComponentCounts', 'childAddressesWithoutComponentCollection', 'listedFlovatarsWithComponents', 'listedFlovatarComponentCounts']) {
         assert.match(s, new RegExp('access\\(all\\) var ' + f + ':'), f);
     }
+});
+
+
+// ---- adaptive compute limits / low-FLOW wallets (fork-measured 2026-11-30, see claim-plan.mjs) ----
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
+const FORK_STORAGE = 2835608;  // bytes of the fork test holder after its claim
+
+test('compute limit = planned cost x 1.5 rounded up, min 1,000, max 9,999', () => {
+    assert.equal(computeLimit(620), 1000);
+    assert.equal(computeLimit(1900), 2850);
+    assert.equal(computeLimit(5100), 7650);
+    assert.equal(computeLimit(6667), 9999);
+    assert.equal(computeLimit(0), 1000);
+    assert.equal(computeLimit('abc'), 1000);
+});
+
+test('Flow fee model: max fee of a limit and fee of the used computation (mainnet FlowFees parameters)', () => {
+    assert.ok(near(maxFee(9999), 0.40006));
+    assert.ok(near(maxFee(1000), 0.0401));
+    assert.ok(near(txFee(406), 0.01634));           // fork: 406 computation charged 0.01634
+    assert.ok(near(storageReserve(FORK_STORAGE), 0.02835608));
+    assert.ok(near(storageReserve(0), 0.001));      // minimum reservation
+});
+
+test('model reproduces the fork-bisected minimum balances (failing below, passing above)', () => {
+    // fork rows (limit, highest failing balance, lowest passing balance, the holder's storage then):
+    // 1 Flovatar @1,000; 5 @2,850; 15 @7,650; 15 @9,999
+    for (const [limit, fail, pass, bytes] of [[1000, 0.068455, 0.068631, 2838513], [2850, 0.142466, 0.142626, 2847721],
+        [7650, 0.334887, 0.335061, 2882510], [9999, 0.428634, 0.428743, 2861050]]) {
+        const min = maxFee(limit) + storageReserve(bytes);
+        assert.ok(min > fail - 0.0002 && min < pass + 0.0002, limit + ': ' + min);
+    }
+});
+
+test('every batch carries its adaptive limit; without wallet FLOW data the batches are the same as before', () => {
+    const entries = Array.from({length: 40}, (_, i) => ({id: 500 + i, owner: ME, count: 1}));
+    const chunks = planClaimChunks({walletCount: 3, entries});
+    assert.deepEqual(chunks.map((c) => c.ids.length), [15, 15, 10]);  // wallet Inbox + 15, then 15, then the rest
+    assert.equal(chunks[0].claimWallet, true);
+    for (const c of chunks) {
+        assert.equal(c.limit, computeLimit(c.cost));
+        assert.ok(c.limit <= 9999 && c.limit >= 1000);
+        assert.equal(c.flowNeeded, null);
+    }
+});
+
+test('low-FLOW wallet: batches shrink until each maximum fee fits; flowNeeded stays within the balance', () => {
+    const entries = Array.from({length: 30}, (_, i) => ({id: 700 + i, owner: ME, count: 1}));
+    const flow = {balance: 0.2, storageUsed: FORK_STORAGE, hasCollection: true};
+    const chunks = planClaimChunks({walletCount: 0, entries}, {}, flow);
+    const normal = planClaimChunks({walletCount: 0, entries});
+    assert.ok(chunks.length > normal.length);
+    const seen = covered(chunks);
+    assert.equal(Object.keys(seen).length, 30);
+    const check = flowCheck(chunks, flow);
+    assert.ok(chunks[0].flowNeeded <= 0.2, 'first batch affordable: ' + chunks[0].flowNeeded);
+    assert.ok(check.batchesAffordable >= 1);
+    assert.ok(maxFee(chunks[0].limit) + storageReserve(FORK_STORAGE) < 0.2);
+});
+
+test('very low FLOW: one Flovatar per transaction and the exact FLOW to add for the cheapest claim', () => {
+    const entries = Array.from({length: 5}, (_, i) => ({id: 900 + i, owner: ME, count: 1}));
+    const flow = {balance: 0.012, storageUsed: FORK_STORAGE, hasCollection: true};
+    const chunks = planClaimChunks({walletCount: 0, entries}, {}, flow);
+    assert.ok(chunks.every((c) => c.ids.length === 1 && c.limit === 1000));
+    const check = flowCheck(chunks, flow);
+    assert.equal(check.ok, false);
+    const min = minFlowToClaim(flow, 5);
+    assert.ok(near(check.minNeeded, ceilFlow(min)));
+    assert.ok(near(check.minAdd, ceilFlow(min - 0.012)));
+    assert.ok(check.minAdd > 0.056 && check.minAdd < 0.06, '' + check.minAdd);  // 0.0401 + 0.0284 + margin - 0.012
+});
+
+test('enough FLOW: plan unchanged and the check is ok', () => {
+    const entries = Array.from({length: 20}, (_, i) => ({id: 100 + i, owner: ME, count: 1}));
+    const flow = {balance: 5, storageUsed: FORK_STORAGE};
+    const a = planClaimChunks({walletCount: 0, entries}, {}, flow);
+    const b = planClaimChunks({walletCount: 0, entries});
+    assert.deepEqual(a.map((c) => c.ids), b.map((c) => c.ids));
+    assert.equal(flowCheck(a, flow).ok, true);
+    assert.equal(flowCheck(a, null).known, false);
+});
+
+test('storage error parsing -> FLOW missing + what to add (incl. the fee the failed transaction charged)', () => {
+    const msg = '[Error Code: 1103] error caused by: 1 error occurred:\n\t* storage limit check failed: [Error Code: 1103] The account with address (27407eda8e2bb47c) uses 2834956 bytes of storage which is over its capacity (495000 bytes). Capacity can be increased by adding FLOW tokens to the account.';
+    const p = parseStorageError(msg);
+    assert.equal(p.account, '0x27407eda8e2bb47c');
+    assert.ok(near(p.shortFlow, (2834956 - 495000) / 1e8));
+    assert.equal(flowToAdd(p, 0.01634), ceilFlow(0.02339956 + 0.01634 + 0.001));
+    assert.equal(parseStorageError('user rejected'), null);
+    assert.equal(flowToAdd(parseStorageError('storage limit check failed'), 0), 0);
+});
+
+test('fee from FCL transaction events; Flovatar page claim limit from its Inbox count', () => {
+    const events = [{type: 'A.f919ee77447b7497.FlowFees.FeesDeducted', data: {amount: '0.01634000', inclusionEffort: '1.0', executionEffort: '0.00000406'}},
+        {type: 'A.921ea449dffec68a.FlovatarInbox.FlovatarWithdrawComponent', data: {}}];
+    assert.ok(near(feeFromEvents(events), 0.01634));
+    assert.equal(feeFromEvents(null), 0);
+    assert.equal(pageClaimLimit(1), 1380);
+    assert.equal(pageClaimLimit(0), 1380);
+    assert.equal(pageClaimLimit(50), Math.ceil((300 + 280 + 2000 + 300) * 1.5));
+    assert.equal(pageClaimLimit(500), pageClaimLimit(50));
+});
+
+test('Flovatar page claim tx takes the limit; the passkey allowlist hash covers only the Cadence (unchanged)', () => {
+    const tx = fs.readFileSync(path.join(root, 'resources/js/flow/claim-flovatar-airdrop.tx.js'), 'utf8');
+    assert.match(tx, /export async function claimFlovatarAirdropTx\(id, limit\)/);
+    assert.match(tx, /limit: computeLimit/);
 });

@@ -1,5 +1,5 @@
 import Alpine from "alpinejs";
-import {claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits} from './claim-plan.mjs';
+import {claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits, flowCheck, flowToAdd} from './claim-plan.mjs';
 
 /*
  * Big wallets (admin 22,683 Flobits; 0xef43… 2,495): every grid was rendered in full (all tabs are x-show, so the hidden
@@ -49,6 +49,11 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     claimables: {},
     // batched Flobit claim in progress / last result (window.claimFlobitsInBatches events)
     claimRun: {kind: '', active: false, done: 0, total: 0, flobits: 0, failed: false, finished: false},
+    // FLOW balance + storage used of the collection owner's wallet (window.getFlowStorage): the claim planner sizes the
+    // batches so each one's maximum network fee fits; flowFailure = a claim failed Flow's storage check (how much to add)
+    flowWallet: null,
+    flowFailure: null,
+    flowAddressCopied: false,
     componentsTemp: [],
     componentSalesTemp: [],
     showPackAnimation: false,
@@ -660,6 +665,27 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     },
     loadClaimables(data){
         this.claimables = data;
+        this.refreshFlowWallet();
+    },
+    refreshFlowWallet(){
+        // read before the claim (not on click: an await before fcl.mutate can make the wallet popup lose the user gesture)
+        if(!this.address || !window.getFlowStorage || !this.isCollectionOwner() || this.isDapperWallet()){
+            return Promise.resolve(null);
+        }
+        const address = this.address;
+        return window.getFlowStorage(address).then((d) => {
+            if(d && address == this.address){
+                this.flowWallet = d;
+            }
+            return d;
+        });
+    },
+    flowStateForPlan(){
+        if(!this.flowWallet){
+            return null;
+        }
+        return {balance: this.flowWallet.balance, storageUsed: this.flowWallet.storageUsed,
+            hasCollection: !(this.claimables && this.claimables.hasComponentCollection === false)};
     },
     loadCollections(data){
         //console.log(data);
@@ -1184,6 +1210,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         }
     },
     claimAirdropFlobits(){
+        this.flowFailure = null;
         this.componentsPackTemp = this.components;
         this.hidePackOpenBtn = true;
         if(this.isDapperWallet()){
@@ -1194,13 +1221,68 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         }
         let chunks = this.ownClaimPlan();
         if(chunks.length == 0){
-            chunks = [{ids: [], owners: [], claimWallet: true, flobits: 0}];
+            chunks = [{ids: [], owners: [], claimWallet: true, flobits: 0, limit: 1000}];
         }
-        window.claimFlobitsInBatches(chunks, {kind: 'own', address: this.address});
+        const check = flowCheck(chunks, this.flowStateForPlan());
+        window.claimFlobitsInBatches(chunks, {kind: 'own', address: this.address, batchesAffordable: check.known ? check.batchesAffordable : null});
     },
     ownClaimPlan(){
         const e = claimEntries(this.claimables);
-        return planClaimChunks({walletCount: e.walletCount, entries: e.own}, window.claimLimits || {});
+        return planClaimChunks({walletCount: e.walletCount, entries: e.own}, window.claimLimits || {}, this.flowStateForPlan());
+    },
+    childClaimPlan(){
+        // the parent pays the fees; the Flobits (and their storage) go to the child accounts
+        return planClaimChunks({walletCount: 0, entries: claimEntries(this.claimables).child}, window.claimLimits || {}, this.flowStateForPlan());
+    },
+    claimFlowCheck(kind){
+        if(this.isDapperWallet() || !this.flowWallet){
+            return {known: false, ok: true, add: 0, minAdd: 0};
+        }
+        return flowCheck(kind == 'child' ? this.childClaimPlan() : this.ownClaimPlan(), this.flowStateForPlan());
+    },
+    fmtFlow(v){
+        const n = parseFloat(v);
+        return Number.isFinite(n) ? n.toFixed(3) : '0.000';
+    },
+    /**
+     * FLOW hint for the claim (kind 'own' | 'child'): after a storage-check failure the exact amount to add; before the
+     * claim a hint when the wallet's FLOW can't pay the network fees (never blocks: some wallets pay the fee for the user).
+     */
+    flowNoticeText(kind){
+        const f = this.flowFailure;
+        if(f && f.kind == kind){
+            if(f.add > 0){
+                return 'Flow needs a little more FLOW in ' + (f.isPayer ? 'your wallet' : 'the wallet ' + f.account)
+                    + ' to pay the network fee and keep its storage: add at least ' + this.fmtFlow(f.add) + ' FLOW'
+                    + (f.balance !== undefined ? ' (it has ' + this.fmtFlow(f.balance) + ')' : '') + ', then press Claim again.';
+            }
+            if(f.known){
+                return 'That claim transaction was too big for your wallet\'s FLOW (' + this.fmtFlow(f.balance) + '). Press Claim again: the next claims are split into smaller transactions it can pay for.';
+            }
+            return 'Flow needs a little more FLOW in your wallet to pay the network fee and keep its storage. Add some FLOW, then press Claim again.';
+        }
+        if(this.claimRun.active){
+            return '';
+        }
+        const c = this.claimFlowCheck(kind);
+        if(!c.known || c.ok){
+            return '';
+        }
+        if(c.minAdd > 0){
+            return 'Your wallet has ' + this.fmtFlow(c.balance) + ' FLOW. Flow needs at least ' + this.fmtFlow(c.minNeeded)
+                + ' FLOW in it to claim (network fee reserve + storage): add at least ' + this.fmtFlow(c.minAdd)
+                + ' FLOW. If your wallet pays network fees for you, you can claim anyway.';
+        }
+        return 'Your wallet\'s FLOW (' + this.fmtFlow(c.balance) + ') pays for ' + c.batchesAffordable + ' of the claim transactions. Add '
+            + this.fmtFlow(c.add) + ' FLOW to claim everything now, or claim what it covers and the rest later.';
+    },
+    copyClaimAddress(){
+        const a = (this.flowFailure && this.flowFailure.account) || this.address;
+        if(navigator.clipboard && a){
+            navigator.clipboard.writeText(a);
+            this.flowAddressCopied = true;
+            setTimeout(() => { this.flowAddressCopied = false; }, 2000);
+        }
     },
     airdropClaimTxCount(){
         if(this.isDapperWallet()){
@@ -1218,9 +1300,11 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         return this.claimables && this.claimables.childAddressesWithoutComponentCollection ? this.claimables.childAddressesWithoutComponentCollection : [];
     },
     claimChildFlobits(){
-        const chunks = planClaimChunks({walletCount: 0, entries: claimEntries(this.claimables).child}, window.claimLimits || {});
+        this.flowFailure = null;
+        const chunks = this.childClaimPlan();
         if(chunks.length > 0){
-            window.claimFlobitsInBatches(chunks, {kind: 'child', address: this.address});
+            const check = flowCheck(chunks, this.flowStateForPlan());
+            window.claimFlobitsInBatches(chunks, {kind: 'child', address: this.address, batchesAffordable: check.known ? check.batchesAffordable : null});
         }
     },
     listedFlobits(){
@@ -1239,10 +1323,29 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     claimFailed(detail){
         this.claimRun = {kind: detail.kind, active: false, done: detail.done, total: detail.total, flobits: detail.flobits, failed: true, finished: false,
             message: ('' + (detail.message || '')).slice(0, 300)};
+        if(detail.storage){
+            this.handleFlowFailure(detail.kind == 'child' ? 'child' : 'own', detail.storage);
+        }
         if(detail.kind != 'child' && detail.done == 0){
             // nothing was claimed: back to the "Open Airdrop Pack" button
             this.showPackAnimation = false;
             this.hidePackOpenBtn = false;
+        }
+    },
+    handleFlowFailure(kind, storage){
+        const payer = ('' + (this.user && this.user.addr ? this.user.addr : this.address)).toLowerCase();
+        const account = (storage.account || '').toLowerCase();
+        const isPayer = !account || account == payer;
+        // a receiving (child) account only needs storage capacity: exactly what the error says is missing
+        this.flowFailure = {kind, account: account || payer, isPayer, add: isPayer ? 0 : flowToAdd(storage, 0)};
+        if(isPayer){
+            // the payer: re-read its FLOW (the failed transaction charged its fee too) and size the smallest next claim
+            this.refreshFlowWallet().then(() => {
+                const c = this.claimFlowCheck(kind);
+                // known balance: the cheapest next claim (one Flovatar, limit 1,000); 0 = the re-planned (smaller) batches fit
+                const add = c.known ? c.minAdd : flowToAdd(storage, 0);
+                this.flowFailure = {kind, account: account || payer, isPayer, add, known: c.known, balance: c.known ? c.balance : undefined};
+            });
         }
     },
     claimProgressText(){

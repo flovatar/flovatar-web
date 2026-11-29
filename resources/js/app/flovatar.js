@@ -59,7 +59,7 @@ Alpine.data('flovatarData', (address, flovatarId, templates, flovatarSales, flov
         window.claimFlovatarDust(this.flovatarId);
     },
     claimAirdrop(){
-        window.claimFlovatarAirdrop(this.flovatarId);
+        window.claimFlovatarAirdrop(this.flovatarId, this.flovatarAirdropCount);
     },
     loadFlovatarClaimables(claimables){
         this.flovatarEarnedDust = claimables.flovatarCommunityDust;

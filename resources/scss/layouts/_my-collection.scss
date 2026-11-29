@@ -1067,3 +1067,16 @@
         }
     }
 }
+
+// FLOW hint next to the linked-accounts Flobit claim (collection.js flowNoticeText)
+.info-box .claim-flow-notice {
+    margin: 12px 0 0;
+
+    p {
+        margin: 0 0 8px;
+    }
+
+    .btn {
+        margin: 0 8px 8px 0;
+    }
+}

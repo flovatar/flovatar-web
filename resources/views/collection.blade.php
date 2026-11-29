@@ -86,7 +86,7 @@
 
                         <div class="btn-wrap">
 
-                            <button x-show="isCollectionOwner()" @click.prevent.stop="showAirdropModal = true" class="btn pink-alt" x-bind:disabled="airdropFlobits() <= 0"><span class="inner" x-text="airdropFlobits() > 0 ? 'Claim all' : 'No airdrops'"><span class="long-label">Claim all Airdrops</span><span class="short-label">Claim</span></span></button>
+                            <button x-show="isCollectionOwner()" @click.prevent.stop="showAirdropModal = true; refreshFlowWallet()" class="btn pink-alt" x-bind:disabled="airdropFlobits() <= 0"><span class="inner" x-text="airdropFlobits() > 0 ? 'Claim all' : 'No airdrops'"><span class="long-label">Claim all Airdrops</span><span class="short-label">Claim</span></span></button>
                         </div>
                     </div>
                 </div>
@@ -164,6 +164,11 @@
                                     <p x-show="isCollectionOwner() && childFlobits() > 0" style="display: none" x-text="childFlobits() + (childFlobits() == 1 ? ' Flobit airdrop waits' : ' Flobit airdrops wait') + ' in the Inbox of ' + childFlobitFlovatars() + (childFlobitFlovatars() == 1 ? ' Flovatar' : ' Flovatars') + ' in those wallets. Claim Flobits sends ' + (childFlobits() == 1 ? 'it' : 'them') + ' to the linked wallet that holds the Flovatar.'"></p>
                                     <p x-show="isCollectionOwner() && childrenWithoutFlobitCollection().length > 0" style="display: none" x-text="'No Flobit collection yet in ' + childrenWithoutFlobitCollection().join(' ') + ': log in once with that wallet on Flovatar to set it up, then claim its Flobits here.'"></p>
                                     <p x-show="claimRun.kind == 'child' && (claimRun.active || claimRun.failed || claimRun.finished)" style="display: none" x-text="claimRun.finished ? ('Delivered ' + claimRun.flobits + ' Flobits to your linked wallets.') : claimProgressText()"></p>
+                                    <div class="claim-flow-notice" x-show="isCollectionOwner() && flowNoticeText('child')" style="display: none">
+                                        <p x-text="flowNoticeText('child')"></p>
+                                        <a href="/get-started#flow" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
+                                        <button type="button" @click.prevent.stop="copyClaimAddress()" class="btn btn-sm pink-alt"><span class="inner" x-text="flowAddressCopied ? 'Address copied' : 'Copy wallet address'"></span></button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -539,6 +544,11 @@
 
                             <p class="claim-progress" x-show="!hidePackOpenBtn && !showPackAnimation && airdropClaimTxCount() > 1" style="display: none" x-text="'Your airdrops are claimed in ' + airdropClaimTxCount() + ' transactions: approve each one in your wallet.'"></p>
                             <p class="claim-progress" x-show="claimRun.kind != 'child' && ((claimRun.total > 1 && claimRun.active) || claimRun.failed)" style="display: none" x-text="claimProgressText()"></p>
+                            <div class="claim-flow-notice" x-show="!showPackAnimation && isCollectionOwner() && flowNoticeText('own')" style="display: none">
+                                        <p x-text="flowNoticeText('own')"></p>
+                                        <a href="/get-started#flow" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
+                                        <button type="button" @click.prevent.stop="copyClaimAddress()" class="btn btn-sm pink-alt"><span class="inner" x-text="flowAddressCopied ? 'Address copied' : 'Copy wallet address'"></span></button>
+                                    </div>
                             <button x-show="!hidePackOpenBtn && !showPackAnimation && !showPackOpening && !fadePackOpening" @click.prevent.stop="claimAirdropFlobits()" class="btn btn-pink btn-lg"><span class="inner">Open Airdrop Pack</span></button>
                             <button x-show="fadePackCompleted" @click.prevent.stop="showAirdropModal = false" class="btn btn-pink btn-lg"><span class="inner">Back to your Collection</span></button>
 
