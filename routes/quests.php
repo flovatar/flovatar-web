@@ -24,6 +24,7 @@ Route::prefix('quests')->name('quests.')->group(function () {
     Route::get('admin/data', [QuestsAdminController::class, 'data'])->name('admin.data')->middleware('throttle:60,1');
     Route::post('admin/claims/{claim}/{action}', [QuestsAdminController::class, 'claimAction'])->name('admin.claim')->whereNumber('claim')->whereIn('action', ['approve', 'reject'])->middleware('throttle:60,1');
     Route::post('admin/accounts/{address}', [QuestsAdminController::class, 'account'])->name('admin.account')->where('address', '0x[0-9a-fA-F]{16}')->middleware('throttle:60,1');
+    Route::post('admin/challenges', [QuestsAdminController::class, 'createChallenge'])->name('admin.challenge.create')->middleware('throttle:20,1');
     Route::post('admin/challenges/{challenge}', [QuestsAdminController::class, 'challenge'])->name('admin.challenge')->whereNumber('challenge')->middleware('throttle:60,1');
     Route::post('admin/settings', [QuestsAdminController::class, 'settings'])->name('admin.settings')->middleware('throttle:30,1');
     Route::post('admin/batches/{batch}/release', [QuestsAdminController::class, 'releaseBatch'])->name('admin.batch.release')->middleware('throttle:10,1');

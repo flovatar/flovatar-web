@@ -26,7 +26,7 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit'];
+    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'takeover', 'pfp', 'puzzle'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
@@ -37,10 +37,17 @@ class Stealth
         'quests' => 'quests.enabled',
         'swap' => 'flovatar.dustSwap.enabled',
         'terrakit' => 'terrakit.check_enabled',
+        'takeover' => 'takeover.legacy_enabled',  // never set: TAKEOVER_MODE only
+        'pfp' => 'takeover.legacy_enabled',       // never set: PFP_TOOL_MODE only
+        'puzzle' => 'takeover.legacy_enabled',    // never set: PUZZLE_MODE only
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */
     public const BUNDLES = ['passkey' => 'p', 'dust_market' => 'm', 'swap' => 's', 'quests' => 'q', 'terrakit' => 't'];
+
+    /** Standalone scripts served by FxAssetController under the same gate, never listed in window.__FX: code => feature.
+     *  k = the takeover layer, j = the avatar overlay tool (own <script> tag, not app.js chunks). */
+    public const LAZY_CHUNKS = ['k' => 'takeover', 'j' => 'pfp'];
 
     /** Paths owned by a feature: in stealth mode anonymous requests without a stealth cookie get a plain 404 before any
      *  session/throttle middleware runs (StealthRoutes). Request::is() patterns. */
@@ -152,7 +159,7 @@ class Stealth
     {
         $f = array_search($code, self::BUNDLES, true);
 
-        return $f === false ? null : $f;
+        return $f === false ? (self::LAZY_CHUNKS[$code] ?? null) : $f;
     }
 
     // ------------------------------------------------------------------ gate

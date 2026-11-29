@@ -63,8 +63,29 @@ class StaticSiteBuilder
                 $shells[$path] = [$def[0], $def[1], $def[2]];
             }
         }
+        foreach (self::configuredShells() as $path => $def) {
+            if ($def[3]) {
+                $shells[$path] = [$def[0], $def[1], $def[2]];
+            }
+        }
 
         return $shells;
+    }
+
+    /**
+     * Flagged shells whose path comes from config (App\Support\Takeover: tool page, hidden code page). Never in the
+     * sitemap. path => [page id, object key, shell?, enabled now?]. A path whose config is missing is not listed.
+     */
+    public static function configuredShells(): array
+    {
+        $out = [];
+        $tool = \App\Support\Takeover::toolPath();
+        $out['/'.$tool] = ['takeover-tool', $tool.'/index.html', false, \App\Support\Takeover::toolEnabled()];
+        if ($code = \App\Support\Takeover::puzzleCode()) {
+            $out['/'.$tool.'/'.$code] = ['takeover-puzzle', $tool.'/'.$code.'/index.html', false, \App\Support\Takeover::puzzleEnabled()];
+        }
+
+        return $out;
     }
 
     public const ITEM_TYPES = ['flovatar' => Flovatar::class, 'flobot' => Flobot::class, 'collectible' => DustCollectible::class];
@@ -132,6 +153,12 @@ class StaticSiteBuilder
         // flag switched off: remove the page object left by an earlier build (no-op when it never existed)
         foreach (self::FLAGGED_SHELLS as $path => $def) {
             if (($only && ! in_array($def[0], $only, true)) || call_user_func($def[3])) {
+                continue;
+            }
+            $this->guard("shell {$def[0]} (off)", fn () => $this->delete($def[1]));
+        }
+        foreach (self::configuredShells() as $def) {
+            if (($only && ! in_array($def[0], $only, true)) || $def[3]) {
                 continue;
             }
             $this->guard("shell {$def[0]} (off)", fn () => $this->delete($def[1]));

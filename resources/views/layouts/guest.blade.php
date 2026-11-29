@@ -85,6 +85,11 @@
     {{-- ĐUST Quests (testnet): static-safe runtime config for resources/js/quests.js --}}
     <script>window.DUST_QUESTS = @json(\App\Support\DustQuests::bootstrap());</script>
 @endif
+@if(\App\Support\Takeover::overlayEnabled())
+    {{-- Takeover layer (TAKEOVER_MODE): standalone script, shadow DOM, never touches wallets (App\Support\Takeover) --}}
+    <script>window.TAKEOVER = @json(\App\Support\Takeover::bootstrap());</script>
+    <script src="/fx/k.js?id={{ \App\Support\Stealth::assetVersion('k.js') }}" defer></script>
+@endif
 @php($fxBundles = \App\Support\Stealth::bundles())
 @if($fxBundles)
     <script>window.__FX = @json($fxBundles);</script>

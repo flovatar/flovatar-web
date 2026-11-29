@@ -350,6 +350,11 @@ if (\App\Support\TerrakitCheck::active()) {
     Route::middleware('stealth:terrakit')->group(__DIR__.'/terrakit.php');
 }
 
+// Takeover layer / avatar overlay tool / hidden code page: TAKEOVER_MODE, PFP_TOOL_MODE, PUZZLE_MODE (App\Support\Takeover).
+if (\App\Support\Takeover::active()) {
+    require __DIR__.'/takeover.php';
+}
+
 // Stealth gate: /__stealth/{secret} sets the signed fl_s cookie (STEALTH_SECRET in .env; ?off=1 clears it).
 // Lazy feature bundles /fx/{code}.js|css (webpack chunks kept OUT of public/, served only to requests that see the feature).
 Route::get('__stealth/{token}', [\App\Http\Controllers\StealthController::class, 'enter'])->where('token', '[A-Za-z0-9_\-]{1,200}');
