@@ -15,23 +15,26 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use UnitEnum;
 
+/** Contact tags (imported groups, sources, interests). Segments filter on them. */
 class TagResource extends Resource
 {
     protected static ?string $model = Tag::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Email';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 
     public static function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                TextInput::make('name')
-                    ->required()
-                    ->maxLength(255),
-            ]);
+        return $schema->components([
+            TextInput::make('name')->required()->maxLength(120)->unique(ignoreRecord: true),
+        ]);
     }
 
     public static function table(Table $table): Table
@@ -39,27 +42,17 @@ class TagResource extends Resource
         return $table
             ->recordTitleAttribute('name')
             ->columns([
-                TextColumn::make('name')
-                    ->searchable(),
+                TextColumn::make('name')->searchable()->sortable(),
+                TextColumn::make('contacts_count')->counts('contacts')->label('Contacts')->sortable(),
+                TextColumn::make('subscribed')->label('Subscribed')
+                    ->state(fn (Tag $record) => $record->contacts()->where('status', 'subscribed')->count()),
             ])
-            ->filters([
-                //
-            ])
-            ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->recordActions([EditAction::make(), DeleteAction::make()])
+            ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])]);
     }
 
     public static function getPages(): array
     {
-        return [
-            'index' => ManageTags::route('/'),
-        ];
+        return ['index' => ManageTags::route('/')];
     }
 }

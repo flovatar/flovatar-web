@@ -17,7 +17,7 @@ class SafetyBreaker
         if (! $campaign->breaker_enabled) {
             return null;
         }
-        $s = $campaign->stats();
+        $s = $campaign->stats(fresh: true);
         $accepted = $s['accepted'];
         if ($accepted < max(1, (int) config('crm.breaker.min_sends', 100))) {
             return null;

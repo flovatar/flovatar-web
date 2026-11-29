@@ -95,8 +95,11 @@ class Campaign extends Model
      * @return array{recipients:int, pending:int, queued:int, sent:int, delivered:int, bounced:int, complained:int,
      *               suppressed:int, failed:int, skipped:int, cancelled:int, opened:int, clicked:int, accepted:int}
      */
-    public function stats(): array
+    public function stats(bool $fresh = false): array
     {
+        if ($this->statsMemo !== null && ! $fresh) {
+            return $this->statsMemo;
+        }
         $by = $this->sends()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status')->map(fn ($n) => (int) $n);
         $s = ['recipients' => (int) $by->sum()];
         foreach (CampaignSend::STATUSES as $status) {
@@ -107,6 +110,9 @@ class Campaign extends Model
         // accepted by the provider (has an email id): the denominator of the breaker rates
         $s['accepted'] = $s['sent'] + $s['delivered'] + $s['bounced'] + $s['complained'] + $s['suppressed'];
 
-        return $s;
+        return $this->statsMemo = $s;
     }
+
+    /** @var array<string, int>|null per-instance memo (a page render reads the counters many times) */
+    private ?array $statsMemo = null;
 }
