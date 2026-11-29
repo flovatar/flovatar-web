@@ -16,7 +16,7 @@ class StealthRoutes
 {
     public function handle(Request $request, Closure $next)
     {
-        foreach (Stealth::PATHS as $feature => $patterns) {
+        foreach (Stealth::paths() as $feature => $patterns) {
             if (! $request->is(...$patterns) || ! Stealth::isStealth($feature)) {
                 continue;
             }

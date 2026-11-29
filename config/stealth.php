@@ -27,6 +27,7 @@ return [
         'takeover' => env('TAKEOVER_MODE'),        // site takeover layer (config/takeover.php; unset = off)
         'pfp' => env('PFP_TOOL_MODE'),             // avatar overlay tool page (config/takeover.php; unset = off)
         'puzzle' => env('PUZZLE_MODE'),            // hidden code page + its code quest (config/takeover.php; unset = off)
+        'pages' => env('PRIVATE_PAGES_MODE'),      // private static pages from storage (config/private_pages.php; unset = off)
     ],
 
     // Secret for /__stealth/{secret} (>= 32 chars; empty = the secret URL is disabled). Also signs the fl_s cookie.
