@@ -26,7 +26,7 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle'];
+    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
@@ -43,6 +43,7 @@ class Stealth
         'takeover' => 'takeover.legacy_enabled',  // never set: TAKEOVER_MODE only
         'pfp' => 'takeover.legacy_enabled',       // never set: PFP_TOOL_MODE only
         'puzzle' => 'takeover.legacy_enabled',    // never set: PUZZLE_MODE only
+        'pages' => 'private_pages.legacy_enabled', // never set: PRIVATE_PAGES_MODE only
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */
@@ -63,6 +64,12 @@ class Stealth
         'fub' => ['fub/*', 'api/fub', 'api/fub/*', 'fub-content/*'], // not the bare /fub (the 2022 page stays public)
         'rewind' => ['pack-rewind', 'pack-rewind/*', 'api/pack-rewind', 'api/pack-rewind/*'],
     ];
+
+    /** PATHS plus the paths whose prefix comes from config (private pages). */
+    public static function paths(): array
+    {
+        return self::PATHS + ['pages' => PrivatePages::patterns()];
+    }
 
     /** Server-to-server paths that authenticate themselves (HMAC) and must work in stealth mode. */
     public const SELF_AUTH_PATHS = ['quests/payout/*', 'api/fub-tools/*'];

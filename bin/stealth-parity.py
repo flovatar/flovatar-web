@@ -62,6 +62,7 @@ FEATURE_ROUTES = {
     'takeover': ['/api/v2/takeover', '/fx/k.js'],
     'pfp': ['/fx/j.js'],
     'puzzle': [],
+    'pages': ['/hq', '/hq/x/', '/hq/x/index.html', '/hq/x/a.mp4'],  # private static pages (default PRIVATE_PAGES_PATH)
     # account-menu admin entry + admin panel (Stealth::adminEntry, CRM): never for anonymous visitors
     'admin': ['/fx/a.js', '/admin'],
 }
