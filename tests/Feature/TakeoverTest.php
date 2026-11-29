@@ -378,4 +378,18 @@ class TakeoverTest extends TestCase
         $this->assertSame(QuestChallenge::codeHash('another-code-999'), $c->secret_hash);
         $this->assertFalse($c->hidden);
     }
+
+    public function test_cli_code_quest_stores_only_the_hash(): void
+    {
+        $this->questSetup();
+        config(['takeover.puzzle_code' => 'cli-code-12345678']);
+        $this->artisan('quests:create-code', ['key' => 'code_cli', '--title' => 'T', '--amount' => 250, '--code-from-config' => true])
+            ->doesntExpectOutputToContain('cli-code-12345678')->assertExitCode(0);
+        $c = \App\Models\QuestChallenge::where('key', 'code_cli')->firstOrFail();
+        $this->assertSame('code', $c->verify_type);
+        $this->assertTrue((bool) $c->hidden);
+        $this->assertSame(\App\Models\QuestChallenge::codeHash('CLI-CODE-12345678'), $c->secret_hash);
+        $this->artisan('quests:create-code', ['key' => 'code_cli', '--code-from-config' => true])->assertExitCode(1);
+        $this->artisan('quests:create-code', ['key' => 'Bad Key', '--code-from-config' => true])->assertExitCode(1);
+    }
 }
