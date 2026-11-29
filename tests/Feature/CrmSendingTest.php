@@ -28,7 +28,7 @@ class CrmSendingTest extends CrmTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Carbon::setTestNow('2026-12-08 17:00:00');
+        Carbon::setTestNow('2030-01-15 12:00:00');
         Http::preventStrayRequests();
     }
 
