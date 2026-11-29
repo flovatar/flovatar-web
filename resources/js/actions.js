@@ -37,6 +37,8 @@ import {flovatarSaleBuyDapperTx} from './flow/flovatar-sale-buy-dapper.tx';
 import {flovatarSaleCancelDapperTx} from './flow/flovatar-sale-cancel-dapper.tx';
 import {flovatarSaleCreateDapperTx} from './flow/flovatar-sale-create-dapper.tx';
 import {getClaimablesScript} from './flow/get-claimables.script';
+import {getFlowStorageScript} from './flow/get-flow-storage.script';
+import {parseStorageError, pageClaimLimit, flowToAdd, feeFromEvents, feePayer} from './app/claim-plan.mjs';
 import {getClaimablesByNameScript} from './flow/get-claimables-by-name.script';
 import {getCollectionsScript} from './flow/get-collections.script';
 import {getCollectionsByNameScript} from './flow/get-collections-by-name.script';
@@ -566,6 +568,24 @@ window.getClaimablesByName = async function(addressName){
     });
 }
 
+/**
+ * FLOW balance + storage used of an account (claim planner: batch size that the wallet's FLOW can pay for, and how much
+ * FLOW to add when it can't). Resolves {address, balance, storageUsed} or null; also dispatches flow-storage-loaded.
+ */
+window.getFlowStorage = async function(address){
+    if(!address){
+        return null;
+    }
+    try{
+        const data = await getFlowStorageScript(address);
+        window.dispatch('flow-storage-loaded', {flow: data});
+        return data;
+    } catch(error){
+        console.log('flow storage read failed', error);
+        return null;
+    }
+}
+
 window.getFlovatarClaimables = async function(address, id){
     console.log('flovatar claimables loading');
     await getFlovatarClaimablesScript(address, id).then(function(data){
@@ -934,11 +954,17 @@ window.claimFlobits = async function(){
  * Events: inbox-flobit-progress {kind, done, total, flobits, active}; at the end inbox-flobit-claimed (child-flobit-claimed
  * for 'child'); on a failed/rejected batch transaction-error + inbox-flobit-failed {kind, done, total, flobits, message}.
  * Sealed batches stay claimed, so after a failure a fresh plan (from the refreshed claimables) claims only the rest.
+ * opts.batchesAffordable (planner flowCheck): how many batches the payer's own FLOW covers. Once a sealed batch shows the
+ * user's account paid the fee itself (not a fee-sponsoring wallet), the run stops there instead of sending a batch that
+ * would fail Flow's storage check (failed transactions still charge their fee); detail.storage tells the page.
  */
 window.claimFlobitsInBatches = async function(chunks, opts){
     opts = opts || {};
     const kind = opts.kind || 'own';
     const address = opts.address || (window.user ? window.user.addr : null);
+    const payer = ('' + (window.user && window.user.addr ? window.user.addr : (address || ''))).toLowerCase();
+    const affordable = Number.isInteger(opts.batchesAffordable) ? opts.batchesAffordable : null;
+    let userPays = null;
     const total = chunks.length;
     let done = 0;
     let flobits = 0;
@@ -946,11 +972,18 @@ window.claimFlobitsInBatches = async function(chunks, opts){
     window.dispatch('loading-start');
     try{
         for(const chunk of chunks){
+            if(kind !== 'legacy' && userPays === true && affordable !== null && done > 0 && done >= affordable){
+                const stop = new Error('Not enough FLOW in ' + payer + ' for the next claim transaction (network fee + storage).');
+                stop.storage = {account: payer, predicted: true};
+                throw stop;
+            }
             progress(true);
             if(done > 0){
                 window.dispatch('loading-start');
             }
-            const txId = kind === 'legacy' ? await claimFlobitsTx() : await claimFlobitsByIdsTx(chunk.ids, chunk.owners, chunk.claimWallet);
+            // per-batch compute limit from the planner (chunk.limit): low-FLOW wallets can't hold back the 0.4 FLOW
+            // maximum fee of a 9,999 limit. The Dapper-approved legacy tx keeps its own fixed limit.
+            const txId = kind === 'legacy' ? await claimFlobitsTx() : await claimFlobitsByIdsTx(chunk.ids, chunk.owners, chunk.claimWallet, chunk.limit);
             if(done === 0 && kind !== 'child'){
                 window.dispatch('inbox-flobit-claiming');
             }
@@ -962,6 +995,10 @@ window.claimFlobitsInBatches = async function(chunks, opts){
             }
             done++;
             flobits += chunk.flobits || 0;
+            const paidBy = feePayer(transaction ? transaction.events : null);
+            if(paidBy){
+                userPays = paidBy === payer;
+            }
         }
         progress(false);
         window.dispatch('loading-completed');
@@ -971,8 +1008,11 @@ window.claimFlobitsInBatches = async function(chunks, opts){
         }
     } catch(error){
         let message = error && error.message ? error.message : error;
-        if(/storage limit check failed|storage capacity|over its capacity/i.test('' + message)){
-            message = 'The receiving wallet needs a little more FLOW to store the new Flobits (Flow storage). Add some FLOW to it and claim again. ' + message;
+        // Flow's storage check: the payer's FLOW minus the transaction's maximum fee must cover its storage. Pass the
+        // parsed numbers on; the collection page shows exactly how much FLOW to add (+ Get FLOW / copy address).
+        const storage = (error && error.storage) || parseStorageError(message);
+        if(storage && !storage.predicted){
+            message = 'Not enough FLOW in ' + (storage.account || 'the wallet') + ' to pay the network fee and keep its storage. Add a little FLOW and claim again. ' + message;
         }
         progress(false);
         if(done > 0){
@@ -981,7 +1021,7 @@ window.claimFlobitsInBatches = async function(chunks, opts){
         } else {
             window.dispatch('transaction-error', {message});
         }
-        window.dispatch('inbox-flobit-failed', {kind, done, total, flobits, message: '' + message});
+        window.dispatch('inbox-flobit-failed', {kind, done, total, flobits, message: '' + message, storage});
         if(done > 0 && kind !== 'child'){
             // show what was claimed (the reveal); the rest stays in the Inbox for the next "Claim all"
             window.dispatch('inbox-flobit-claimed', {kind, done, total, flobits, partial: true});
@@ -1198,12 +1238,28 @@ window.claimFlovatarDust = async function(id){
     }
 }
 
-window.claimFlovatarAirdrop = async function(id){
+/**
+ * Flow's storage-check failure ("storage limit check failed … over its capacity"): say exactly how much FLOW to add.
+ * The wallet must cover the missing storage capacity plus the fee the failed transaction already charged.
+ */
+function flowHintMessage(message, transaction){
+    const storage = parseStorageError(message);
+    if(!storage){
+        return message;
+    }
+    const add = flowToAdd(storage, feeFromEvents(transaction ? transaction.events : null));
+    return 'Not enough FLOW in ' + (storage.account || 'the wallet') + ' to pay the network fee and keep its storage.'
+        + (add > 0 ? ' Add at least ' + add.toFixed(3) + ' FLOW' : ' Add a little FLOW')
+        + ' (Get FLOW: ' + window.location.origin + '/get-started#flow) and claim again. ' + message;
+}
+window.flowHintMessage = flowHintMessage;
+
+window.claimFlovatarAirdrop = async function(id, count){
     //saleAddress, tokenId, amount, secret
     console.log('claim all dust inbox content');
     window.dispatch('loading-start');
     try{
-        let txId = await claimFlovatarAirdropTx(id);
+        let txId = await claimFlovatarAirdropTx(id, pageClaimLimit(count));
 
         console.log('claiming flovatar airdrop');
         window.dispatch('waiting-seal');
@@ -1220,13 +1276,13 @@ window.claimFlovatarAirdrop = async function(id){
                     //window.refreshProfile();
 
                 } else {
-                    window.dispatch('transaction-error', {message: window.transError(transaction)});
+                    window.dispatch('transaction-error', {message: flowHintMessage(window.transError(transaction), transaction)});
                 }
                 unsub();
             }
         });
     } catch(error){
-        window.dispatch('transaction-error', {message: error});
+        window.dispatch('transaction-error', {message: flowHintMessage(error && error.message ? error.message : error, null)});
     }
 }
 

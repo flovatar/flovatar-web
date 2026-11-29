@@ -1,10 +1,17 @@
 import * as fcl from "./fcl-tx"
 import * as t from "@onflow/types"
 
+const claimLimit = (limit) => {
+    const n = parseInt(limit, 10);
+    return Number.isFinite(n) && n >= 1000 && n <= 9999 ? n : 9999;
+};
+
 // One batch of "Claim all" (resources/js/app/claim-plan.mjs): only the Flovatars that have Flobits in their Inbox.
 // owners[i] = the account holding Flovatar ids[i] (this account or a linked child account): the contract checks the
 // owner and delivers the Flobits to that account, never to anyone else.
-export async function claimFlobitsByIdsTx(ids, owners, claimWallet) {
+// limit = the batch's compute limit from the planner (planned cost x 1.5, min 1,000): the payer must hold its maximum fee
+// on top of its storage reserve, so a small limit lets low-FLOW wallets claim (9,999 holds back 0.4 FLOW).
+export async function claimFlobitsByIdsTx(ids, owners, claimWallet, limit) {
     return await fcl
         .mutate({
             cadence: `
@@ -49,7 +56,7 @@ transaction(ids: [UInt64], owners: [Address], claimWallet: Bool) {
                 arg(owners, t.Array(t.Address)),
                 arg(!!claimWallet, t.Bool)
             ],
-            limit: 9999
+            limit: claimLimit(limit)
         });
 
 }

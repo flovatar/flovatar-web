@@ -535,6 +535,21 @@
             max-width: 520px;
         }
 
+        .claim-flow-notice {
+            color: #fff;
+            text-align: center;
+            margin: 0 auto 24px;
+            max-width: 560px;
+
+            p {
+                margin: 0 0 12px;
+            }
+
+            .btn {
+                margin: 0 6px 8px;
+            }
+        }
+
         .btn {
             margin-bottom: 40px;
         }

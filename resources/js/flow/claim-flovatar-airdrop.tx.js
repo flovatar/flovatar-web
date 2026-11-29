@@ -1,7 +1,10 @@
 import * as fcl from "./fcl-tx"
 import * as t from "@onflow/types"
 
-export async function claimFlovatarAirdropTx(id) {
+// limit: from claim-plan.mjs pageClaimLimit (the Flovatar's Inbox count); 9,999 would hold back 0.4 FLOW of the payer.
+export async function claimFlovatarAirdropTx(id, limit) {
+    const n = parseInt(limit, 10);
+    const computeLimit = Number.isFinite(n) && n >= 1000 && n <= 9999 ? n : 9999;
     return await fcl
         .mutate({
             cadence: `
@@ -33,7 +36,7 @@ transaction(id: UInt64) {
             args: (arg, t) => [
                 arg(''+id, t.UInt64)
             ],
-            limit: 9999
+            limit: computeLimit
         });
 
 }
