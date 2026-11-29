@@ -40,6 +40,8 @@ abstract class CrmTestCase extends TestCase
             'crm.reply_to' => 'info@example.test',
         ]);
         DB::purge('sqlite');
+        // the app's throttle is Redis-backed (no Redis in unit tests)
+        $this->withoutMiddleware(\App\Http\Middleware\ThrottleRequestsPerRoute::class);
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('name')->nullable();
