@@ -114,6 +114,10 @@
 @endforeach
 @endif
     <script src="{{ mix('js/app.js') }}" defer></script>
+@if(\App\Support\Stealth::adminEntry())
+    {{-- account-menu "Admin panel" entry (signature login → /admin); stealth/admin requests only --}}
+    <script src="/fx/a.js?id={{ \App\Support\Stealth::assetVersion('a.js') }}" defer></script>
+@endif
 </head>
 <body class="{{request()->routeIs('home', 'builder', 'builder-psyche', 'flobot.builder', 'builder.flobot', 'pack', 'pack.buy', 'pack.login', 'fub', 'fub.sale', 'fub.test', 'land.sale', 'islands.index', 'fub.studio.draft', 'fub.show') ? 'header-transparent' : ''}} {{request()->routeIs('fub.test') ? 'blueprint' : ''}}">
 @include('partials.env-banner')

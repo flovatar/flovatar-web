@@ -158,6 +158,29 @@ class Stealth
         return ($request && self::anyStealth() && self::gated($request)) ? $key.':stealth' : $key;
     }
 
+    /** Lazy chunk of the account-menu "Admin panel" entry (resources/js/standalone/admin-entry.js): not a feature. */
+    public const ADMIN_ENTRY_CHUNK = 'a';
+
+    /**
+     * Account menu "Admin panel" entry + its script (/fx/a.js): only for requests that may see stealth features (valid
+     * fl_s cookie or an admin wallet session) while the admin panel exists. Anonymous visitors, crawlers and static
+     * builds never get it, so the public HTML carries no trace of the panel and no admin address. A rendered entry
+     * marks the response private (never edge-cached).
+     */
+    public static function adminEntry(?Request $request = null): bool
+    {
+        if (! config('crm.enabled')) {
+            return false;
+        }
+        $request ??= self::currentRequest();
+        if (! $request || ! self::gated($request)) {
+            return false;
+        }
+        $request->attributes->set(self::ATTR_RENDERED, true);
+
+        return true;
+    }
+
     /** Cache-busting id of a lazy bundle file in storage/app/fx ('' when it is missing). */
     public static function assetVersion(string $file): string
     {

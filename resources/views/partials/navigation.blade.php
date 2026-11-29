@@ -109,6 +109,9 @@
                         @if(config('flovatar.isTest'))
                             <li><a href="https://testnet-faucet.onflow.org/fund-account" target="_blank" data-modal >Top up wallet</a></li>
                         @endif
+@if(\App\Support\Stealth::adminEntry())
+                        <li data-admin-entry x-show="!(user && user.authType == 'passkey')"><a href="/admin">Admin panel</a></li>
+@endif
                         <li><a href="#" @click.prevent="logoutAccount()" class="link-logout">Logout <i class="icon-arrow-circle"></i></a></li>
                     </ul>
                 </div>
