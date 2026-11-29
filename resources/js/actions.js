@@ -947,6 +947,9 @@ window.claimFlobitsInBatches = async function(chunks, opts){
     try{
         for(const chunk of chunks){
             progress(true);
+            if(done > 0){
+                window.dispatch('loading-start');
+            }
             const txId = kind === 'legacy' ? await claimFlobitsTx() : await claimFlobitsByIdsTx(chunk.ids, chunk.owners, chunk.claimWallet);
             if(done === 0 && kind !== 'child'){
                 window.dispatch('inbox-flobit-claiming');
@@ -972,7 +975,12 @@ window.claimFlobitsInBatches = async function(chunks, opts){
             message = 'The receiving wallet needs a little more FLOW to store the new Flobits (Flow storage). Add some FLOW to it and claim again. ' + message;
         }
         progress(false);
-        window.dispatch('transaction-error', {message});
+        if(done > 0){
+            // some batches are sealed: no "nothing was transferred" error dialog; the claim box/modal says what happened
+            window.dispatch('loading-completed');
+        } else {
+            window.dispatch('transaction-error', {message});
+        }
         window.dispatch('inbox-flobit-failed', {kind, done, total, flobits, message: '' + message});
         if(done > 0 && kind !== 'child'){
             // show what was claimed (the reveal); the rest stays in the Inbox for the next "Claim all"

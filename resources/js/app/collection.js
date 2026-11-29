@@ -1314,7 +1314,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
             failed: false, finished: !detail.active && detail.done == detail.total};
     },
     claimFailed(detail){
-        this.claimRun = {kind: detail.kind, active: false, done: detail.done, total: detail.total, flobits: detail.flobits, failed: true, finished: false};
+        this.claimRun = {kind: detail.kind, active: false, done: detail.done, total: detail.total, flobits: detail.flobits, failed: true, finished: false,
+            message: ('' + (detail.message || '')).slice(0, 300)};
         if(detail.kind != 'child' && detail.done == 0){
             // nothing was claimed: back to the "Open Airdrop Pack" button
             this.showPackAnimation = false;
@@ -1325,7 +1326,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         const r = this.claimRun;
         if(r.failed){
             return r.done > 0
-                ? 'Claimed ' + r.done + ' of ' + r.total + ' batches. The rest is still in the Inbox: press Claim again to continue.'
+                ? 'Claimed ' + r.done + ' of ' + r.total + ' batches (' + r.flobits + ' Flobits). The rest is still in the Inbox: press Claim again to continue.'
+                    + (r.message ? ' (' + r.message + ')' : '')
                 : 'Nothing was claimed. Your airdrops are still in the Inbox: try again.';
         }
         if(r.active){
