@@ -4,8 +4,9 @@
 // Guarantees (tested in tests/js/takeover.test.mjs + the browser checks in docs/TAKEOVER.md):
 //  - never talks to a wallet: no FCL, no login/nonce calls, no clickable element that the site's login-intent prefetch
 //    listens to (all UI lives in a closed shadow root);
-//  - never covers the page's own controls: the strip reserves its height at the bottom of <body>, hides itself while
-//    any dialog / wallet popup / transaction toaster is open, and the glitch layer is pointer-events:none;
+//  - never covers the page's own controls: the strip reserves its height at the bottom of <body>, steps aside while a
+//    buy/sell/sign/claim/login control is underneath it, hides itself while any dialog / wallet popup / transaction
+//    toaster is open, and the glitch layer is pointer-events:none;
 //  - accessibility: each burst frame stays ≥ 340 ms (≤ 3 changes per second, WCAG 2.3.1), bursts change hue not
 //    brightness, prefers-reduced-motion = no bursts and no typing effect, "Calm" turns bursts off, × hides the strip
 //    until the next phase.
@@ -50,6 +51,34 @@ import { burstFrames, formatCountdown, formatFt, nextBurstDelay, safeHref } from
         return r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
     }
 
+    // Controls that start a purchase / signature / login: the strip never sits on top of one (it steps aside while one
+    // is underneath it, e.g. while scrolling past a Buy button).
+    const TX_WORDS = /\b(buy|sell|list|sign|claim|gift|purchase|checkout|mint|create|verify|confirm|approve|send|transfer|burn|refill|redeem|unlock|pay|bid|offer|accept|withdraw|deposit|swap|bridge|open|log ?in|connect|cancel|delist|equip|upgrade)\b/i;
+    const CONTROL = 'button, a[href], [role="button"], input[type="submit"], input[type="button"], [x-on\\:click], [\\@click]';
+
+    function isTxControl(c) {
+        if (!c || c === host || host.contains(c)) return false;
+        const attrs = (c.getAttribute('@click') || '') + ' ' + (c.getAttribute('x-on:click') || '') + ' ' + (c.getAttribute('@click.prevent') || '')
+            + ' ' + (c.getAttribute('aria-label') || '') + ' ' + (c.getAttribute('value') || '');
+        return TX_WORDS.test(attrs) || TX_WORDS.test((c.textContent || '').slice(0, 80));
+    }
+
+    function coversControl(rect) {
+        if (!rect || rect.height < 2) return false;
+        const ys = [rect.top + 4, rect.top + rect.height / 2, rect.bottom - 4];
+        for (let x = 6; x < innerWidth; x += 36) {
+            for (const y of ys) {
+                const stack = document.elementsFromPoint(x, y);
+                for (const e of stack) {
+                    if (e === host || e === document.body || e === document.documentElement) continue;
+                    const c = e.closest ? e.closest(CONTROL) : null;
+                    if (c && isTxControl(c) && visible(c)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     function blocked() {
         const list = document.querySelectorAll(BLOCKING);
         for (let i = 0; i < list.length; i++) if (list[i] !== host && visible(list[i])) return true;
@@ -73,7 +102,7 @@ import { burstFrames, formatCountdown, formatFt, nextBurstDelay, safeHref } from
 .band.thin{background:rgba(35,237,252,.35);mix-blend-mode:hue}
 .strip{position:fixed;left:0;right:0;bottom:var(--b,0px);z-index:95;pointer-events:auto;color:#fff;
   font:400 15px/1.3 'Roboto Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.01em;
-  background:linear-gradient(0deg,rgba(24,8,48,.97),rgba(27,13,73,.95));border-top:2px solid #23EDFC;
+  background:linear-gradient(0deg,#180830,#1B0D49);border-top:2px solid #23EDFC;
   box-shadow:0 -6px 24px rgba(0,0,0,.45)}
 .strip::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 3px)}
@@ -100,7 +129,7 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
 .panel a{color:#FCEB4F;font-weight:700}
 .caret::after{content:"_";animation:blink 1.1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
-.strip.liberated{border-top-color:#FCEB4F;background:linear-gradient(0deg,rgba(65,23,147,.97),rgba(95,55,203,.95))}
+.strip.liberated{border-top-color:#FCEB4F;background:linear-gradient(0deg,#411793,#5F37CB)}
 .strip.liberated .title{color:#FCEB4F;text-shadow:none}
 .strip.liberated .glyph{border-color:#FCEB4F}
 .strip.calm .title{text-shadow:none}
@@ -271,9 +300,20 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
         const b = envBannerHeight();
         strip.style.setProperty('--b', b + 'px');
         const block = blocked();
-        const show = state && state.active && prefs.dismissed !== state.id && !block;
-        strip.style.display = show ? '' : 'none';
-        spacer.style.height = show ? Math.ceil(strip.getBoundingClientRect().height) + 'px' : '0';
+        const wanted = state && state.active && prefs.dismissed !== state.id && !block;
+        if (!wanted) {
+            strip.style.display = 'none';
+            spacer.style.height = '0';
+            return;
+        }
+        // measure where the strip is (or would be), then step aside if a purchase/sign control is underneath
+        strip.style.visibility = 'hidden';
+        strip.style.display = '';
+        const rect = strip.getBoundingClientRect();
+        spacer.style.height = Math.ceil(rect.height) + 'px';
+        const covering = coversControl(rect);
+        strip.style.display = covering ? 'none' : '';
+        strip.style.visibility = '';
     }
 
     function tick() {
@@ -333,9 +373,13 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
         show();
     }
 
+    let refetchAt = 0;
     function scheduleRefetch(ms) {
-        if (refetchTimer) return;
-        refetchTimer = setTimeout(() => { refetchTimer = null; load(); }, ms);
+        const at = now() + ms;
+        if (refetchTimer && refetchAt <= at) return; // an earlier re-read is already planned
+        clearTimeout(refetchTimer);
+        refetchAt = at;
+        refetchTimer = setTimeout(() => { refetchTimer = null; refetchAt = 0; load(); }, ms);
     }
 
     async function load() {
@@ -366,4 +410,10 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
     else start();
     if (reduced.addEventListener) reduced.addEventListener('change', () => { if (state) render(state); });
     addEventListener('resize', () => layout(), { passive: true });
+    let scrollQueued = false;
+    addEventListener('scroll', () => {
+        if (scrollQueued) return;
+        scrollQueued = true;
+        setTimeout(() => { scrollQueued = false; layout(); }, 120);
+    }, { passive: true });
 })();

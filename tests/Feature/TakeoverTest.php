@@ -271,7 +271,7 @@ class TakeoverTest extends TestCase
         $this->mode('puzzle', 'on');
         $this->routes();
         $this->get('/tooltest/WRONG-CODE-123')->assertNotFound();
-        $this->get('/tooltest/'.strtolower(self::CODE))->assertNotFound(); // one canonical URL
+        $this->get('/tooltest/'.strtolower(self::CODE))->assertRedirect('/tooltest/'.self::CODE); // one canonical URL
         $html = $this->get('/tooltest/'.self::CODE)->assertOk()->getContent();
         $this->assertStringContainsString('PUZZLE-TITLE', $html);
         $this->assertStringContainsString('PUZZLE-LINE', $html);

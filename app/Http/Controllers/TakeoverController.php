@@ -99,7 +99,11 @@ class TakeoverController extends Controller
     /** GET /{tool_path}/{code} — exists only with the right code while PUZZLE_MODE is visible. */
     public function puzzle(string $code)
     {
-        abort_unless(Takeover::puzzleEnabled() && Takeover::codeMatches($code) && $code === Takeover::puzzleCode(), 404);
+        abort_unless(Takeover::puzzleEnabled() && Takeover::codeMatches($code), 404);
+        if ($code !== Takeover::puzzleCode()) {
+            // same code typed in another case: one canonical URL (the static site only has the canonical object)
+            return redirect('/'.Takeover::toolPath().'/'.Takeover::puzzleCode(), 301);
+        }
 
         return response()->view('takeover.puzzle', [
             'content' => Takeover::puzzleContent(),
