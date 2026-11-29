@@ -29,7 +29,7 @@ class Kernel extends ConsoleKernel
             // No Supervisor daemons: poll the chain, process inline and drain the job queues every minute.
             $schedule->command('flow:catchup')->everyMinute()->withoutOverlapping(10)->runInBackground();
             $schedule->command('flow:process')->everyMinute()->withoutOverlapping(10)->runInBackground();
-            $schedule->command('queue:work redis --queue=flow-events,default,images --stop-when-empty --max-time=50 --tries=3 --memory=192')
+            $schedule->command('queue:work redis --queue=flow-events,default,images,stl --stop-when-empty --max-time=50 --tries=3 --memory=192')
                 ->everyMinute()->withoutOverlapping(10)->runInBackground();
         } else {
             $schedule->command('flow:catchup')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();

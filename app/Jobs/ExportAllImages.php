@@ -34,6 +34,10 @@ class ExportAllImages extends BaseJob
     {
         // New static renderer (resvg -> R2): PNG/JPG/og for flovatar, flobot and collectible.
         RenderItemImages::debounced($this->model, $this->flovatarId);
+        if ($this->model === 'flovatar') {
+            // 3D-printable STL (mint + equipped-Flobit changes; a background-only change ends as 'unchanged')
+            GenerateFlovatarStl::debounced($this->flovatarId);
+        }
 
         if(!config('flovatar.imageExportEnabled')){
             info('Image export disabled (FLOVATAR_IMAGE_EXPORT_ENABLED=false), skipping '.static::class);
@@ -43,7 +47,6 @@ class ExportAllImages extends BaseJob
         ExportImage::dispatch($this->flovatarId, true, 'svg', $this->model);
         ExportImage::dispatch($this->flovatarId,true, 'gif', $this->model);
         ExportImage::dispatch($this->flovatarId, true, 'png', $this->model);
-        //ExportStl::dispatch($this->flovatarId);
         ExportImage::dispatch($this->flovatarId, false, 'svg', $this->model);
         ExportImage::dispatch($this->flovatarId, false, 'gif', $this->model);
         ExportImage::dispatch($this->flovatarId, false, 'png', $this->model);

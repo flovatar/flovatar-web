@@ -480,8 +480,9 @@
                                                 <span class="inner"><i class="icon-lock"></i></span>
                                                 <div class="price-tag button-tag">Ð150</div>
                                             </button>
-                                            @if(config('render.legacy_fallback'))
-                                            <a x-show="unlocked3d()" x-bind:download="'Flovatar-'+mint()+'.stl'"  target="_blank" x-bind:href="'https://images.flovatar.com/flovatar/stl/'+mint()+'.stl'" class="btn btn-sm btn-lilac"><span class="inner">STL</span></a>
+                                            @if(config('stl.enabled') || config('render.legacy_fallback'))
+                                            {{-- {render prefix}flovatar/stl/{id}.stl, built for every Flovatar by GenerateFlovatarStl --}}
+                                            <a x-show="unlocked3d()" x-bind:download="'Flovatar-'+mint()+'.stl'"  target="_blank" x-bind:href="'{{ rtrim((string) config('render.public_url'), '/').'/'.config('render.prefix') }}flovatar/stl/'+mint()+'.stl'" class="btn btn-sm btn-lilac"><span class="inner">STL</span></a>
                                             @endif
                                         </div>
                                         <div class="input-hold unlock-3d" x-show="!unlocked3d()">

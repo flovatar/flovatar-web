@@ -15,8 +15,6 @@ return [
 
     'dustPerDayScore' => env('DUST_PER_DAY_SCORE', 0.91447),
 
-    'base3dHomePath' => env('BASE_3D_HOME_PATH', '/home/forge/'),
-    'combinerFolder' => env('COMBINER_FOLDER', '3d.flovatar.com'),
 
     'categories' => [
         'body' => 'Body',
