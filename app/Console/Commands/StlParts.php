@@ -36,7 +36,7 @@ class StlParts extends Command
         $this->info(count($m).' parts, '.number_format(array_sum(array_column($m, 'tris'))).' triangles, '
             .round(array_sum(array_column($m, 'bytes')) / 1e9, 2).' GB');
 
-        $map = (array) config('stl-parts');
+        $map = \App\Services\Stl\FlovatarStlBuilder::partMap();
         $unknown = [];
         foreach ($map as $id => $parts) {
             foreach ((array) $parts as $p) {

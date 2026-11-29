@@ -44,8 +44,8 @@ class StlServiceTest extends TestCase
             'stl.disk' => 'stltest',
             'stl.parts_path' => $this->dir.'/parts',
             'stl.tmp_path' => $this->dir.'/tmp',
-            'stl-parts' => [10 => ['body/basebody'], 20 => ['hat/cap'], 30 => ['accessory/pan']],
-            'stl.no_model_needed' => [121],
+            'stl-parts' => [10 => ['body/basebody'], 20 => ['hat/cap'], 30 => ['accessory/pan'], 121 => []],
+            'stl.parts_config' => 'stl-parts',
         ]);
         DB::purge();
         Storage::fake('stltest');
@@ -165,7 +165,7 @@ class StlServiceTest extends TestCase
         $this->assertSame('built', $r['status']);
         $this->assertSame([99], FlovatarStl::where('flow_id', 7)->first()->missing);
         // the model arrives -> parts hash changes -> rebuilt
-        config(['stl-parts' => [10 => ['body/basebody'], 20 => ['hat/cap'], 30 => ['accessory/pan'], 99 => ['hat/cap']]]);
+        config(['stl-parts' => [10 => ['body/basebody'], 20 => ['hat/cap'], 30 => ['accessory/pan'], 121 => [], 99 => ['hat/cap']]]);
         $this->assertSame('built', $b->generate(7)['status']);
         $this->assertNull(FlovatarStl::where('flow_id', 7)->first()->missing);
     }
@@ -177,12 +177,22 @@ class StlServiceTest extends TestCase
         $b = app(FlovatarStlBuilder::class);
         $this->assertSame('built', $b->generate(8)['status']);
         $before = Storage::disk('stltest')->get('testnet/flovatar/stl/8.stl');
-        config(['stl-parts' => [10 => ['body/basebody', 'body/ghost']]]);
+        config(['stl-parts' => [10 => ['body/basebody', 'body/ghost'], 121 => []]]);
         $r = (new FlovatarStlBuilder(new StlPartLibrary($this->dir.'/parts')))->generate(8);
         $this->assertSame('error', $r['status']);
         $this->assertStringContainsString('body/ghost', $r['error']);
         $this->assertSame($before, Storage::disk('stltest')->get('testnet/flovatar/stl/8.stl'));
         $this->assertSame('done', FlovatarStl::where('flow_id', 8)->first()->status);
+    }
+
+    public function test_part_map_follows_the_network(): void
+    {
+        config(['stl.parts_config' => null, 'stl-parts-testnet' => [1 => ['hat/cap']]]);
+        $this->assertSame([1 => ['hat/cap']], FlovatarStlBuilder::partMap());
+        config(['services.flow.network' => 'mainnet']);
+        $this->assertArrayHasKey(30, FlovatarStlBuilder::partMap());
+        $this->assertArrayHasKey(580, require base_path('config/stl-parts.php'));
+        $this->assertSame(['accessory/thefud'], (require base_path('config/stl-parts.php'))[536]);
     }
 
     public function test_testnet_must_use_testnet_prefix(): void

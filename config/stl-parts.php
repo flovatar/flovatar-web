@@ -4,11 +4,13 @@
 | Flovatar component template id => 3D part(s) (source: 3D/HighPoly/<category>/<name>.obj in the flovatar-docs bucket,
 | converted to raw binary-STL triangle records by `php artisan stl:parts`). Ported from the legacy combiner's parts.js
 | (crash13override/flovatar-combiner 1eab08c) with 4 broken paths fixed (fudnews, whiskeyglass, facialHair/stubble, hat/hockeymask).
-| Templates not listed here have no 3D model yet (stl:audit). Naked (121) / Bald Total (290) intentionally have none.
+| Templates not listed here have no 3D model yet (stl:audit). An empty list = no geometry needed (Naked, Bald Total).
 | Adding or changing an entry changes the parts hash of every Flovatar wearing it -> stl:generate --stale picks them up.
 */
 
 return [
+    121 => [], // Naked: no geometry needed
+    290 => [], // Bald Total: no geometry needed
     1 => ['accessory/banana'],
     2 => ['accessory/basketball'],
     3 => ['accessory/bomb'],

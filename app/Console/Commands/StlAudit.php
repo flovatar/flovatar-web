@@ -16,23 +16,22 @@ class StlAudit extends Command
 
     public function handle(FlovatarStlBuilder $builder): int
     {
-        $map = (array) config('stl-parts');
-        $noNeed = (array) config('stl.no_model_needed', []);
+        $map = \App\Services\Stl\FlovatarStlBuilder::partMap();
         $cats = ['body', 'clothing', 'hair', 'eyes', 'nose', 'mouth', 'facialHair', 'eyeglasses', 'hat', 'accessory'];
-        $templates = DB::table('flovatar_templates')->whereIn('category', $cats)->where('series', '1')
+        $templates = DB::table('flovatar_templates')->whereIn('category', $cats)->where(fn ($q) => $q->where('series', '1')->orWhereNull('series'))
             ->get(['flow_id', 'category', 'name', 'rarity'])->keyBy('flow_id');
 
         $wearers = [];
         $incomplete = 0;
         $total = 0;
-        Flovatar::query()->select(['flow_id', 'flow_metadata'])->chunk(500, function ($rows) use (&$wearers, &$incomplete, &$total) {
+        Flovatar::query()->select(['flow_id', 'flow_metadata'])->chunk(500, function ($rows) use (&$wearers, &$incomplete, &$total, $map) {
             foreach ($rows as $f) {
                 $total++;
                 $ids = FlovatarStlBuilder::templateIds($f->flow_metadata?->toArray() ?? []);
                 $miss = false;
                 foreach ($ids as $id) {
                     $wearers[$id] = ($wearers[$id] ?? 0) + 1;
-                    if (! isset(config('stl-parts')[$id]) && ! in_array($id, (array) config('stl.no_model_needed', []), true)) {
+                    if (! isset($map[$id])) {
                         $miss = true;
                     }
                 }
@@ -42,7 +41,7 @@ class StlAudit extends Command
 
         $missing = [];
         foreach ($templates as $id => $t) {
-            if (! isset($map[$id]) && ! in_array((int) $id, $noNeed, true)) {
+            if (! isset($map[$id])) {
                 $missing[] = ['id' => (int) $id, 'category' => $t->category, 'name' => $t->name, 'rarity' => $t->rarity, 'worn_by' => $wearers[$id] ?? 0];
             }
         }

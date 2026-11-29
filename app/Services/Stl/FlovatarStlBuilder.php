@@ -31,6 +31,19 @@ class FlovatarStlBuilder
         return $this->library;
     }
 
+    /**
+     * Template id => part names. Mainnet: config/stl-parts.php. Testnet: config/stl-parts-testnet.php (the rehearsal
+     * contracts use other template ids). Override with stl.parts_config.
+     *
+     * @return array<int, string[]>
+     */
+    public static function partMap(): array
+    {
+        $name = config('stl.parts_config') ?: (config('services.flow.network') === 'mainnet' ? 'stl-parts' : 'stl-parts-testnet');
+
+        return (array) config($name);
+    }
+
     /** @return int[] ordered component template ids of the Flovatar's current loadout */
     public static function templateIds(array $meta): array
     {
@@ -61,14 +74,12 @@ class FlovatarStlBuilder
      */
     public function plan(array $meta): array
     {
-        $map = (array) config('stl-parts');
+        $map = self::partMap();
         $ids = self::templateIds($meta);
         $parts = $missing = $absent = [];
         foreach ($ids as $id) {
             if (! isset($map[$id])) {
-                if (! in_array($id, (array) config('stl.no_model_needed', [121, 290]), true)) {
-                    $missing[] = $id;
-                }
+                $missing[] = $id;
 
                 continue;
             }
