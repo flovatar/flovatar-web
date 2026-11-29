@@ -10,13 +10,14 @@
     "require": {
         "php": "^8.4",
         "atymic/twitter": "^3.4",
+        "aws/aws-sdk-php": "^3.300",
+        "filament/filament": "^5.12",
         "flovatar/flow-php-sdk": "^0.4",
         "guzzlehttp/guzzle": "^7.9",
         "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10",
         "lbuchs/webauthn": "^2.2",
-        "aws/aws-sdk-php": "^3.300",
         "league/flysystem-aws-s3-v3": "^3.0",
         "phrity/websocket": "^4.1",
         "predis/predis": "^2.0",
@@ -46,7 +47,8 @@
     "scripts": {
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi"
+            "@php artisan package:discover --ansi",
+            "@php artisan filament:assets --ansi"
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"

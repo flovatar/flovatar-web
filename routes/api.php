@@ -112,3 +112,6 @@ Route::prefix('v2')
         Route::get('{segment}/{id}', [\App\Http\Controllers\Api\V2\ItemController::class, 'showSegment'])
             ->where('segment', 'flovatars|flobots|collectibles|components')->whereNumber('id')->name('api.v2.item');
     });
+
+// Email CRM: unsubscribe, double opt-in confirm, Resend webhooks (/api/crm/*)
+require __DIR__.'/crm.php';

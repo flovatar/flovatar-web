@@ -36,6 +36,10 @@ class Kernel extends ConsoleKernel
             $schedule->command('flow:process --queue')->everyMinute()->withoutOverlapping();
         }
         $schedule->command('flovatar:refresh-collectible-templates')->hourly();
+        if (config('crm.enabled')) {
+            // Email CRM: start due campaigns, safety breaker, one paced batch per sending campaign (jobs on CRM_QUEUE)
+            $schedule->command('crm:tick')->everyMinute()->withoutOverlapping(5)->runInBackground();
+        }
         if (\App\Support\Islands::active()) {
             // Asteroid Islands: template cache + live resident validity (residents can move away without an island event)
             $schedule->command('islands:sync --islands')->hourlyAt(29)->withoutOverlapping(30)->runInBackground();
