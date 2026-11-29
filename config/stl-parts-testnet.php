@@ -206,4 +206,5 @@ return [
     240 => ['hat/spacehelmet'], // mainnet 583 hat/Space Helmet
     241 => ['hat/spartanhelmet'], // mainnet 584 hat/Spartan Helmet
     242 => ['hat/wizardhat'], // mainnet 585 hat/Wizard Hat
+    268 => ['hat/newsboycap'], // mainnet 865 hat/Newsboy Cap (new model)
 ];
