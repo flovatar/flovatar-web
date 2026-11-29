@@ -230,7 +230,9 @@ class QuestEngine
         $cap = $this->capFor($a);
         $honor = (int) config('quests.limits.honor_seconds');
         $discord = QuestDiscordLink::where('passkey_account_id', $a->id)->first();
-        $list = $this->challenges()->map(function (QuestChallenge $c) use ($claims, $progress, $honor, $discord) {
+        // hidden quests (e.g. a code found elsewhere) are listed only once the account has a claim for them
+        $visible = $this->challenges()->filter(fn (QuestChallenge $c) => ! $c->hidden || $claims->has($c->id))->values();
+        $list = $visible->map(function (QuestChallenge $c) use ($claims, $progress, $honor, $discord) {
             $claim = $claims->get($c->id);
             $p = $progress->get($c->key);
             $row = [
@@ -396,6 +398,15 @@ class QuestEngine
                     }
 
                     return $yes($r['evidence'], 'share:'.$post['key'], $r['status'], $r['reason'] ?: null);
+            }
+            if ($c->verify_type === 'code') {
+                // admin-created code quest: only the sha256 of the normalised code is stored
+                $code = (string) ($input['code'] ?? '');
+                if (! $c->secret_hash || $code === '' || strlen($code) > 128 || ! hash_equals((string) $c->secret_hash, QuestChallenge::codeHash($code))) {
+                    return $no('That code is not right.');
+                }
+
+                return $yes(['code' => 'ok']);
             }
             if ($c->verify_type === 'honor') {
                 $p = DB::table('quest_progress')->where('passkey_account_id', $a->id)->where('challenge_key', $c->key)->first();

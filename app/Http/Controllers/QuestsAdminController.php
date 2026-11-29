@@ -81,6 +81,7 @@ class QuestsAdminController extends Controller
             'challenges' => $engine->challenges(false)->map(fn ($c) => [
                 'id' => $c->id, 'key' => $c->key, 'title' => $c->title, 'description' => $c->description, 'amount' => (float) $c->amount,
                 'verify' => $c->verify_type, 'active' => $c->active, 'sort' => $c->sort, 'max_claims_total' => $c->max_claims_total,
+                'hidden' => (bool) $c->hidden, 'has_code' => $c->verify_type === 'code' ? (bool) $c->secret_hash : null,
                 'claims' => QuestClaim::where('challenge_id', $c->id)->where('status', '!=', 'rejected')->count(),
             ])->values(),
             'claims' => $claims->map(fn ($c) => [
@@ -136,12 +137,54 @@ class QuestsAdminController extends Controller
             'description' => 'sometimes|nullable|string|max:1000',
             'sort' => 'sometimes|integer',
             'max_claims_total' => 'sometimes|nullable|integer|min:0',
+            'hidden' => 'sometimes|boolean',
+            'code' => 'sometimes|nullable|string|min:8|max:128',
         ]);
+        $log = $data;
+        if (array_key_exists('code', $data)) {
+            if ($c->verify_type === 'code' && $data['code']) {
+                $data['secret_hash'] = QuestChallenge::codeHash($data['code']);
+            }
+            unset($data['code']);
+            $log['code'] = '(changed)';
+        }
         $c->update($data);
         Cache::forget('quests:catalogue-synced');
-        Log::info("quests-admin: {$admin} updated challenge {$c->key}: ".json_encode($data));
+        Log::info("quests-admin: {$admin} updated challenge {$c->key}: ".json_encode($log));
 
         return $this->json(['ok' => true]);
+    }
+
+    /**
+     * Create a quest that is not in the config catalogue. Supported verify type: "code" (the player submits a code; the
+     * server stores only its sha256). Same claim rules as every quest: passkey account with verified email, once per
+     * account, per-account cap, season budget, per-IP review, optional max_claims_total.
+     */
+    public function createChallenge(Request $request): JsonResponse
+    {
+        $admin = $this->admin($request);
+        $data = $request->validate([
+            'key' => ['required', 'string', 'regex:/^[a-z0-9_]{3,48}$/', 'unique:quest_challenges,key'],
+            'title' => 'required|string|max:160',
+            'description' => 'nullable|string|max:1000',
+            'amount' => 'required|numeric|min:0|max:100000',
+            'verify' => 'required|in:code',
+            'code' => 'required|string|min:8|max:128',
+            'hidden' => 'sometimes|boolean',
+            'active' => 'sometimes|boolean',
+            'sort' => 'sometimes|integer',
+            'max_claims_total' => 'sometimes|nullable|integer|min:0',
+        ]);
+        $c = QuestChallenge::create([
+            'key' => $data['key'], 'title' => $data['title'], 'description' => $data['description'] ?? null,
+            'amount' => $data['amount'], 'verify_type' => $data['verify'], 'secret_hash' => QuestChallenge::codeHash($data['code']),
+            'hidden' => $data['hidden'] ?? true, 'active' => $data['active'] ?? true, 'sort' => $data['sort'] ?? 100,
+            'max_claims_total' => $data['max_claims_total'] ?? null,
+        ]);
+        Cache::forget('quests:catalogue-synced');
+        Log::info("quests-admin: {$admin} created challenge {$c->key} (verify {$c->verify_type}, Đ{$c->amount}, hidden ".($c->hidden ? 'yes' : 'no').')');
+
+        return $this->json(['ok' => true, 'id' => $c->id]);
     }
 
     public function settings(Request $request): JsonResponse
