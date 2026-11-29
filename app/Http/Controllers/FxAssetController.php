@@ -14,12 +14,17 @@ class FxAssetController extends Controller
     public function __invoke(string $file)
     {
         [$code, $ext] = explode('.', $file, 2);
-        $feature = Stealth::featureForBundle($code);
-        abort_unless($feature && Stealth::visible($feature), 404);
+        if ($code === Stealth::ADMIN_ENTRY_CHUNK) {
+            // account-menu admin entry: same audience as the entry itself, never shared
+            abort_unless($ext === 'js' && Stealth::adminEntry(), 404);
+            $public = false;
+        } else {
+            $feature = Stealth::featureForBundle($code);
+            abort_unless($feature && Stealth::visible($feature), 404);
+            $public = Stealth::mode($feature) === 'on';
+        }
         $path = storage_path('app/fx/'.$file);
         abort_unless(is_file($path), 404);
-
-        $public = Stealth::mode($feature) === 'on';
 
         return response()->file($path, [
             'Content-Type' => $ext === 'js' ? 'application/javascript; charset=utf-8' : 'text/css; charset=utf-8',

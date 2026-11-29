@@ -11,6 +11,14 @@ Filament panel at `/admin`. Code: `app/Models/Crm`, `app/Services/Crm`, `app/Job
   sessions never count. Everyone else gets a plain 404 (no login page). Responses are `private, no-store` + noindex.
 - Log in on the site with the admin wallet, then open `/admin`. On the headless site the Worker already proxies
   `/admin`, `/livewire*` (non-GET) and `/js|css/filament` to the origin; other unmirrored assets fall back to the origin.
+- Connecting a wallet (FCL) alone does NOT create the server session: that is the free signature login
+  (`window.walletLogin`). The account menu therefore has an **Admin panel** entry (`<li data-admin-entry>` +
+  `/fx/a.js`, `resources/js/standalone/admin-entry.js`): click → if `/login/nonce` reports a session of the connected
+  address → `/admin`; otherwise the intent is kept in sessionStorage, the signature login runs (account-proof or signed
+  message, Flow Wallet / Dapper) and the reload after it opens `/admin`. The entry and its script are rendered only for
+  requests that may see stealth features (`Stealth::adminEntry()`: valid `fl_s` cookie or an admin wallet session,
+  CRM enabled) — anonymous/static pages are byte-identical, no admin address is ever sent to the browser, and a page
+  with the entry is `private, no-store`.
 - `CRM_ENABLED=false` (default) hides the panel, stops the scheduler tick and keeps the newsletter form on Sender.
 
 ## Data

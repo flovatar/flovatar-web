@@ -45,9 +45,11 @@ mix.sass('resources/scss/app.scss', 'css/')
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
-// served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool).
+// served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,
+// a = account-menu admin entry, Stealth::adminEntry).
 mix.js('resources/js/standalone/takeover.js', 'fx/k.js');
 mix.js('resources/js/standalone/pfp-tool.js', 'fx/j.js');
+mix.js('resources/js/standalone/admin-entry.js', 'fx/a.js');
 
 // Per-feature stylesheets for the lazy bundles (moved out of public/ by bin/fx-assets.mjs)
 ['p', 'm', 's', 'q', 't'].forEach((code) => mix.sass(`resources/scss/fx/${code}.scss`, 'fx/'));
