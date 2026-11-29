@@ -36,6 +36,10 @@ class Kernel extends ConsoleKernel
             $schedule->command('flow:process --queue')->everyMinute()->withoutOverlapping();
         }
         $schedule->command('flovatar:refresh-collectible-templates')->hourly();
+        if (config('crm.enabled')) {
+            // Email CRM: start due campaigns, safety breaker, one paced batch per sending campaign (jobs on CRM_QUEUE)
+            $schedule->command('crm:tick')->everyMinute()->withoutOverlapping(5)->runInBackground();
+        }
         if (\App\Support\DustMarket::active()) {
             // ĐUST marketplace: drop offers whose storefront listing died on chain (ghost, expired, sold elsewhere)
             $schedule->command('dust-market:reconcile')->everyTenMinutes()->withoutOverlapping(10)->runInBackground();
