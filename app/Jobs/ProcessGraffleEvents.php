@@ -146,6 +146,8 @@ class ProcessGraffleEvents extends BaseJob
             $flovatar = Flovatar::whereFlowId($event->flow_metadata['id'])->first();
             if($flovatar) {
                 $check = true;
+                // the STL normally exists already (built on mint/update); make sure it does
+                GenerateFlovatarStl::debounced($event->flow_metadata['id'], 5);
             } else {
                 info('Flovatar 3d Unlocked event skipped because Flovatar was not found!!!!');
             }
