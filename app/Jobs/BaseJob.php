@@ -113,9 +113,12 @@ class BaseJob implements ShouldQueue
     protected function cleanupSales($id, $address, $type='flovatar')
     {
 
-        $type = ($type == 'flovatar') ? 'App\Models\Flovatar' : 'App\Models\FlovatarComponent';
-        $type = ($type == 'flobot') ? 'App\Models\Flobot' : $type;
-        $type = ($type == 'collectible') ? 'App\Models\DustCollectible' : $type;
+        // (the old chained ternaries mapped 'flobot'/'collectible' to FlovatarComponent: a Flobot deposit deleted Flobit offers)
+        $type = [
+            'flovatar' => 'App\Models\Flovatar',
+            'flobot' => 'App\Models\Flobot',
+            'collectible' => 'App\Models\DustCollectible',
+        ][$type] ?? 'App\Models\FlovatarComponent';
         SaleOffer::whereFlowId($id)->where('flow_address', '!=', $address)->whereItemType($type)->delete();
     }
 
@@ -359,7 +362,7 @@ class BaseJob implements ShouldQueue
                 'flow_id' => $id,
                 'flow_metadata' => $flowMeta,
                 'flow_address' => config('services.flow.address')
-            ]);
+            ] + (($flovatarTemplate->rarity || empty($flowMeta['rarity'])) ? [] : ['rarity' => $flowMeta['rarity']]));
         } else {
 
             info('Flovatar Template Created - make new template!!!!');
@@ -369,6 +372,7 @@ class BaseJob implements ShouldQueue
                     'color' => $flowMeta['color'],
                     'series' => $flowMeta['series'],
                     'category' => $flowMeta['category'],
+                    'rarity' => $flowMeta['rarity'] ?? null,
                     'svg' => $flowMeta['svg'],
                     'description' => $flowMeta['description'],
                     'max_mintable' => $flowMeta['maxMintableComponents'],
