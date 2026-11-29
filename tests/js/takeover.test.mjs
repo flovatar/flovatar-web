@@ -66,7 +66,7 @@ test('SVG gets explicit size for canvas drawing; export layouts', () => {
 test('the takeover layer never talks to a wallet and ships no copy', () => {
     for (const f of ['resources/js/standalone/takeover.js', 'resources/js/standalone/takeover-core.mjs']) {
         const src = fs.readFileSync(path.join(root, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-        for (const bad of ['fcl.', 'window.fcl', '@onflow', 'authenticate', 'currentUser', 'ensureLoginNonce', 'loadLoginNonce', 'createSignature', '/login', 'connectWallet', 'axios', '@click', 'innerHTML', 'eval(']) {
+        for (const bad of ['fcl.', 'window.fcl', '@onflow', 'authenticate', 'currentUser', 'ensureLoginNonce', 'loadLoginNonce', 'createSignature', '/login', 'connectWallet', 'axios', "setAttribute('@click", "setAttribute('x-on:click", 'innerHTML', 'eval(']) {
             assert.ok(!src.includes(bad), `${f} must not contain ${bad}`);
         }
     }

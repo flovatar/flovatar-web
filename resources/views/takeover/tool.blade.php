@@ -11,6 +11,8 @@
 .pfp-form label{display:block;font-weight:700;margin-bottom:6px}
 .pfp-row{display:flex;gap:10px}
 .pfp-row input{flex:1 1 auto;min-width:0;background:#fff;color:#1A1E2D;border:2px solid #000;border-radius:10px;padding:10px 12px;font-size:18px}
+.pfp-go{flex:0 0 auto;background:#EF2AC1;color:#fff;border:2px solid #000;border-radius:10px;padding:10px 16px;font:400 20px/1 'Staatliches','Arial Narrow',sans-serif;letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.pfp-go:hover{filter:brightness(1.08)}
 .pfp-status{min-height:22px;margin:10px 0 0;color:#9DA4C7}
 .pfp-status.err{color:#F84F64}
 .pfp-mine{margin-top:16px}
@@ -36,7 +38,7 @@
                     <label for="pfp-id">Flovatar #</label>
                     <div class="pfp-row">
                         <input id="pfp-id" name="id" type="text" inputmode="numeric" autocomplete="off" placeholder="3" maxlength="7">
-                        <button type="submit" class="btn btn-pink"><span class="inner">Show</span></button>
+                        <button type="submit" class="pfp-go">Show</button>
                     </div>
                     <p class="pfp-status" data-status role="status" aria-live="polite"></p>
                 </form>

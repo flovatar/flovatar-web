@@ -99,14 +99,14 @@
 
                 <h3>New code quest</h3>
                 <p class="muted">The player submits a code (for example from a hidden page). Only a hash of the code is stored. Hidden quests are listed to a player only after they claimed them.</p>
-                <form class="qa-new" @submit.prevent="createChallenge()" data-qa-new>
+                <form class="qa-new qa-settings" @submit.prevent="createChallenge()" data-qa-new>
                     <label>Key <input class="quests-input" type="text" x-model="nq.key" maxlength="48" pattern="[a-z0-9_]{3,48}" required placeholder="lowercase_key"></label>
                     <label>Title <input class="quests-input" type="text" x-model="nq.title" maxlength="160" required></label>
                     <label>Description <input class="quests-input" type="text" x-model="nq.description" maxlength="1000"></label>
                     <label>Đ <input class="quests-input qa-num" type="number" min="0" step="1" x-model="nq.amount" required></label>
                     <label>Code <input class="quests-input" type="password" x-model="nq.code" minlength="8" maxlength="128" autocomplete="off" required></label>
                     <label>Max claims <input class="quests-input qa-num" type="number" min="0" step="1" x-model="nq.max_claims_total" placeholder="∞"></label>
-                    <label><input type="checkbox" x-model="nq.hidden"> Hidden</label>
+                    <label class="qa-check"><input type="checkbox" x-model="nq.hidden"> Hidden</label>
                     <button type="submit" class="btn btn-sm" :disabled="busy"><span class="inner">Create</span></button>
                 </form>
 
