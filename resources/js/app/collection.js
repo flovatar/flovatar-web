@@ -725,6 +725,11 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         return window.getFlowStorage(address).then((d) => {
             if(d && address == this.address){
                 this.flowWallet = d;
+                // FLOW was added since a failed claim: drop the failure notice (the pre-claim hint takes over)
+                const f = this.flowFailure;
+                if(f && f.isPayer && f.balance !== undefined && parseFloat(d.balance) > f.balance + 1e-9){
+                    this.flowFailure = null;
+                }
             }
             return d;
         });
