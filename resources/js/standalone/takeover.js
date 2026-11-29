@@ -385,7 +385,10 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
     async function load() {
         let data = null;
         try {
-            const r = await fetch(boot.config + (boot.config.includes('?') ? '&' : '?') + 'v=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            // ?tk_at=<ISO time> previews another moment; the server honours it only for stealth testers
+            const at = new URLSearchParams(location.search).get('tk_at');
+            const q = 'v=1' + (at && /^[0-9TZ:.+-]{10,30}$/.test(at) ? '&at=' + encodeURIComponent(at) : '');
+            const r = await fetch(boot.config + (boot.config.includes('?') ? '&' : '?') + q, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
             if (r.ok) data = await r.json();
         } catch (e) { /* offline: try later */ }
         const o = data && data.overlay;

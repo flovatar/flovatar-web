@@ -69,8 +69,13 @@ class TakeoverController extends Controller
     /** GET /api/v2/takeover/asset/{file} — images declared in the runtime config, only once published. */
     public function asset(Request $request, string $file): Response
     {
+        $previewOnly = false;
         if (! Takeover::assetAllowed($file, now()->utc(), $request)) {
-            return $this->notFound();
+            // stealth testers previewing a later phase (?tk_at=) may load assets published later; never shared
+            if (! (Stealth::gated($request) && Takeover::assetAllowed($file, Carbon::create(2100, 1, 1), $request))) {
+                return $this->notFound();
+            }
+            $previewOnly = true;
         }
         $path = rtrim((string) config('takeover.assets_dir'), '/').'/'.$file;
         if (! is_file($path)) {
@@ -83,7 +88,7 @@ class TakeoverController extends Controller
             // opened directly: no scripts, no external loads
             $r->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
         }
-        $private = Stealth::anyStealth() && Stealth::gated($request) && $this->gatedOnly($request, ['takeover', 'pfp', 'puzzle']);
+        $private = $previewOnly || (Stealth::anyStealth() && Stealth::gated($request) && $this->gatedOnly($request, ['takeover', 'pfp', 'puzzle']));
 
         return $this->cache($r, $private, 300);
     }

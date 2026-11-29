@@ -175,7 +175,9 @@ import { composeLayout, withSize } from './pfp-core.mjs';
 
     async function init() {
         try {
-            const r = await fetch(cfgUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const at = new URLSearchParams(location.search).get('tk_at'); // preview (stealth testers only, server side)
+            const url = cfgUrl + (at && /^[0-9TZ:.+-]{10,30}$/.test(at) ? (cfgUrl.includes('?') ? '&' : '?') + 'at=' + encodeURIComponent(at) : '');
+            const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
             const data = r.ok ? await r.json() : null;
             tool = data && data.tool;
         } catch (e) { tool = null; }
