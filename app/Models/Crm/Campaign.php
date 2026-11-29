@@ -34,6 +34,8 @@ class Campaign extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => self::DRAFT, 'breaker_enabled' => true, 'recipients_count' => 0];
+
     protected function casts(): array
     {
         return [
