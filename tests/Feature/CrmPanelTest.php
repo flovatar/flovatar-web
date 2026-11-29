@@ -50,4 +50,49 @@ class CrmPanelTest extends CrmTestCase
             $this->get($url)->assertOk();
         }
     }
+
+    public function test_dashboard_widgets_and_campaign_page_with_preview(): void
+    {
+        $this->actingAs($this->walletUser(self::ADMIN));
+        \App\Models\Crm\Contact::create(['email' => 'a@example.test', 'status' => 'subscribed']);
+        $c = \App\Models\Crm\Campaign::create(['name' => 'Issue', 'subject' => 'Hi', 'html' => '<html><body><p>Hello {{first_name}}</p></body></html>']);
+        $this->get('/admin')->assertOk()->assertSee('Subscribed');
+        $this->get('/admin/campaigns/'.$c->id)->assertOk()->assertSee('srcdoc', false)->assertSee('Hello Alex')->assertSee('Send test');
+        $this->get('/admin/campaigns')->assertOk()->assertSee('Issue');
+    }
+
+    public function test_campaign_actions_test_send_schedule_pause_resume_cancel(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            'api.resend.com/emails' => \Illuminate\Support\Facades\Http::response(['id' => 'em_t']),
+            'api.resend.com/emails/batch' => fn ($r) => \Illuminate\Support\Facades\Http::response(['data' => array_map(fn () => ['id' => 'em_'.uniqid()], $r->data())]),
+        ]);
+        $this->actingAs($this->walletUser(self::ADMIN));
+        \App\Models\Crm\Contact::create(['email' => 'a@example.test', 'status' => 'subscribed']);
+        $c = \App\Models\Crm\Campaign::create(['name' => 'Issue', 'subject' => 'Hi', 'html' => '<p>x</p>']);
+        $page = \App\Filament\Resources\Campaigns\Pages\ViewCampaign::class;
+
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('testSend', data: ['email' => 'me@example.test'])->assertNotified('Test email sent to me@example.test');
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => $r->url() === 'https://api.resend.com/emails' && $r->data()['to'] === ['me@example.test']);
+
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('schedule', data: ['scheduled_at' => now()->addDay()->format('Y-m-d H:i:s')]);
+        $this->assertSame('scheduled', $c->fresh()->status);
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('sendNow');
+        $this->assertSame('sending', $c->fresh()->status);
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('pause');
+        $this->assertSame('paused', $c->fresh()->status);
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('resume', data: ['disable_breaker' => false]);
+        $this->assertSame('sending', $c->fresh()->status);
+        \Livewire\Livewire::test($page, ['record' => $c->id])->callAction('cancel');
+        $this->assertSame('cancelled', $c->fresh()->status);
+    }
+
+    public function test_create_campaign_through_the_form(): void
+    {
+        $this->actingAs($this->walletUser(self::ADMIN));
+        \Livewire\Livewire::test(\App\Filament\Resources\Campaigns\Pages\CreateCampaign::class)
+            ->fillForm(['name' => 'From form', 'subject' => 'S', 'html' => '<p>x</p>', 'breaker_enabled' => true])
+            ->call('create')->assertHasNoFormErrors();
+        $this->assertSame('draft', \App\Models\Crm\Campaign::where('name', 'From form')->value('status'));
+    }
 }
