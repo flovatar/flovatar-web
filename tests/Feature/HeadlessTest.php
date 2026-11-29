@@ -302,6 +302,37 @@ class HeadlessTest extends TestCase
         $this->artisan('headless:build', ['--items' => true, '--type' => 'flovatar', '--out' => $out])->expectsOutputToContain('0 uploaded')->assertExitCode(0);
     }
 
+    public function test_static_pages_never_carry_livewire_assets_after_an_admin_panel_request(): void
+    {
+        // a Filament page earlier in the same process (queue worker, test run) forces Livewire asset injection
+        \Livewire\Features\SupportAutoInjectedAssets\SupportAutoInjectedAssets::$forceAssetInjection = true;
+        $out = sys_get_temp_dir().'/headless-test-'.uniqid();
+        $this->artisan('headless:build', ['--items' => true, '--type' => 'flovatar', '--out' => $out, '--quiet-puts' => true])->assertExitCode(0);
+        $html = file_get_contents($out.'/'.Headless::prefix().'flovatars/3/index.html');
+        $this->assertStringNotContainsString('data-csrf', $html);
+        $this->assertDoesNotMatchRegularExpression('/livewire[^"\']*\.js/i', $html);
+    }
+
+    public function test_asset_sync_skips_admin_panel_assets(): void
+    {
+        $public = sys_get_temp_dir().'/headless-public-'.uniqid();
+        foreach (['js/app.js', 'js/filament/filament/app.js', 'css/filament/filament/app.css', 'fonts/filament/filament/inter/x.woff2', 'fonts/brand.woff2', 'vendor/livewire/livewire.js', 'vendor/leaflet/leaflet.js'] as $f) {
+            @mkdir(dirname("{$public}/{$f}"), 0777, true);
+            file_put_contents("{$public}/{$f}", 'x');
+        }
+        $this->app->usePublicPath($public);
+        $out = sys_get_temp_dir().'/headless-test-'.uniqid();
+        (new \App\Services\Headless\StaticSiteBuilder($out))->syncAssets();
+        $base = $out.'/'.Headless::prefix();
+        $this->assertFileExists($base.'js/app.js');
+        $this->assertFileExists($base.'fonts/brand.woff2');
+        $this->assertFileExists($base.'vendor/leaflet/leaflet.js', 'other vendored assets are still shipped');
+        $this->assertFileDoesNotExist($base.'js/filament/filament/app.js');
+        $this->assertFileDoesNotExist($base.'css/filament/filament/app.css');
+        $this->assertFileDoesNotExist($base.'fonts/filament/filament/inter/x.woff2');
+        $this->assertFileDoesNotExist($base.'vendor/livewire/livewire.js');
+    }
+
     public function test_listing_change_schedules_one_debounced_regeneration(): void
     {
         config(['headless.enabled' => true, 'headless.debounce' => 30]);

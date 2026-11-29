@@ -41,5 +41,8 @@ return [
         explode(',', (string) env('HEADLESS_WORKER_IPS', '2a06:98c0::/29'))))),
 
     // public/ entries that are never uploaded as static assets.
-    'asset_exclude' => ['index.php', 'storage', '.htaccess', 'web.config', 'hot', 'robots.txt', 'webgl'],
+    // top-level names, exact paths, or path prefixes ending in "/" (admin panel assets stay on the origin; the Worker
+    // proxies /js/filament, /css/filament and falls back to the origin for other unmirrored assets)
+    'asset_exclude' => ['index.php', 'storage', '.htaccess', 'web.config', 'hot', 'robots.txt', 'webgl',
+        'js/filament/', 'css/filament/', 'fonts/filament/', 'vendor/livewire/'],
 ];

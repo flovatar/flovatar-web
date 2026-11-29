@@ -122,17 +122,29 @@ class StaticSiteBuilder
         $request = Request::create($path, 'GET', [], [], [], $server);
         $kernel = app(HttpKernel::class);
         Headless::begin($context + ['path' => $path]);
+        // Livewire (admin panel) auto-injects its assets + a data-csrf token into HTML responses once a panel page forced
+        // it in this process (static flags survive in queue workers / test runs): never into static pages.
+        $injectAssets = config('livewire.inject_assets');
+        config(['livewire.inject_assets' => false]);
+        if (class_exists(\Livewire\Features\SupportAutoInjectedAssets\SupportAutoInjectedAssets::class)) {
+            \Livewire\Features\SupportAutoInjectedAssets\SupportAutoInjectedAssets::$forceAssetInjection = false;
+            \Livewire\Features\SupportAutoInjectedAssets\SupportAutoInjectedAssets::$hasRenderedAComponentThisRequest = false;
+        }
         try {
             app()->instance('request', $request);
             $response = $kernel->handle($request);
             $kernel->terminate($request, $response);
         } finally {
             Headless::end();
+            config(['livewire.inject_assets' => $injectAssets]);
         }
         $status = $response->getStatusCode();
         $html = (string) $response->getContent();
         if ($status >= 500 || ($status !== 200 && ($context['page'] ?? '') !== '404')) {
             throw new RuntimeException("render {$path}: HTTP {$status}");
+        }
+        if (preg_match('/data-csrf=|livewire[^"\']*\.js/i', $html)) {
+            throw new RuntimeException("render {$path}: HTML contains Livewire assets / a CSRF token");
         }
 
         return ['status' => $status, 'html' => $html];
@@ -250,7 +262,8 @@ class StaticSiteBuilder
             }
             $rel = ltrim(str_replace('\\', '/', substr($file->getPathname(), strlen($public))), '/');
             $top = explode('/', $rel)[0];
-            if (in_array($top, $exclude, true) || in_array($rel, $exclude, true) || str_starts_with(basename($rel), '.')) {
+            if (in_array($top, $exclude, true) || in_array($rel, $exclude, true) || str_starts_with(basename($rel), '.')
+                || array_filter($exclude, fn ($x) => str_ends_with($x, '/') && str_starts_with($rel, $x))) {
                 continue;
             }
             $priority = in_array($top, self::PRIORITY_ASSET_DIRS, true);

@@ -27,3 +27,4 @@ cadence/mainnet.pkey
 cadence/testnet.key
 cadence/testnet.pkey
 .claude/.phpunit.cache
+/public/fonts/filament
