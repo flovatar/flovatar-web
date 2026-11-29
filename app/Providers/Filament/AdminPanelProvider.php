@@ -16,7 +16,10 @@ use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Livewire\Livewire;
+use Livewire\Mechanisms\HandleRequests\RequireLivewireHeaders;
 
 /**
  * Admin panel (/admin): email CRM (contacts, lists, campaigns). No Filament login: access comes from the site's admin
@@ -54,5 +57,15 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 EnsureCrmAdmin::class,
             ], isPersistent: true);
+    }
+
+    public function boot(): void
+    {
+        // Livewire is only used by this panel: its update endpoint gets the panel gate too. Without a session cookie
+        // (anonymous, crawlers) or CRM disabled -> plain 404 before the session starts (no Set-Cookie; Livewire's
+        // default route would answer 419 and start a session), and only admin wallet sessions get past the session.
+        Livewire::setUpdateRoute(fn ($handle, $path) => Route::post($path, $handle)
+            ->middleware([CrmPanelPrecheck::class, 'web', RequireLivewireHeaders::class, EnsureCrmAdmin::class])
+            ->name('crm.livewire.update'));
     }
 }
