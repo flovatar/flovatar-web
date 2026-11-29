@@ -47,7 +47,12 @@ class MessageBuilder
         if ($reply = $campaign->replyTo()) {
             $payload['reply_to'] = $reply;
         }
-        $tags = [['name' => 'crm_campaign', 'value' => (string) $campaign->id], ['name' => 'crm_site', 'value' => self::siteTag()]];
+        // Resend rejects an empty tag value (422): an unsaved campaign (one-off test send) has no id → no campaign tag
+        $tags = [];
+        if ((string) $campaign->id !== '') {
+            $tags[] = ['name' => 'crm_campaign', 'value' => (string) $campaign->id];
+        }
+        $tags[] = ['name' => 'crm_site', 'value' => self::siteTag()];
         if (! $test) {
             $list = '<'.$unsubscribe.'>';
             if ($mailto = config('crm.unsubscribe_mailto')) {

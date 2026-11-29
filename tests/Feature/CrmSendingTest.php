@@ -323,6 +323,22 @@ class CrmSendingTest extends CrmTestCase
         $this->assertSame('draft', $c->fresh()->status);
     }
 
+    public function test_test_send_of_an_unsaved_campaign_has_no_empty_tag(): void
+    {
+        $this->fakeResend();
+        $c = new Campaign(['name' => 'One-off', 'subject' => 'Hi', 'html' => '<p>x</p>']);
+        $this->runner()->testSend($c, 'owner@example.test');
+        Http::assertSent(function (Request $r) {
+            $tags = collect($r->data()['tags'] ?? []);
+
+            return $r->url() === 'https://api.resend.com/emails'
+                && $tags->every(fn ($t) => (string) ($t['value'] ?? '') !== '')
+                && ! $tags->contains('name', 'crm_campaign')
+                && $tags->contains(fn ($t) => $t['name'] === 'crm_test' && $t['value'] === '1');
+        });
+        $this->assertSame(0, Campaign::count(), 'nothing saved');
+    }
+
     public function test_tick_does_nothing_when_crm_is_disabled(): void
     {
         $this->fakeResend();
