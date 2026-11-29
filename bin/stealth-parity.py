@@ -62,6 +62,8 @@ FEATURE_ROUTES = {
     'takeover': ['/api/v2/takeover', '/fx/k.js'],
     'pfp': ['/fx/j.js'],
     'puzzle': [],
+    # account-menu admin entry + admin panel (Stealth::adminEntry, CRM): never for anonymous visitors
+    'admin': ['/fx/a.js', '/admin'],
 }
 FEATURES = list(FEATURE_ROUTES)
 
@@ -77,6 +79,7 @@ MARKERS = {
     'takeover': ['/fx/k.', 'window.TAKEOVER', 'data-takeover'],
     'pfp': ['/fx/j.', 'data-pfp-tool'],
     'puzzle': ['data-puzzle'],
+    'admin': ['/fx/a.', 'data-admin-entry'],
 }
 SITEMAP_FORBIDDEN = ['/passkey', '/quests', '/terrakit/check', '/__stealth', '/fx/', '/api/v2/takeover']
 
