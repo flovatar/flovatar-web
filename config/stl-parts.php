@@ -553,4 +553,10 @@ return [
     585 => ['hat/wizardhat'],
     10036 => ['accessory/nbatopshot'],
     10038 => ['accessory/ballerzcard'],
+    736 => ['accessory/broomstick'], // new 2026-11 model (Broomstick, sdf/stick)
+    751 => ['eyeglasses/pumpkin'], // new 2026-11 model (Pumpkin, inflate)
+    761 => ['hat/witcheshat'], // new 2026-11 model (Witches Hat, donor/hat_witch)
+    775 => ['accessory/flowversepass'], // new 2026-11 model (Flowverse Pass, inflate)
+    806 => ['accessory/fryingpan'], // new 2026-11 model (Frying Pan, blender/pan)
+    865 => ['hat/newsboycap'], // new 2026-11 model (Newsboy Cap, sdf/hat_cap)
 ];
