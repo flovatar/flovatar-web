@@ -231,10 +231,14 @@ class FlovatarStlBuilder
         } catch (Throwable) {
             return ['exists' => false];
         }
-        $stream = $disk->readStream($key);
-        $head = $stream ? (string) fread($stream, 16384) : '';
-        if (is_resource($stream)) {
-            fclose($stream);
+        $head = '';
+        try {
+            // ranged GET of the first 16 KB (readStream() would fail the SDK's full-object checksum validation)
+            $res = $disk->getClient()->getObject([
+                'Bucket' => config('filesystems.disks.'.config('stl.disk').'.bucket'), 'Key' => $key, 'Range' => 'bytes=0-16383',
+            ]);
+            $head = (string) $res['Body'];
+        } catch (Throwable) {
         }
         $tris = StlCombiner::headerTriangles($head);
         $plan = $this->plan($meta);
