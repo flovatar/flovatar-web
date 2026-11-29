@@ -370,11 +370,12 @@
                                         <span class='title'>Airdrop ÐUST</span>
                                         <span class="count" x-text="'Ð '+formatPrice(flovatarAirdroppedDust)"></span>
                                     </div>
-                                    <button x-show="isOwned()" @click.prevent.stop="claimAirdrop()" x-bind:disabled="!loggedIn() || (flovatarAirdropCount <= 0 && flovatarAirdroppedDust <= 0)" class="btn btn-sm btn-pink">
+                                    <button x-show="isOwned()" @click.prevent.stop="claimAirdrop()" x-bind:disabled="!loggedIn() || isListedForSale() || (flovatarAirdropCount <= 0 && flovatarAirdroppedDust <= 0)" class="btn btn-sm btn-pink">
                                         <span class="inner"><span class="long-label">CLAIM</span><span class="short-label"><span class="icon-claim"></span></span></span>
                                     </button>
                                 </div>
                             </div>
+                            <p class="claim-hint" x-show="isOwned() && isListedForSale() && (flovatarAirdropCount > 0 || flovatarAirdroppedDust > 0)" style="display: none">This Flovatar is listed for sale: its airdrops can be claimed after you cancel the listing (if it sells, the buyer gets them).</p>
                         </div>
                     </div>
                     <div class="content-box" x-show="isOwned() && !isSale()">

@@ -16,6 +16,7 @@ return [
     'claim-dust' => ['sha256' => '831e85993e756c8f3d451670329e180f592a246495b9538b2ce9ee0da8f10c0f', 'label' => 'Claim your ĐUST'],
     'claim-dust-by-id' => ['sha256' => '7f6e657f9f442ea327f3e20a2fef60318dba76e4d125ff93e077dbe08456dfc7', 'label' => 'Claim ĐUST'],
     'claim-flobits' => ['sha256' => '487bf6dc0c6ad1adceb8222e7e66405402f61a27656ee00d6c09ddf595327e5d', 'label' => 'Claim Flobits'],
+    'claim-flobits-by-ids' => ['sha256' => 'bec2fb0b4125b0785d88ce79a1cf1729f4e49b67357d6100806d9b83d515c403', 'label' => 'Claim Flobits'],
     'claim-flovatar-airdrop' => ['sha256' => '9a8ba1268de16b9f8b17e6f77b947e99e4326d7098d73163f561ef3108520ab2', 'label' => 'Claim the Flovatar airdrop'],
     'claim-flovatar-dust' => ['sha256' => '7658269fb28c952e6c44720ab01b79294af36d225f2e4678aa567dea73accdaa', 'label' => 'Claim the Flovatar ĐUST'],
     'collectible-add-story' => ['sha256' => '27ffcccf43a6938b94fb7ad934971ac559d374623f426d9dc60f8603628ce2f2', 'label' => 'Add a story (ĐUST)'],
