@@ -99,6 +99,7 @@ import {claimDustTx} from './flow/claim-dust.tx';
 import {claimDustByIdTx} from './flow/claim-dust-by-id.tx';
 import {claimChildDustByIdTx} from './flow/claim-child-dust-by-id.tx';
 import {claimFlobitsTx} from './flow/claim-flobits.tx';
+import {claimFlobitsByIdsTx} from './flow/claim-flobits-by-ids.tx';
 import {collectibleCreateTx} from './flow/collectible-create.tx';
 import {upgradeFlobitsTx} from './flow/upgrade-flobits.tx';
 import {getFlovatarClaimablesScript} from './flow/get-flovatar-claimables.script';
@@ -922,6 +923,67 @@ window.claimFlobits = async function(){
         });
     } catch(error){
         window.dispatch('transaction-error', {message: error});
+    }
+}
+
+/**
+ * "Claim all" in batches (plan: resources/js/app/claim-plan.mjs). The batches are sent one after another and each one
+ * needs the wallet's approval. kind: 'own' (this account's Flovatars + wallet Inbox, claim-flobits-by-ids), 'child'
+ * (Flovatars held by linked child accounts: the Flobits go to those accounts) or 'legacy' (the original claim-flobits
+ * transaction, pressed again for every 20 Flovatars: the Dapper-approved one).
+ * Events: inbox-flobit-progress {kind, done, total, flobits, active}; at the end inbox-flobit-claimed (child-flobit-claimed
+ * for 'child'); on a failed/rejected batch transaction-error + inbox-flobit-failed {kind, done, total, flobits, message}.
+ * Sealed batches stay claimed, so after a failure a fresh plan (from the refreshed claimables) claims only the rest.
+ */
+window.claimFlobitsInBatches = async function(chunks, opts){
+    opts = opts || {};
+    const kind = opts.kind || 'own';
+    const address = opts.address || (window.user ? window.user.addr : null);
+    const total = chunks.length;
+    let done = 0;
+    let flobits = 0;
+    const progress = (active) => window.dispatch('inbox-flobit-progress', {kind, done, total, flobits, active});
+    window.dispatch('loading-start');
+    try{
+        for(const chunk of chunks){
+            progress(true);
+            const txId = kind === 'legacy' ? await claimFlobitsTx() : await claimFlobitsByIdsTx(chunk.ids, chunk.owners, chunk.claimWallet);
+            if(done === 0 && kind !== 'child'){
+                window.dispatch('inbox-flobit-claiming');
+            }
+            window.dispatch('waiting-seal');
+            const transaction = await fcl.tx(txId).onceSealed();
+            const err = window.transError(transaction);
+            if(err){
+                throw new Error(err);
+            }
+            done++;
+            flobits += chunk.flobits || 0;
+        }
+        progress(false);
+        window.dispatch('loading-completed');
+        window.dispatch(kind === 'child' ? 'child-flobit-claimed' : 'inbox-flobit-claimed', {kind, done, total, flobits});
+        if(kind !== 'child' && address){
+            window.getCollectionsComponent(address);
+        }
+    } catch(error){
+        let message = error && error.message ? error.message : error;
+        if(/storage limit check failed|storage capacity|over its capacity/i.test('' + message)){
+            message = 'The receiving wallet needs a little more FLOW to store the new Flobits (Flow storage). Add some FLOW to it and claim again. ' + message;
+        }
+        progress(false);
+        window.dispatch('transaction-error', {message});
+        window.dispatch('inbox-flobit-failed', {kind, done, total, flobits, message: '' + message});
+        if(done > 0 && kind !== 'child'){
+            // show what was claimed (the reveal); the rest stays in the Inbox for the next "Claim all"
+            window.dispatch('inbox-flobit-claimed', {kind, done, total, flobits, partial: true});
+            if(address){
+                window.getCollectionsComponent(address);
+            }
+        }
+    }
+    if(address){
+        window.getClaimables(address);
     }
 }
 

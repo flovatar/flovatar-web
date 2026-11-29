@@ -149,6 +149,12 @@ Alpine.data('flovatarData', (address, flovatarId, templates, flovatarSales, flov
     isFlovatar() {
         return !this.isSale();
     },
+    // Listed on the Flovatar marketplace: the Flovatar sits in the seller's sale collection, not in the Flovatar
+    // collection, so FlovatarInbox can't deliver its airdrops until the listing is cancelled (or the buyer claims).
+    // (Dapper storefront listings keep the Flovatar in the collection: claimable as usual.)
+    isListedForSale() {
+        return !!(this.sale && !this.flovatar);
+    },
     isOwned(){
         if(this.user && this.address){
             return this.user.addr == this.address;

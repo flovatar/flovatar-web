@@ -528,6 +528,13 @@
     .open-pack {
         width: 100%;
 
+        .claim-progress {
+            color: #fff;
+            text-align: center;
+            margin: 0 auto 20px;
+            max-width: 520px;
+        }
+
         .btn {
             margin-bottom: 40px;
         }
