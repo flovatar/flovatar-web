@@ -230,4 +230,9 @@ return [
     51 => ['accessory/axeflobit'], // mainnet 866 accessory/Axe (new model)
     43 => ['accessory/shuriken'], // mainnet 874 accessory/Shuriken (new model)
     44 => ['hat/karatebandana'], // mainnet 883 hat/Karate Bandana (new model)
+    40 => ['accessory/ninjabostaff'], // mainnet 851 accessory/Ninja Bo Staff (new model)
+    39 => ['accessory/ninjasais'], // mainnet 854 accessory/Ninja Sais (new model)
+    41 => ['accessory/ninjaswords'], // mainnet 855 accessory/Ninja Swords (new model)
+    42 => ['eyeglasses/zorromask'], // mainnet 859 eyeglasses/Zorro Mask (new model)
+    267 => ['hat/kurokabutohelmet'], // mainnet 864 hat/Kuro Kabuto Helmet (new model)
 ];

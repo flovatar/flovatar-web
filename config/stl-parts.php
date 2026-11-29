@@ -694,4 +694,5 @@ return [
     905 => ['accessory/flowverseiron'], // new 2026-11 model (Flowverse Iron, sdf/box)
     906 => ['accessory/misterysnacks'], // new 2026-11 model (Mistery Snacks, inflate)
     907 => ['hat/vmask'], // new 2026-11 model (V Mask, inflate)
+    864 => ['hat/kurokabutohelmet'], // new 2026-11 model (Kuro Kabuto Helmet, sdf/b4_scene)
 ];
