@@ -30,8 +30,8 @@ return [
     // the file is rebuilt by `stl:generate --stale` once the model exists).
     'allow_incomplete' => (bool) env('STL_ALLOW_INCOMPLETE', true),
 
-    // Templates that legitimately have no geometry (Naked clothing, Bald Total hair): never reported as missing.
-    'no_model_needed' => [121, 290],
+    // Template map config file; default: 'stl-parts' on mainnet, 'stl-parts-testnet' elsewhere (other template ids).
+    'parts_config' => env('STL_PARTS_CONFIG'),
 
     // Bump to rebuild every STL (changes every parts hash).
     'version' => 1,
