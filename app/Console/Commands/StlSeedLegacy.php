@@ -30,7 +30,14 @@ class StlSeedLegacy extends Command
             }
             $n++;
             $meta = $f->flow_metadata?->toArray() ?? [];
-            $p = $builder->probeLegacy((int) $f->flow_id, $meta);
+            try {
+                $p = $builder->probeLegacy((int) $f->flow_id, $meta);
+            } catch (\Throwable $e) {
+                $stats['unreadable']++;
+                $this->warn($f->flow_id.': '.$e->getMessage());
+
+                continue;
+            }
             $stats['probed']++;
             if (! $p['exists']) {
                 $stats['absent']++;
