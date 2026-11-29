@@ -52,4 +52,10 @@ class CrmUnsubscribeTest extends CrmTestCase
         $this->get('/api/crm/unsubscribe/'.str_repeat('x', 40))->assertNotFound();
         $this->post('/api/crm/unsubscribe/'.str_repeat('x', 40))->assertNotFound();
     }
+
+    public function test_the_link_in_test_emails_explains_itself(): void
+    {
+        $this->get('/api/crm/unsubscribe/test-email')->assertOk()->assertSee('test email')->assertDontSee('<form', false);
+        $this->post('/api/crm/unsubscribe/test-email')->assertOk()->assertSee('test email');
+    }
 }
