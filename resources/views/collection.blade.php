@@ -41,6 +41,8 @@
         @inbox-flobit-claiming.window="showPackAnimation = true;"
         @inbox-dust-claimed.window="handleInboxClaimed()"
         @inbox-flobit-claimed.window="handleInboxClaimed()"
+        @inbox-flobit-progress.window="claimProgress($event.detail)"
+        @inbox-flobit-failed.window="claimFailed($event.detail)"
         @collections-flovatar-failed.window="collectionFlovatarFailed = true; loadFlovatarFromIds();"
         @collections-flovatar-ids-loaded.window="loadCollectionsFlovatarIds($event.detail.collections)"
         @flovatar-loaded.window="loadSingleFlovatar($event.detail)"
@@ -89,6 +91,19 @@
                     </div>
                 </div>
 
+                <div class="info-box-hold" x-show="isCollectionOwner() && listedFlobits().flobits > 0" style="display: none">
+                    <div class="info-box no-wrap">
+                        <div class="panel-left">
+                            <div>
+                                <strong class="title">Airdrops on listed Flovatars</strong>
+                                <div>
+                                    <p x-text="listedFlobitsText()"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="info-box-hold" x-show="isCollectionOwner() && !isDapperWallet()">
                     <div class="info-box no-wrap">
                         <div class="panel-left">
@@ -126,7 +141,7 @@
                                 <strong class="title">Account Linking</strong>
                                 <div>
                                     <p x-show="!hasParentAccount()">You can request to Dapper to enable Account Linking on your wallet to connect a non-custodial one and be able to claim ÐUST there.</p>
-                                    <p x-show="hasParentAccount()">Congratulations! You have a parent account linked to your Dapper wallet. Log in with that account to claim ÐUST also for the Flovatar in this wallet.</p>
+                                    <p x-show="hasParentAccount()">Congratulations! You have a parent account linked to your Dapper wallet. Log in with that account to claim ÐUST and Flobit airdrops also for the Flovatar in this wallet.</p>
                                 </div>
                             </div>
                         </div>
@@ -146,6 +161,9 @@
                                 <strong class="title">Account Linking</strong>
                                 <div>
                                     <p>You have the following wallets linked as children account: <span x-text="childAddresses().join(' ')"></span>. Please click the button on the right to claim the $DUST for all the Flovatars in those wallets.</p>
+                                    <p x-show="isCollectionOwner() && childFlobits() > 0" style="display: none" x-text="childFlobits() + (childFlobits() == 1 ? ' Flobit airdrop waits' : ' Flobit airdrops wait') + ' in the Inbox of ' + childFlobitFlovatars() + (childFlobitFlovatars() == 1 ? ' Flovatar' : ' Flovatars') + ' in those wallets. Claim Flobits sends ' + (childFlobits() == 1 ? 'it' : 'them') + ' to the linked wallet that holds the Flovatar.'"></p>
+                                    <p x-show="isCollectionOwner() && childrenWithoutFlobitCollection().length > 0" style="display: none" x-text="'No Flobit collection yet in ' + childrenWithoutFlobitCollection().join(' ') + ': log in once with that wallet on Flovatar to set it up, then claim its Flobits here.'"></p>
+                                    <p x-show="claimRun.kind == 'child' && (claimRun.active || claimRun.failed || claimRun.finished)" style="display: none" x-text="claimRun.finished ? ('Delivered ' + claimRun.flobits + ' Flobits to your linked wallets.') : claimProgressText()"></p>
                                 </div>
                             </div>
                         </div>
@@ -153,6 +171,7 @@
                         <div class="panel-end">
                             <div class="panel-button">
                                 <button @click.prevent.stop="claimAllChildDustWithIds()" class="btn pink-alt"><span class="inner"><span class="short-label">CLAIM</span><span class="long-label">CLAIM ÐUST</span></span></button>
+                                <button x-show="isCollectionOwner() && childFlobits() > 0" style="display: none" @click.prevent.stop="claimChildFlobits()" x-bind:disabled="claimRun.active" class="btn pink-alt"><span class="inner"><span class="short-label">FLOBITS</span><span class="long-label">CLAIM FLOBITS</span></span></button>
                             </div>
                         </div>
                     </div>
@@ -567,6 +586,8 @@
                             </div>
 
 
+                            <p class="claim-progress" x-show="!hidePackOpenBtn && !showPackAnimation && airdropClaimTxCount() > 1" style="display: none" x-text="'Your airdrops are claimed in ' + airdropClaimTxCount() + ' transactions: approve each one in your wallet.'"></p>
+                            <p class="claim-progress" x-show="claimRun.kind != 'child' && ((claimRun.total > 1 && claimRun.active) || claimRun.failed)" style="display: none" x-text="claimProgressText()"></p>
                             <button x-show="!hidePackOpenBtn && !showPackAnimation && !showPackOpening && !fadePackOpening" @click.prevent.stop="claimAirdropFlobits()" class="btn btn-pink btn-lg"><span class="inner">Open Airdrop Pack</span></button>
                             <button x-show="fadePackCompleted" @click.prevent.stop="showAirdropModal = false" class="btn btn-pink btn-lg"><span class="inner">Back to your Collection</span></button>
 

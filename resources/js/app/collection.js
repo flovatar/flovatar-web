@@ -1,4 +1,5 @@
 import Alpine from "alpinejs";
+import {claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits} from './claim-plan.mjs';
 
 /*
  * Big wallets (admin 22,683 Flobits; 0xef43… 2,495): every grid was rendered in full (all tabs are x-show, so the hidden
@@ -52,6 +53,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     // template id of the user's own Spark / Boosters (the hardcoded ids below are mainnet's; testnet re-minted them)
     boostTpl: {},
     claimables: {},
+    // batched Flobit claim in progress / last result (window.claimFlobitsInBatches events)
+    claimRun: {kind: '', active: false, done: 0, total: 0, flobits: 0, failed: false, finished: false},
     componentsTemp: [],
     componentSalesTemp: [],
     showPackAnimation: false,
@@ -149,6 +152,9 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
                 self.packNewComponents = [];
                 self.fadePackCompleted = false;
                 self.hidePackOpenBtn = false;
+            }
+            if(!self.showAirdropModal && !self.claimRun.active && self.claimRun.kind != 'child'){
+                self.claimRun = {kind: '', active: false, done: 0, total: 0, flobits: 0, failed: false, finished: false};
             }
         });
         this.$watch('showUpgradeFlobitModal', () => {
@@ -1254,13 +1260,81 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
             this.dustPackWrapperClass = 'loading';
         }
     },
-    startAirdropPackOpening(){
-        this.showPackAnimation = true;
-    },
     claimAirdropFlobits(){
         this.componentsPackTemp = this.components;
-        window.claimFlobits();
         this.hidePackOpenBtn = true;
+        if(this.isDapperWallet()){
+            // Dapper signs only approved transactions: the original claim-flobits (20 Flovatars per press), pressed as often as needed
+            const rounds = Math.max(1, legacyRounds(this.claimables));
+            window.claimFlobitsInBatches(Array.from({length: rounds}, () => ({flobits: 0})), {kind: 'legacy', address: this.address});
+            return;
+        }
+        let chunks = this.ownClaimPlan();
+        if(chunks.length == 0){
+            chunks = [{ids: [], owners: [], claimWallet: true, flobits: 0}];
+        }
+        window.claimFlobitsInBatches(chunks, {kind: 'own', address: this.address});
+    },
+    ownClaimPlan(){
+        const e = claimEntries(this.claimables);
+        return planClaimChunks({walletCount: e.walletCount, entries: e.own}, window.claimLimits || {});
+    },
+    airdropClaimTxCount(){
+        if(this.isDapperWallet()){
+            return legacyRounds(this.claimables);
+        }
+        return this.ownClaimPlan().length;
+    },
+    childFlobits(){
+        return totalFlobits(claimEntries(this.claimables).child);
+    },
+    childFlobitFlovatars(){
+        return claimEntries(this.claimables).child.length;
+    },
+    childrenWithoutFlobitCollection(){
+        return this.claimables && this.claimables.childAddressesWithoutComponentCollection ? this.claimables.childAddressesWithoutComponentCollection : [];
+    },
+    claimChildFlobits(){
+        const chunks = planClaimChunks({walletCount: 0, entries: claimEntries(this.claimables).child}, window.claimLimits || {});
+        if(chunks.length > 0){
+            window.claimFlobitsInBatches(chunks, {kind: 'child', address: this.address});
+        }
+    },
+    listedFlobits(){
+        return listedSummary(this.claimables);
+    },
+    listedFlobitsText(){
+        const l = this.listedFlobits();
+        return l.flobits + (l.flobits == 1 ? ' airdrop waits' : ' airdrops wait') + ' in the Inbox of ' + l.flovatars
+            + (l.flovatars == 1 ? ' Flovatar' : ' Flovatars') + ' you listed for sale. Cancel the listing to claim '
+            + (l.flobits == 1 ? 'it' : 'them') + ' (if the Flovatar sells, the buyer gets ' + (l.flobits == 1 ? 'it' : 'them') + ').';
+    },
+    claimProgress(detail){
+        this.claimRun = {kind: detail.kind, active: !!detail.active, done: detail.done, total: detail.total, flobits: detail.flobits,
+            failed: false, finished: !detail.active && detail.done == detail.total};
+    },
+    claimFailed(detail){
+        this.claimRun = {kind: detail.kind, active: false, done: detail.done, total: detail.total, flobits: detail.flobits, failed: true, finished: false};
+        if(detail.kind != 'child' && detail.done == 0){
+            // nothing was claimed: back to the "Open Airdrop Pack" button
+            this.showPackAnimation = false;
+            this.hidePackOpenBtn = false;
+        }
+    },
+    claimProgressText(){
+        const r = this.claimRun;
+        if(r.failed){
+            return r.done > 0
+                ? 'Claimed ' + r.done + ' of ' + r.total + ' batches. The rest is still in the Inbox: press Claim again to continue.'
+                : 'Nothing was claimed. Your airdrops are still in the Inbox: try again.';
+        }
+        if(r.active){
+            return 'Claiming ' + (r.done + 1) + '/' + r.total + '… approve each transaction in your wallet.';
+        }
+        return r.total > 1 ? 'Claimed in ' + r.total + ' transactions.' : '';
+    },
+    startAirdropPackOpening(){
+        this.showPackAnimation = true;
     },
     handlePackOpening(){
         this.showPackOpening = true;
