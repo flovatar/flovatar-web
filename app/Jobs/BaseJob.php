@@ -362,7 +362,7 @@ class BaseJob implements ShouldQueue
                 'flow_id' => $id,
                 'flow_metadata' => $flowMeta,
                 'flow_address' => config('services.flow.address')
-            ]);
+            ] + (($flovatarTemplate->rarity || empty($flowMeta['rarity'])) ? [] : ['rarity' => $flowMeta['rarity']]));
         } else {
 
             info('Flovatar Template Created - make new template!!!!');
@@ -372,6 +372,7 @@ class BaseJob implements ShouldQueue
                     'color' => $flowMeta['color'],
                     'series' => $flowMeta['series'],
                     'category' => $flowMeta['category'],
+                    'rarity' => $flowMeta['rarity'] ?? null,
                     'svg' => $flowMeta['svg'],
                     'description' => $flowMeta['description'],
                     'max_mintable' => $flowMeta['maxMintableComponents'],
