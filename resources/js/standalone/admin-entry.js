@@ -51,8 +51,8 @@ import { ADMIN_PATH, INTENT_KEY, clickAction, makeIntent, readIntent, resumeActi
                 window.walletLogin();
             }
         } catch (e) {
+            // (no console use here: the build's node polyfills would bundle console-browserify + assert, ~40 KB)
             store.clear();
-            console.log(e);
         } finally {
             busy = false;
         }
