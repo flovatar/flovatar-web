@@ -61,11 +61,23 @@ abstract class CrmTestCase extends TestCase
         return User::create(['name' => $address, 'email' => $address, 'password' => 'x']);
     }
 
+    /** Logged-in wallet session that also carries a session cookie (the panel 404s cookie-less requests first). */
+    protected function asWallet(string $address): static
+    {
+        return $this->actingAs($this->walletUser($address))->withCookie((string) config('session.cookie'), 'test-session');
+    }
+
+    protected function asAdmin(): static
+    {
+        return $this->asWallet(self::ADMIN);
+    }
+
     /** A logged-in passkey session for $address (PasskeyLogin::authType() = 'passkey'). */
     protected function passkeySession(string $address): static
     {
         $account = \App\Models\PasskeyAccount::create(['address' => $address, 'email' => 'pk@example.test', 'status' => 'active']);
 
-        return $this->actingAs($this->walletUser($address))->withSession([PasskeyLogin::SESSION_ACCOUNT => $account->id]);
+        return $this->actingAs($this->walletUser($address))->withSession([PasskeyLogin::SESSION_ACCOUNT => $account->id])
+            ->withCookie((string) config('session.cookie'), 'test-session');
     }
 }
