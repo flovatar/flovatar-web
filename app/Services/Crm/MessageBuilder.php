@@ -24,7 +24,7 @@ class MessageBuilder
     /** @return array<string, mixed> */
     public function build(Campaign $campaign, Contact $contact, ?CampaignSend $send = null, bool $test = false): array
     {
-        $unsubscribe = $test ? rtrim((string) config('crm.public_url'), '/').'/api/crm/unsubscribe/test-email' : $contact->unsubscribeUrl($campaign->id);
+        $unsubscribe = $test ? rtrim((string) config('crm.public_url'), '/').'/api/crm/unsubscribe/'.\App\Http\Controllers\Crm\UnsubscribeController::TEST_TOKEN : $contact->unsubscribeUrl($campaign->id);
         $values = [
             'unsubscribe_link' => $unsubscribe,
             'unsubscribe_url' => $unsubscribe,

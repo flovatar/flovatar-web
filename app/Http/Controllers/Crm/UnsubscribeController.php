@@ -15,8 +15,19 @@ use Illuminate\Http\Response;
  */
 class UnsubscribeController extends Controller
 {
+    /** Token used by test sends (MessageBuilder): the link works and explains itself, nothing changes. */
+    public const TEST_TOKEN = 'test-email';
+
+    private function testPage(): Response
+    {
+        return $this->page('This was a test email', 'In a real send this link unsubscribes the recipient (one click on the next page).');
+    }
+
     public function show(Request $request, string $token): Response
     {
+        if ($token === self::TEST_TOKEN) {
+            return $this->testPage();
+        }
         $contact = $this->contact($token);
         if ($contact->status === Contact::SUBSCRIBED || $contact->status === Contact::PENDING) {
             return $this->page('Unsubscribe', 'Click the button to stop receiving our newsletter at this address.', [
@@ -30,6 +41,9 @@ class UnsubscribeController extends Controller
 
     public function unsubscribe(Request $request, string $token): Response
     {
+        if ($token === self::TEST_TOKEN) {
+            return $this->testPage();
+        }
         $contact = $this->contact($token);
         if ($contact->status === Contact::SUBSCRIBED || $contact->status === Contact::PENDING) {
             $contact->confirm_token = null;
