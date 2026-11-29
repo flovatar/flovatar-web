@@ -77,7 +77,7 @@
                 <h2>Quests &amp; amounts</h2>
                 <div class="qa-table-wrap">
                     <table class="qa-table">
-                        <thead><tr><th>Key</th><th>Title</th><th>Đ</th><th>Active</th><th>Sort</th><th>Claims</th><th></th></tr></thead>
+                        <thead><tr><th>Key</th><th>Title</th><th>Đ</th><th>Active</th><th>Hidden</th><th>Max</th><th>Sort</th><th>Claims</th><th></th></tr></thead>
                         <tbody>
                             <template x-for="c in data.challenges" :key="c.id">
                                 <tr>
@@ -85,6 +85,8 @@
                                     <td><input class="quests-input" type="text" x-model="c.title" maxlength="160"></td>
                                     <td><input class="quests-input qa-num" type="number" min="0" step="1" x-model="c.amount"></td>
                                     <td><input type="checkbox" x-model="c.active"></td>
+                                    <td><input type="checkbox" x-model="c.hidden" :aria-label="'Hidden ' + c.key"></td>
+                                    <td><input class="quests-input qa-num" type="number" min="0" step="1" x-model="c.max_claims_total" placeholder="∞"></td>
                                     <td><input class="quests-input qa-num" type="number" step="1" x-model="c.sort"></td>
                                     <td x-text="c.claims"></td>
                                     <td><button type="button" class="btn btn-sm" @click.prevent="saveChallenge(c)" :disabled="busy"><span class="inner">Save</span></button></td>
@@ -94,6 +96,19 @@
                     </table>
                     <p class="muted" x-text="'Active total: ' + fmt(data.challenges.filter(c => c.active).reduce((s, c) => s + Number(c.amount || 0), 0)) + ' (cap ' + fmt(data.settings.per_user_cap) + ')'"></p>
                 </div>
+
+                <h3>New code quest</h3>
+                <p class="muted">The player submits a code (for example from a hidden page). Only a hash of the code is stored. Hidden quests are listed to a player only after they claimed them.</p>
+                <form class="qa-new" @submit.prevent="createChallenge()" data-qa-new>
+                    <label>Key <input class="quests-input" type="text" x-model="nq.key" maxlength="48" pattern="[a-z0-9_]{3,48}" required placeholder="lowercase_key"></label>
+                    <label>Title <input class="quests-input" type="text" x-model="nq.title" maxlength="160" required></label>
+                    <label>Description <input class="quests-input" type="text" x-model="nq.description" maxlength="1000"></label>
+                    <label>Đ <input class="quests-input qa-num" type="number" min="0" step="1" x-model="nq.amount" required></label>
+                    <label>Code <input class="quests-input" type="password" x-model="nq.code" minlength="8" maxlength="128" autocomplete="off" required></label>
+                    <label>Max claims <input class="quests-input qa-num" type="number" min="0" step="1" x-model="nq.max_claims_total" placeholder="∞"></label>
+                    <label><input type="checkbox" x-model="nq.hidden"> Hidden</label>
+                    <button type="submit" class="btn btn-sm" :disabled="busy"><span class="inner">Create</span></button>
+                </form>
 
                 <h2>Payout batches</h2>
                 <div class="qa-table-wrap">

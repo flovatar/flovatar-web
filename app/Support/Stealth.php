@@ -26,7 +26,7 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind'];
+    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
@@ -40,14 +40,18 @@ class Stealth
         'islands' => 'islands.legacy_enabled', // never set: ISLANDS_MODE only
         'fub' => 'fub.legacy_enabled',         // never set: FUB_MODE only
         'rewind' => 'pack_rewind.legacy_enabled', // never set: PACK_REWIND_MODE only
+        'takeover' => 'takeover.legacy_enabled',  // never set: TAKEOVER_MODE only
+        'pfp' => 'takeover.legacy_enabled',       // never set: PFP_TOOL_MODE only
+        'puzzle' => 'takeover.legacy_enabled',    // never set: PUZZLE_MODE only
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */
     public const BUNDLES = ['passkey' => 'p', 'dust_market' => 'm', 'swap' => 's', 'quests' => 'q', 'terrakit' => 't', 'islands' => 'i', 'fub' => 'u', 'rewind' => 'r'];
 
     /** Secondary chunks a feature bundle imports on demand (same gate, never listed in window.__FX): code => feature.
-     *  b = the WebGL belt of /islands (three.js scene, loaded by the islands bundle only on that page). */
-    public const LAZY_CHUNKS = ['b' => 'islands'];
+     *  b = the WebGL belt of /islands (three.js scene, loaded by the islands bundle only on that page).
+     *  k = the takeover layer, j = the avatar overlay tool: standalone scripts (own <script> tag, not app.js chunks). */
+    public const LAZY_CHUNKS = ['b' => 'islands', 'k' => 'takeover', 'j' => 'pfp'];
 
     /** Paths owned by a feature: in stealth mode anonymous requests without a stealth cookie get a plain 404 before any
      *  session/throttle middleware runs (StealthRoutes). Request::is() patterns. */

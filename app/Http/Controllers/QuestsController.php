@@ -121,6 +121,9 @@ class QuestsController extends Controller
         if ($c->verify_type === 'share') {
             $input['url'] = (string) $request->input('url', '');
         }
+        if ($c->verify_type === 'code') {
+            $input['code'] = (string) $request->input('code', '');
+        }
         $out = $engine->claim($a, $c, $input, (string) $request->ip());
         if (! $out['ok']) {
             return $this->json(['error' => $out['error']], $out['status_code']);

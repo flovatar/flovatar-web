@@ -71,6 +71,21 @@ Route::middleware([\App\Http\Middleware\AuthenticateRenderWorker::class, 'thrott
 });
 
 /*
+| Takeover layer runtime config + images (App\Support\Takeover): only while TAKEOVER_MODE / PFP_TOOL_MODE / PUZZLE_MODE is
+| stealth or on. The controller sets its own Cache-Control (public for "on", private for stealth testers, 404 no-store).
+*/
+if (\App\Support\Takeover::active()) {
+    Route::prefix('v2/takeover')
+        ->withoutMiddleware('throttle:api')
+        ->middleware('throttle:6000,1')
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\TakeoverController::class, 'config'])->name('api.v2.takeover');
+            Route::get('asset/{file}', [\App\Http\Controllers\TakeoverController::class, 'asset'])
+                ->where('file', \App\Support\Takeover::ASSET_RE)->name('api.v2.takeover.asset');
+        });
+}
+
+/*
 | Headless frontend read API v2 (public, GET, edge-cacheable; docs/HEADLESS.md). No api-group IP throttle:
 | (the origin sees Cloudflare edge/Worker IPs, not clients, so a per-IP limit would throttle many users at once);
 | behind Cloudflare/the Worker the client IP is an edge IP, and the edge cache absorbs repeat traffic.

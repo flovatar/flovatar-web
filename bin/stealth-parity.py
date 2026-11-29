@@ -25,7 +25,8 @@ Examples
   bin/stealth-parity.py check https://flovatar.com --stealth-url-file ~/secure/prod-stealth-url.txt \
       --expect passkey,dust_market,quests,swap,terrakit
 Global options (before the command): --paths-file FILE (one path per line; default list below), --keep-asset-ids.
-check options: --features a,b (only these must be invisible; default all five: passkey,dust_market,quests,swap,terrakit),
+check options: --features a,b (only these must be invisible; default all: passkey,dust_market,quests,swap,terrakit,
+               takeover,pfp,puzzle),
                --expect a,b (must be visible with the stealth cookie), --stealth-url-file FILE.
 """
 import argparse
@@ -58,6 +59,9 @@ FEATURE_ROUTES = {
     'quests': ['/quests', '/fx/q.js', '/fx/q.css'],
     'swap': ['/fx/s.js', '/fx/s.css'],
     'terrakit': ['/terrakit/check', '/fx/t.js', '/fx/t.css'],
+    'takeover': ['/api/v2/takeover', '/fx/k.js'],
+    'pfp': ['/fx/j.js'],
+    'puzzle': [],
 }
 FEATURES = list(FEATURE_ROUTES)
 
@@ -70,8 +74,11 @@ MARKERS = {
     'quests': ['/fx/q.', 'window.DUST_QUESTS', 'data-quests=', 'href="/quests"'],
     'swap': ['/fx/s.', 'window.DUST_SWAP', 'dust-rate-chip', 'href="/dust#swap"', 'dust-swap-widget'],
     'terrakit': ['/fx/t.', 'window.TERRAKIT_CHECK', 'href="/terrakit/check"'],
+    'takeover': ['/fx/k.', 'window.TAKEOVER', 'data-takeover'],
+    'pfp': ['/fx/j.', 'data-pfp-tool'],
+    'puzzle': ['data-puzzle'],
 }
-SITEMAP_FORBIDDEN = ['/passkey', '/quests', '/terrakit/check', '/__stealth', '/fx/']
+SITEMAP_FORBIDDEN = ['/passkey', '/quests', '/terrakit/check', '/__stealth', '/fx/', '/api/v2/takeover']
 
 NORMALISE = [
     (re.compile(r'(<meta name="csrf-token" content=")[^"]*'), r'\1X'),

@@ -24,6 +24,9 @@ return [
         'islands' => env('ISLANDS_MODE'),          // Asteroid Islands (no legacy flag: unset = off)
         'fub' => env('FUB_MODE'),                  // FUB studio + F.U.N. builder (no legacy flag: unset = off)
         'rewind' => env('PACK_REWIND_MODE'),       // Pack Rewind nostalgia page (TESTNET ONLY; no legacy flag: unset = off)
+        'takeover' => env('TAKEOVER_MODE'),        // site takeover layer (config/takeover.php; unset = off)
+        'pfp' => env('PFP_TOOL_MODE'),             // avatar overlay tool page (config/takeover.php; unset = off)
+        'puzzle' => env('PUZZLE_MODE'),            // hidden code page + its code quest (config/takeover.php; unset = off)
     ],
 
     // Secret for /__stealth/{secret} (>= 32 chars; empty = the secret URL is disabled). Also signs the fl_s cookie.

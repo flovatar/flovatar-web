@@ -227,7 +227,17 @@ Alpine.data('questsAdmin', () => ({
         this.post('/quests/admin/accounts/' + address, {cap_override: v}, 'Cap updated');
     },
     saveChallenge(c) {
-        this.post('/quests/admin/challenges/' + c.id, {amount: Number(c.amount), active: !!c.active, title: c.title, sort: Number(c.sort)}, 'Saved ' + c.key);
+        const body = {amount: Number(c.amount), active: !!c.active, title: c.title, sort: Number(c.sort), hidden: !!c.hidden};
+        if (c.max_claims_total !== undefined) { body.max_claims_total = (c.max_claims_total === '' || c.max_claims_total === null) ? null : Number(c.max_claims_total); }
+        this.post('/quests/admin/challenges/' + c.id, body, 'Saved ' + c.key);
+    },
+    // new quest (verify "code"): only the code's hash is stored on the server
+    nq: {key: '', title: '', description: '', amount: 500, code: '', hidden: true, max_claims_total: ''},
+    createChallenge() {
+        const q = this.nq;
+        this.post('/quests/admin/challenges', {key: q.key.trim(), title: q.title.trim(), description: q.description.trim() || null, amount: Number(q.amount), verify: 'code', code: q.code.trim(), hidden: !!q.hidden,
+            max_claims_total: q.max_claims_total === '' ? null : Number(q.max_claims_total)}, 'Created ' + q.key)
+            .then(() => { if (!this.error) { this.nq = {key: '', title: '', description: '', amount: 500, code: '', hidden: true, max_claims_total: ''}; } });
     },
     saveSettings() {
         const s = this.settings;

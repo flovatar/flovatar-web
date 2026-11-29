@@ -101,6 +101,11 @@
     {{-- Pack Rewind (PACK_REWIND_MODE, testnet only): runtime config for resources/js/app/pack-rewind.js --}}
     <script>window.PACK_REWIND = @json(\App\Support\PackRewind::bootstrap());</script>
 @endif
+@if(\App\Support\Takeover::overlayEnabled())
+    {{-- Takeover layer (TAKEOVER_MODE): standalone script, shadow DOM, never touches wallets (App\Support\Takeover) --}}
+    <script>window.TAKEOVER = @json(\App\Support\Takeover::bootstrap());</script>
+    <script src="/fx/k.js?id={{ \App\Support\Stealth::assetVersion('k.js') }}" defer></script>
+@endif
 @php($fxBundles = \App\Support\Stealth::bundles())
 @if($fxBundles)
     <script>window.__FX = @json($fxBundles);</script>
