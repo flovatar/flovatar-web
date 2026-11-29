@@ -241,8 +241,12 @@ class TakeoverTest extends TestCase
         $this->get('/api/v2/takeover/asset/..%2Fconfig.json')->assertNotFound();
         $this->mode('pfp', 'on');
         $this->get('/api/v2/takeover/asset/overlay.svg')->assertNotFound(); // declared from a later date
+        $this->flushHeaders();
+        $pre = $this->withUnencryptedCookie('fl_s', $this->cookie())->get('/api/v2/takeover/asset/overlay.svg')->assertOk();
+        $this->assertPrivate($pre); // stealth tester preview of a later asset: never edge-cached
         Carbon::setTestNow('2030-01-05T17:00:00Z');
-        $this->get('/api/v2/takeover/asset/overlay.svg')->assertOk();
+        $pub = $this->withoutCookies()->get('/api/v2/takeover/asset/overlay.svg')->assertOk();
+        $this->assertStringContainsString('public', (string) $pub->headers->get('Cache-Control'));
     }
 
     // ------------------------------------------------------------------ tool page + hidden page

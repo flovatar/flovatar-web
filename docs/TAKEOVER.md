@@ -52,7 +52,8 @@ feature is visible. Assets are served only when declared in `assets`, published 
 ```
 
 Styles: `glitch` (bursts + strip), `liberated` (calm strip, no bursts), `calm` (strip only). Links: same-site paths or
-https only. Stealth testers can preview any moment with `GET /api/v2/takeover?at=<ISO time>` (ignored for others).
+https only. Stealth testers can preview any moment with `GET /api/v2/takeover?at=<ISO time>`, or on any page with
+`?tk_at=<ISO time>` (the scripts forward it; the server ignores it for everyone else).
 
 ## Overlay guarantees
 
