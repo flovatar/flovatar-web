@@ -139,6 +139,8 @@ class EvmMetadataTest extends TestCase
         $this->getJson('/evm/collections/flovatar.json')->assertOk()
             ->assertJsonPath('name', 'Flovatar')->assertJsonPath('seller_fee_basis_points', 500)
             ->assertJsonPath('cadence_type', config('evm.collections.flovatar.type'));
+        $this->assertStringContainsString('s-maxage=60', (string) $this->get('/evm/collections/flovatar.json')->headers->get('Cache-Control'));
+        $this->assertStringContainsString('s-maxage=60', (string) $this->get('/accessories/json/9')->headers->get('Cache-Control'));
         $this->getJson('/evm/collections/nope.json')->assertNotFound();
     }
 

@@ -59,6 +59,7 @@ class PublicCache
         'get-started', 'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
         'fub-sale', 'land-sale',
         'api/image/*', 'templates/svg/*', 'templates/data/*',
+        'accessories/json/*', 'evm/collections/*',
     ];
 
     /** Read-only search endpoints called with POST from public pages (no CSRF, no session). */
