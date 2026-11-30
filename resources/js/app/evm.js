@@ -13,6 +13,7 @@ import * as fcl from "@onflow/fcl"
 import {evmBridgeToTx} from "../flow/evm-bridge-to.tx"
 import {evmBridgeFromTx} from "../flow/evm-bridge-from.tx"
 import {evmBridgeInfoScript} from "../flow/evm-bridge-info.script"
+import {discoverProviders, isFlowWalletProvider} from "../evm/eip6963.mjs"
 
 const NET = {
     testnet: {evm: '0x8c5303eaa26202d6', bridge: '0xdfc20aee650fcbdf'},
@@ -195,18 +196,34 @@ document.addEventListener('alpine:init', () => {
         enabled: !!cfg(), flowAddress: flowAddress || (window.HEADLESS_ROUTE && window.HEADLESS_ROUTE.address) || null, evmAddress: evmAddress ? hex(evmAddress) : null,
         items: [], loading: false, error: null, input: '', mm: null, chainOk: null, explorer: cfg() ? cfg().explorer : '',
         mine: false, user: null,
+        // gallery extras: the logged-in Flow account's COA, EIP-6963 wallet picker
+        gallery: !flowAddress && !evmAddress, myCoa: null, source: null, providers: [], picking: false, wallet: null, walletIsFlow: false,
         async init() {
             if (!this.enabled) { return; }
             this.user = (window.user && window.user.addr) ? window.user : null;
-            window.addEventListener('user-loaded', (e) => { this.user = (e.detail && e.detail.user) || window.user; this.checkMine(); });
+            window.addEventListener('user-loaded', (e) => { this.user = (e.detail && e.detail.user) || window.user; this.checkMine(); this.loadMine(); });
             window.addEventListener('evm-bridged', () => this.load());
             if (this.flowAddress && !this.evmAddress) {
                 try { const info = await bridgeInfo(this.flowAddress); this.evmAddress = info.coa ? hex(info.coa) : null; } catch (e) { this.error = 'Could not read the Flow EVM address.'; }
             }
             this.checkMine();
-            if (this.evmAddress) { await this.load(); }
+            if (this.evmAddress) { await this.load(); } else { await this.loadMine(); }
         },
         checkMine() { this.mine = !!(this.user && this.flowAddress && this.user.addr === this.flowAddress); },
+        // /evm gallery: a logged-in Flow (non-Dapper) account sees its own COA = where "Bridge to Flow EVM" puts items
+        async loadMine() {
+            if (!this.gallery || !this.user || !this.user.addr || window.currentWallet === 'dapper') { return; }
+            try {
+                const info = await bridgeInfo(this.user.addr);
+                this.myCoa = info.coa ? hex(info.coa) : null;
+            } catch (e) { return; }
+            if (this.myCoa && !this.evmAddress) { this.showMine(); }
+        },
+        async showMine() {
+            if (!this.myCoa) { return; }
+            this.evmAddress = this.myCoa; this.flowAddress = this.user ? this.user.addr : null; this.source = 'coa';
+            await this.load();
+        },
         async load() {
             if (!this.evmAddress) { return; }
             this.loading = true; this.error = null;
@@ -215,6 +232,7 @@ document.addEventListener('alpine:init', () => {
         },
         async lookup() {
             const v = (this.input || '').trim();
+            this.source = 'lookup';
             if (/^0x[0-9a-fA-F]{40}$/.test(v)) { this.evmAddress = hex(v); this.flowAddress = null; await this.load(); return; }
             if (/^0x[0-9a-fA-F]{16}$/.test(v)) {
                 this.flowAddress = v.toLowerCase();
@@ -225,27 +243,38 @@ document.addEventListener('alpine:init', () => {
             }
             this.error = 'Enter a Flow EVM address (0x + 40 hex) or a Flow address (0x + 16 hex).';
         },
-        hasMetaMask() { return typeof window.ethereum !== 'undefined'; },
+        hasMetaMask() { return !!this.wallet || typeof window.ethereum !== 'undefined'; },
+        // EIP-6963: list every EVM wallet extension; one -> connect, several -> let the user pick (MetaMask listed first)
         async connectMetaMask() {
-            if (!this.hasMetaMask()) { this.error = 'No EVM wallet found in this browser. Install MetaMask (or open this page in your wallet browser).'; return; }
+            this.error = null;
+            this.providers = await discoverProviders();
+            if (this.providers.length === 0) { this.error = 'No EVM wallet found in this browser. Install MetaMask (or open this page in your wallet browser).'; return; }
+            if (this.providers.length === 1) { await this.useWallet(this.providers[0]); return; }
+            this.picking = true;
+        },
+        async useWallet(p) {
+            this.picking = false; this.wallet = p; this.walletIsFlow = isFlowWalletProvider(p);
+            const eth = p.provider;
             try {
-                const acc = await window.ethereum.request({method: 'eth_requestAccounts'});
+                const acc = await eth.request({method: 'eth_requestAccounts'});
                 this.mm = acc && acc[0] ? hex(acc[0]) : null;
-                const chain = await window.ethereum.request({method: 'eth_chainId'});
+                const chain = await eth.request({method: 'eth_chainId'});
                 this.chainOk = parseInt(chain, 16) === cfg().chainId;
-                if (this.mm) { this.evmAddress = this.mm; this.flowAddress = null; await this.load(); }
+                if (this.mm) { this.evmAddress = this.mm; this.flowAddress = null; this.source = 'wallet'; await this.load(); }
             } catch (e) { this.error = (e && e.message) || 'Wallet connection refused.'; }
         },
+        eth() { return (this.wallet && this.wallet.provider) || window.ethereum; },
+        walletName() { return this.wallet ? this.wallet.info.name : 'wallet'; },
         async addNetwork() {
             try {
-                await window.ethereum.request({method: 'wallet_addEthereumChain', params: [{
+                await this.eth().request({method: 'wallet_addEthereumChain', params: [{
                     chainId: '0x' + cfg().chainId.toString(16), chainName: cfg().chainName,
                     nativeCurrency: {name: 'FLOW', symbol: 'FLOW', decimals: 18}, rpcUrls: [cfg().rpc], blockExplorerUrls: [cfg().explorer]}]});
                 this.chainOk = true;
             } catch (e) { this.error = (e && e.message) || 'Could not add the network.'; }
         },
         async watch(it) {
-            try { await window.ethereum.request({method: 'wallet_watchAsset', params: {type: 'ERC721', options: {address: it.contract, tokenId: '' + it.id}}}); }
+            try { await this.eth().request({method: 'wallet_watchAsset', params: {type: 'ERC721', options: {address: it.contract, tokenId: '' + it.id}}}); }
             catch (e) { this.error = (e && e.message) || 'The wallet did not add the NFT.'; }
         },
         bridgeBack(it) { window.evmApi.bridgeFrom(it.slug, [it.id], () => this.load()); },
