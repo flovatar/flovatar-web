@@ -208,6 +208,17 @@ class HeadlessTest extends TestCase
         $this->assertStringNotContainsString('<svg', $r->getContent());
     }
 
+    public function test_item_chain_data_fallback_keeps_the_cadence_shape(): void
+    {
+        // Flovatar locked in the Flow VM bridge (on Flow EVM): the page falls back to the indexed FlovatarData
+        $r = $this->get('/api/v2/flovatars/3/data');
+        $this->assertPublic($r);
+        $r->assertJsonPath('source', 'index')->assertJsonPath('item.id', '3')->assertJsonPath('item.hatId', '581')
+            ->assertJsonPath('item.metadata.svg', '<svg>BIG</svg>');
+        $this->get('/api/v2/flovatars/999/data')->assertNotFound();
+        $this->get('/api/v2/flobots/1/data')->assertNotFound();
+    }
+
     public function test_unknown_item_is_json_404(): void
     {
         $r = $this->get('/api/v2/flovatars/999');

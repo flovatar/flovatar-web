@@ -120,6 +120,41 @@ class ItemSnapshot
         return $out;
     }
 
+    /**
+     * Last indexed on-chain data of an item in the SAME shape as the page's Cadence read (Flovatar.FlovatarData /
+     * FlovatarComponent.ComponentData), for when the item can't be read from an owner's collection right now, e.g.
+     * it is locked in the Flow VM bridge while its ERC-721 lives on Flow EVM. Null when unknown. (Flovatar, Flobit.)
+     */
+    public static function chainData(string $type, int $flowId): ?array
+    {
+        if ($type === 'flovatar') {
+            $meta = Flovatar::query()->where('flow_id', $flowId)->value('flow_metadata');
+            $meta = $meta instanceof \Illuminate\Support\Collection ? $meta->toArray() : (is_string($meta) ? json_decode($meta, true) : (is_array($meta) ? $meta : null));
+            if (! is_array($meta) || empty($meta['metadata']['svg'])) {
+                return null;
+            }
+            $meta['id'] = (string) $flowId;
+
+            return $meta;
+        }
+        if ($type === 'component') {
+            $item = FlovatarComponent::query()->where('flow_id', $flowId)->first(['id', 'flovatar_template_id', 'mint', 'destroyed']);
+            $tpl = $item && $item->flovatar_template_id
+                ? FlovatarTemplate::query()->select(['id', 'flow_id', 'name', 'description', 'category', 'rarity', 'color'])->find($item->flovatar_template_id) : null;
+            if (! $item || ! $tpl || $item->destroyed) {
+                return null;
+            }
+
+            return [
+                'id' => (string) $flowId, 'templateId' => (string) $tpl->flow_id, 'mint' => (string) $item->mint,
+                'name' => (string) $tpl->name, 'description' => (string) $tpl->description, 'category' => (string) $tpl->category,
+                'rarity' => (string) $tpl->rarity, 'color' => (string) $tpl->color,
+            ];
+        }
+
+        return null;
+    }
+
     public static function template(FlovatarTemplate $tpl): array
     {
         return [

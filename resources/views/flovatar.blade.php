@@ -30,7 +30,7 @@
              x-data="flovatarData('{{$address}}', {{$flovatarId}}, window.templates, window.flovatarSales, window.flovatarSaleOffer, {{ config('flovatar.dustPerDayScore') }})"
              x-init="initFlovatar($dispatch, '{{$address}}', {{$flovatarId}})"
              @item-owner-resolved.window="address = $event.detail.address"
-             @flovatar-loaded.window="loadFlovatar($event.detail.flovatar)"
+             @flovatar-loaded.window="loadFlovatar($event.detail.flovatar, $event.detail.fromIndex)"
              @flovatar-sale-loaded.window="loadSale($event.detail.sale)"
              @flovatar-sale-created.window="console.log('sale created!')"
              @flovatar-sale-deleted.window="console.log('sale deleted!'); currentPrice = null;"

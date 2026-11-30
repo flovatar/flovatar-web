@@ -693,11 +693,13 @@ window.getCollectionsByNameComponentSale = collectionLoader('component sale', 'c
 
 
 window.getComponent = async function(address, componentId){
-    await getComponentScript(address, componentId).then(function(data){
-        console.log('component loaded');
-        //console.log(data);
-        window.dispatch('fcomponent-loaded', {component: data});
-    });
+    let data = null;
+    try { data = await getComponentScript(address, componentId); } catch(e){ console.log('component read failed', e); }
+    if(!data){
+        const idx = await indexedFallback('component', componentId);
+        if(idx){ window.dispatch('fcomponent-loaded', {component: idx, fromIndex: true}); return; }
+    }
+    window.dispatch('fcomponent-loaded', {component: data});
 }
 window.getComponents = async function(address){
     await getComponentsScript(address).then(function(data){
@@ -2486,12 +2488,19 @@ window.updateFlovatarSale = async function(flovatarId, price){
 }
 
 
+// Not in the owner's collection (e.g. locked in the Flow VM bridge while on Flow EVM): show the last indexed data
+// (same shape, from our DB) read-only instead of "Not Found".
+async function indexedFallback(type, id){
+    try { return window.fetchItemData ? await window.fetchItemData(type, id) : null; } catch(e){ return null; }
+}
 window.getFlovatar = async function(address, flovatarId){
-    await getFlovatarScript(address, flovatarId).then(function(data){
-        //console.log('flovatar loaded');
-        //console.log(data);
-        window.dispatch('flovatar-loaded', {flovatar: data});
-    });
+    let data = null;
+    try { data = await getFlovatarScript(address, flovatarId); } catch(e){ console.log('flovatar read failed', e); }
+    if(!data){
+        const idx = await indexedFallback('flovatar', flovatarId);
+        if(idx){ window.dispatch('flovatar-loaded', {flovatar: idx, fromIndex: true}); return; }
+    }
+    window.dispatch('flovatar-loaded', {flovatar: data});
 }
 window.getFlobot = async function(address, flobotId){
     await getFlobotScript(address, flobotId).then(function(data){

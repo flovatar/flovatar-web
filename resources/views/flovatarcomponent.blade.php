@@ -27,7 +27,7 @@
     <section class="flovatar-detail"
              x-data="componentData('{{$address}}', window.templates, window.componentSaleOffer)"
              x-init="initComponent($dispatch, '{{$address}}', {{$componentId}})"
-             @fcomponent-loaded.window="component = $event.detail.component; isLoading = false;"
+             @fcomponent-loaded.window="component = $event.detail.component; fromIndex = !!$event.detail.fromIndex; isLoading = false;"
              @fcomponent-sale-loaded.window="sale = $event.detail.sale; isLoading = false; if($event.detail.sale) {currentPrice = parseFloat($event.detail.sale.price); currentPriceChange = currentPrice;}"
              @fcomponent-sale-created.window="console.log('sale created!')"
              @fcomponent-sale-deleted.window="console.log('sale deleted!'); currentPrice = null;"
@@ -235,7 +235,7 @@
     <div
          x-data="componentData('{{$address}}', window.templates, window.componentSaleOffer)"
          x-init="initComponent($dispatch, '{{$address}}', {{$componentId}})"
-         @fcomponent-loaded.window="component = $event.detail.component; isLoading = false;"
+         @fcomponent-loaded.window="component = $event.detail.component; fromIndex = !!$event.detail.fromIndex; isLoading = false;"
          @fcomponent-sale-loaded.window="sale = $event.detail.sale; isLoading = false; if($event.detail.sale) {currentPrice = parseFloat($event.detail.sale.price); currentPriceChange = currentPrice;}"
          @fcomponent-sale-created.window="console.log('sale created!')"
          @fcomponent-sale-deleted.window="console.log('sale deleted!'); currentPrice = null;"
