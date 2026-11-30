@@ -35,7 +35,7 @@ const PROXY = [
   /^\/api\//, /^\/login(\/|$)/, /^\/logout\/?$/, /^\/csrf-token\/?$/,
   /^\/search\/?$/, /^\/showroom\/(flobot\/|dust-collectible\/)?search\/?$/, /^\/transactions\/search\/?$/,
   /^\/(flobot\/)?builder\/search\/?$/, /^\/builder\/(asteroid|dust\/\d+)\/?$/,
-  /^\/templates\//, /^\/storage\//, /^\/(flovatars|flobots|components|collectibles)\/json\//,
+  /^\/templates\//, /^\/storage\//, /^\/(flovatars|flobots|components|collectibles|accessories)\/json\//, /^\/evm\/collections\/[a-z]+\.json$/,
   /^\/(flovatars|flobots|collectibles)\/\d+\/0x[a-f0-9]{16}\/.+/, // downloads, twitter, ...
   /^\/components\//, /^\/dust\/accessories\//,                        // Flobit item pages: not static yet
   /^\/pack(\/|$)/, /^\/sportpacks\/?$/, /^\/subscribe\/?$/, /^\/treasure-hunting/,
@@ -57,7 +57,7 @@ function hasStealthCookie(request) {
 }
 
 // Anonymous, user-agnostic GETs that may be cached at the edge (honours the origin's Cache-Control).
-const EDGE_CACHEABLE = [/^\/\.well-known\/webauthn$/, /^\/api\/v2\/(?!auth\/)/, /^\/api\/image\//, /^\/templates\//, /^\/(flovatars|flobots|components|collectibles)\/json\//, /^\/components\/\d+\/0x[a-f0-9]{16}\/?$/];
+const EDGE_CACHEABLE = [/^\/\.well-known\/webauthn$/, /^\/api\/v2\/(?!auth\/)/, /^\/api\/image\//, /^\/templates\//, /^\/(flovatars|flobots|components|collectibles|accessories)\/json\//, /^\/evm\/collections\/[a-z]+\.json$/, /^\/components\/\d+\/0x[a-f0-9]{16}\/?$/];
 
 const ITEM_OWNER_URL = /^\/(flovatars|flobots|collectibles)\/(\d+)\/(0x[a-f0-9]{16})\/?$/;
 const ITEM_URL = /^\/(flovatars|flobots|collectibles)\/(\d+)\/?$/;
