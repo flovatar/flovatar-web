@@ -83,7 +83,7 @@ class EvmMetadataTest extends TestCase
         DB::table('flovatars')->insert(['flow_id' => 1, 'name' => 'Giulia', 'rare_count' => 1, 'svg' => '<svg>big</svg>',
             'flow_metadata' => json_encode(['id' => '1', 'name' => 'Giulia', 'hatId' => '20', 'accessoryId' => null,
                 'metadata' => ['mint' => '1', 'series' => '1', 'svg' => '<svg>big</svg>', 'combination' => 'B1H10', 'creatorAddress' => '0x2a0eccae942667be',
-                    'components' => ['hair' => '10']]])]);
+                    'components' => ['hair' => '10', 'facialHair' => '0']]])]);
         DB::table('flovatar_components')->insert(['flow_id' => 7, 'flovatar_template_id' => 3, 'mint' => 5, 'flow_metadata' => json_encode(['id' => 7, 'templateId' => 30])]);
         DB::table('flobots')->insert(['flow_id' => 3, 'rarity' => 'epic', 'flow_metadata' => json_encode(['id' => '3', 'name' => '',
             'metadata' => ['mint' => '3', 'rarity' => 'epic', 'components' => ['arms' => '603']]])]);
@@ -105,6 +105,7 @@ class EvmMetadataTest extends TestCase
         $this->assertSame('Crown', $attrs['Hat']);
         $this->assertSame('Legendary', $attrs['Hat rarity']);
         $this->assertSame(1, $attrs['Rare boosters']);
+        $this->assertArrayNotHasKey('Facial Hair', $attrs->all()); // template 0 = empty slot, not a trait
         $this->assertStringNotContainsString('<svg', $r->getContent());
         $this->assertSame('*', $r->headers->get('Access-Control-Allow-Origin'));
     }

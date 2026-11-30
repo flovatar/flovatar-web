@@ -76,7 +76,7 @@ class EvmMetadata
         $labels = config('flovatar.categories');
         $attrs = [];
         foreach (array_merge($components, $extra) as $cat => $tid) {
-            if ($tid === null || $tid === '') {
+            if ($tid === null || $tid === '' || (int) $tid === 0) { // 0 = slot empty (e.g. no facial hair)
                 continue;
             }
             $t = $tpl[(int) $tid] ?? null;
