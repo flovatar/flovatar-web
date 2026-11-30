@@ -6,6 +6,7 @@ Alpine.data('collectibleData', (address, collectibleId, templates, collectibleSa
     address: address,
     collectibleSaleOffer: collectibleSaleOffer,
     isLoading: true,
+    fromIndex: false, // shown from our index (e.g. on Flow EVM): read-only
     ...geoEditor('collectibleLat', 'collectibleLon'), // GEO Location editor (OpenStreetMap), resources/js/geo.js
     collectible: null,
     collectibleId: collectibleId,
@@ -30,7 +31,8 @@ Alpine.data('collectibleData', (address, collectibleId, templates, collectibleSa
             this.currentPriceChange = this.currentPrice;
         }
     },
-    loadCollectible(collectible){
+    loadCollectible(collectible, fromIndex){
+        this.fromIndex = !!fromIndex;
         console.log('load collectible');
         this.collectible = collectible;
         this.isLoading = false;
@@ -91,6 +93,9 @@ Alpine.data('collectibleData', (address, collectibleId, templates, collectibleSa
         return !this.isSale();
     },
     isOwned(){
+        if(this.fromIndex){
+            return false;
+        }
         if(this.user && this.address){
             return this.user.addr == this.address;
         }

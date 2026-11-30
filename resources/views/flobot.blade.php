@@ -25,7 +25,7 @@
         x-data="flobotData('{{$address}}', window.templates, window.flobotSales, window.flobotSaleOffer)"
         x-init="initFlobot($dispatch, '{{$address}}', {{$flobotId}})"
         @item-owner-resolved.window="address = $event.detail.address"
-        @flobot-loaded.window="loadFlobot($event.detail.flobot)"
+        @flobot-loaded.window="loadFlobot($event.detail.flobot, $event.detail.fromIndex)"
         @flobot-sale-loaded.window="loadSale($event.detail.sale)"
         @flobot-sale-created.window="console.log('sale created!')"
         @flobot-sale-deleted.window="console.log('sale deleted!'); currentPrice = null;"

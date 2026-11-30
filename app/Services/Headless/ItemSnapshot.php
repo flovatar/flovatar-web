@@ -123,16 +123,50 @@ class ItemSnapshot
     /**
      * Last indexed on-chain data of an item in the SAME shape as the page's Cadence read (Flovatar.FlovatarData /
      * FlovatarComponent.ComponentData), for when the item can't be read from an owner's collection right now, e.g.
-     * it is locked in the Flow VM bridge while its ERC-721 lives on Flow EVM. Null when unknown. (Flovatar, Flobit.)
+     * it is locked in the Flow VM bridge while its ERC-721 lives on Flow EVM. Null when unknown. (Flovatar, Flobot, Likee, Flobit.)
      */
     public static function chainData(string $type, int $flowId): ?array
     {
         if ($type === 'flovatar') {
-            $meta = Flovatar::query()->where('flow_id', $flowId)->value('flow_metadata');
-            $meta = $meta instanceof \Illuminate\Support\Collection ? $meta->toArray() : (is_string($meta) ? json_decode($meta, true) : (is_array($meta) ? $meta : null));
+            $meta = self::metaArray(Flovatar::query()->where('flow_id', $flowId)->first(['flow_metadata'])?->getAttribute('flow_metadata'));
             if (! is_array($meta) || empty($meta['metadata']['svg'])) {
                 return null;
             }
+            $meta['id'] = (string) $flowId;
+
+            return $meta;
+        }
+        if ($type === 'flobot') {
+            $row = Flobot::query()->where('flow_id', $flowId)->first(['svg', 'flow_metadata']);
+            $meta = self::metaArray($row?->getAttribute('flow_metadata'));
+            if (! $row || ! is_array($meta) || ! isset($meta['metadata'])) {
+                return null;
+            }
+            // the indexer moves the body SVG to the `svg` column: put it back where FlobotData has it
+            if (empty($meta['metadata']['svg']) && $row->getRawOriginal('svg')) {
+                $meta['metadata']['svg'] = (string) $row->getRawOriginal('svg');
+            }
+            $meta['id'] = (string) $flowId;
+
+            return $meta;
+        }
+        if ($type === 'collectible') {
+            $row = DustCollectible::query()->where('flow_id', $flowId)->first(['svg', 'flow_metadata']);
+            $meta = self::metaArray($row?->getAttribute('flow_metadata'));
+            if (! $row || ! is_array($meta)) {
+                return null;
+            }
+            if (empty($meta['svg']) && $row->getRawOriginal('svg')) {
+                $meta['svg'] = (string) $row->getRawOriginal('svg');
+            }
+            if (empty($meta['svg'])) {
+                return null;
+            }
+            // layers were stored JSON-Cadence encoded ({"2": {"type": "UInt64", "value": "23"}}): FCL shape is {"2": "23"}
+            if (isset($meta['layers']) && is_array($meta['layers'])) {
+                $meta['layers'] = array_map(fn ($v) => is_array($v) && array_key_exists('value', $v) ? $v['value'] : $v, $meta['layers']);
+            }
+            $meta['bio'] = $meta['bio'] ?? [];
             $meta['id'] = (string) $flowId;
 
             return $meta;
@@ -153,6 +187,18 @@ class ItemSnapshot
         }
 
         return null;
+    }
+
+    private static function metaArray($meta): ?array
+    {
+        if ($meta instanceof \Illuminate\Support\Collection) {
+            return $meta->toArray();
+        }
+        if (is_string($meta)) {
+            $meta = json_decode($meta, true);
+        }
+
+        return is_array($meta) ? $meta : null;
     }
 
     public static function template(FlovatarTemplate $tpl): array

@@ -738,12 +738,13 @@ window.getDustAccessories = async function(address){
     });
 }
 window.getDustCollectible = async function(address, collectibleId){
-    console.log('get dust collectible');
-    await getDustCollectibleScript(address, collectibleId).then(function(data){
-        console.log('dust collectible loaded');
-        //console.log(data);
-        window.dispatch('fcollectible-loaded', {collectible: data});
-    });
+    let data = null;
+    try { data = await getDustCollectibleScript(address, collectibleId); } catch(e){ console.log('collectible read failed', e); }
+    if(!data){
+        const idx = await indexedFallback('collectible', collectibleId);
+        if(idx){ window.dispatch('fcollectible-loaded', {collectible: idx, fromIndex: true}); return; }
+    }
+    window.dispatch('fcollectible-loaded', {collectible: data});
 }
 
 window.openPack = async function(packId){
@@ -2503,11 +2504,13 @@ window.getFlovatar = async function(address, flovatarId){
     window.dispatch('flovatar-loaded', {flovatar: data});
 }
 window.getFlobot = async function(address, flobotId){
-    await getFlobotScript(address, flobotId).then(function(data){
-        //console.log('flovatar loaded');
-        //console.log(data);
-        window.dispatch('flobot-loaded', {flobot: data});
-    });
+    let data = null;
+    try { data = await getFlobotScript(address, flobotId); } catch(e){ console.log('flobot read failed', e); }
+    if(!data){
+        const idx = await indexedFallback('flobot', flobotId);
+        if(idx){ window.dispatch('flobot-loaded', {flobot: idx, fromIndex: true}); return; }
+    }
+    window.dispatch('flobot-loaded', {flobot: data});
 }
 window.getFlovatars = async function(address){
     await getFlovatarsScript(address).then(function(data){
