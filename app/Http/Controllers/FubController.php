@@ -13,6 +13,7 @@ class FubController extends Controller
 {
     public function __invoke()
     {
-        return view('fub');
+        // The 2022 pre-alpha builder is retired (Luca 2026-12-01): hidden until the FUB v1 page is public.
+        abort(404);
     }
 }

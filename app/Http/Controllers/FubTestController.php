@@ -13,6 +13,7 @@ class FubTestController extends Controller
 {
     public function __invoke()
     {
-        return view('fub-test');
+        // The 2022 wizard mock is retired (Luca 2026-12-01).
+        abort(404);
     }
 }

@@ -42,7 +42,7 @@ class FubPagesController extends Controller
     public function index()
     {
         if (! FubSupport::enabled()) {
-            return view('fub');
+            abort(404); // no 2022 fallback any more (Luca 2026-12-01)
         }
         $directory = Fub::query()->listed()->orderByDesc('published_at')->limit(60)->get();
         $fresh = Fub::query()->visible()->where('suspended', false)->orderByDesc('published_at')->limit(12)->get();

@@ -177,6 +177,18 @@ class FubTest extends TestCase
         }
     }
 
+    public function test_old_2022_fub_pages_are_hidden(): void
+    {
+        // FUB off (default in tests): the 2022 /fub builder and /fub-test mock are gone (Luca 2026-12-01).
+        $this->get('/fub')->assertNotFound();
+        $this->get('/fub-test')->assertNotFound();
+        // FUB v1 not visible to this request (stealth, no unlock): no 2022 fallback either.
+        $this->mode('stealth');
+        Route::middleware('web')->group(fn () => Route::get('fub', [FubPagesController::class, 'index']));
+        Route::getRoutes()->refreshNameLookups();
+        $this->get('/fub')->assertNotFound();
+    }
+
     public function test_public_copy_never_names_the_assistant(): void
     {
         $this->on();
