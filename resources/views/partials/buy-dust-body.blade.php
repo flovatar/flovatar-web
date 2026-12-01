@@ -50,6 +50,10 @@
     <label class="bd-origin" x-show="method === 'xchain' && xmode() === 'relay'"><span>From</span>
         <select x-model.number="origin" :disabled="!!busy"><template x-for="(o, i) in origins()" :key="'o' + o.chainId"><option :value="i" x-text="o.name + ' (USDC)'"></option></template></select>
     </label>
+    <label class="bd-origin" x-show="method === 'xchain' && xmode() === 'relay' && wallets.length > 1" data-bd="wallet"><span>Wallet</span>
+        <select x-model.number="walletIdx" :disabled="!!busy"><template x-for="(w, i) in wallets" :key="'w' + w.info.uuid"><option :value="i" x-text="w.info.name"></option></template></select>
+    </label>
+    <p class="bd-warn-box" x-show="method === 'xchain' && xmode() === 'relay' && walletIsFlow()" data-bd="wallet-flow">Flow Wallet's EVM account usually holds no USDC on other chains: pick the wallet that has your USDC (e.g. MetaMask).</p>
     <p class="bd-warn-box" x-show="level() === 'warn'" role="alert">Thin pool: this purchase moves the price by <b x-text="fmtPct(impact())"></b>. Smaller amounts cost less per ĐUST.</p>
 </div>
 <dl class="bd-bal" x-show="balances().length">

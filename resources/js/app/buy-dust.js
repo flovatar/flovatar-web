@@ -19,6 +19,7 @@ import Alpine from 'alpinejs';
 import {dustSwapFlowToDustTx} from '../flow/dust-swap-flow-to-dust.tx';
 import {ufix} from './dust-swap-math';
 import {EVMCFG, quoteDustEvm, replan, buyDustEvmTx, bridgeIn, xchainMode, testFaucetTx, sealedTx} from '../evm/dust-evm';
+import {discoverProviders, isFlowWalletProvider} from '../evm/eip6963.mjs';
 import {fmtUnits, evmReason, evmTxErrorText, bridgeAmount, ROUTE_LABELS, impactLevel, pow10} from '../evm/dust-evm-math.mjs';
 
 const SWAP = window.DUST_SWAP && window.DUST_SWAP.enabled ? window.DUST_SWAP : null;
@@ -48,10 +49,12 @@ Alpine.data('buyDust', (opts) => ({
     fq: null, fErr: '', fLoading: false,        // FLOW quote (Increment)
     eq: null, eErr: '', eLoading: false, eDebug: '', // stablecoin quote (Flow EVM)
     origin: 0,
+    wallets: [], walletIdx: 0, walletsLoaded: false, // EVM wallets for cross-chain (EIP-6963, MetaMask first)
     busy: '', error: '', done: null, note: '',
     open: false, resolver: null, timer: null, seq: 0,
     init() {
         this.$watch('user', () => this.requote());
+        this.$watch('method', (m) => { if (m === 'xchain' && this.xmode() === 'relay') { this.loadWallets(); } });
         if (this.modal) {
             window.FlovatarBuyDust = {
                 available: () => !!(SWAP || EVMCFG),
@@ -72,6 +75,14 @@ Alpine.data('buyDust', (opts) => ({
         }
         this.timer = setInterval(() => { if ((!this.modal || this.open) && !this.busy) { this.requote(); } }, 15000);
     },
+    async loadWallets() {
+        if (this.walletsLoaded) { return; }
+        this.walletsLoaded = true;
+        this.wallets = await discoverProviders();
+        this.walletIdx = 0;
+    },
+    wallet() { return this.wallets[this.walletIdx] || null; },
+    walletIsFlow() { return isFlowWalletProvider(this.wallet()); },
     // ---- session / availability
     session() { void this.user; return window.dustSwapSession ? window.dustSwapSession() : 'none'; },
     addr() { const u = this.user || window.user; return u && u.addr ? u.addr : (window.user && window.user.addr) || null; },
@@ -220,7 +231,9 @@ Alpine.data('buyDust', (opts) => ({
                 if (method === 'xchain' && this.bridgeUnits() > 0n) {
                     const units = this.bridgeUnits();
                     const origin = this.origins()[this.origin] || this.origins()[0] || {};
-                    await bridgeIn({units, coa: this.eq.coa, origin, onStatus: (s) => { this.busy = s; }});
+                    if (this.xmode() === 'relay') { await this.loadWallets(); }
+                    const w = this.wallet();
+                    await bridgeIn({units, coa: this.eq.coa, origin, provider: w ? w.provider : null, onStatus: (s) => { this.busy = s; }});
                     this.note = this.fmtPay(units) + ' ' + this.sym() + (this.xmode() === 'simulate' ? ' arrived (simulated bridge, testnet).' : ' arrived on Flow EVM.');
                 }
                 this.busy = 'Updating the price\u2026';

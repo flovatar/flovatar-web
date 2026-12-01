@@ -99,10 +99,10 @@ export function xchainMode() { return EVMCFG ? EVMCFG.xchain : 'off'; }
 /**
  * Deliver `units` of the pay token to the wallet's COA from another chain.
  *  - simulate (testnet: no bridge serves Flow EVM testnet): the test-USDC faucet tx stands in for the arrival.
- *  - relay (mainnet): connect the browser's EVM wallet (window.ethereum), Relay quote EXACT_OUTPUT to the COA, send the
+ *  - relay (mainnet): connect the EVM wallet the user picked (EIP-6963 `provider`, else window.ethereum), Relay quote EXACT_OUTPUT to the COA, send the
  *    returned transaction steps on the origin chain, poll Relay until the funds arrived. onStatus(text) reports progress.
  */
-export async function bridgeIn({units, coa, origin, onStatus}) {
+export async function bridgeIn({units, coa, origin, onStatus, provider}) {
     const say = (s) => { if (onStatus) { onStatus(s); } };
     if (xchainMode() === 'simulate') {
         say('Simulating the bridge (testnet): minting test USDC into your Flow EVM account\u2026');
@@ -111,7 +111,8 @@ export async function bridgeIn({units, coa, origin, onStatus}) {
         return {simulated: true, txId};
     }
     if (xchainMode() !== 'relay') { throw new Error('Cross-chain payments are not available here.'); }
-    const eth = window.ethereum;
+    // the wallet the user picked (EIP-6963); window.ethereum only as a last resort (Flow Wallet hijacks it)
+    const eth = provider || window.ethereum;
     if (!eth || !eth.request) { throw new Error('No EVM wallet found in this browser (MetaMask, Coinbase Wallet, Rabby\u2026).'); }
     say('Connect the wallet that holds your USDC on ' + origin.name + '\u2026');
     const [from] = await eth.request({method: 'eth_requestAccounts'});
