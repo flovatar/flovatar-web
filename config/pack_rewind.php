@@ -20,6 +20,8 @@ return [
     // Max open reservations per address (a reservation is released when bought or when it expires).
     'max_open_reservations' => (int) env('PACK_REWIND_MAX_OPEN_RESERVATIONS', 3),
 
+    // Sportvatar chapter = the Genesis Free pack + the 4 S1 rarities only (Luca 2026-11-29). The Genesis Standard/Rare/
+    // Epic/Legendary packs stay minted on testnet (pack_rewind_packs rows kept) but are not on sale.
     // Timeline: chronological chapters. Keys = series keys in pack_rewind_packs.series. Prices are the ORIGINAL ones
     // (Sportvatar packs: 9 FLOW each, Luca 2026-11-28). art = the original pack artwork (public/images).
     'series' => [
@@ -52,26 +54,6 @@ return [
             'price' => '9.0', 'currency' => 'FLOW', 'art' => '/images/pack-rewind/sv-common.svg',
             'contents' => '1 Sport Flame · 1 Sportbit',
             'story' => 'Sportvatar arrives with RCS MediaGroup (Gazzetta dello Sport, Marca): one free pack for every two Flovatars at the 5 May 2023 snapshot. Free back then, 9 FLOW in the rewind.',
-        ],
-        'sv-genesis-standard' => [
-            'collection' => 'sportvatar', 'year' => 2023, 'date' => '2023-05-05', 'title' => 'Sportvatar Genesis Standard Pack',
-            'price' => '9.0', 'currency' => 'FLOW', 'art' => '/images/pack-rewind/sv-common.svg',
-            'contents' => '1 Sport Flame · 1 Sportbit', 'story' => 'A one-of-one: the only Genesis Standard pack ever minted.',
-        ],
-        'sv-genesis-rare' => [
-            'collection' => 'sportvatar', 'year' => 2023, 'date' => '2023-05-05', 'title' => 'Sportvatar Genesis Rare Pack',
-            'price' => '9.0', 'currency' => 'FLOW', 'art' => '/images/pack-rewind/sv-rare.svg',
-            'contents' => '2 Sport Flames · 2 Sportbits', 'story' => 'Minted for the Genesis launch and kept in the vault: these 500 packs were never distributed until today.',
-        ],
-        'sv-genesis-epic' => [
-            'collection' => 'sportvatar', 'year' => 2023, 'date' => '2023-05-05', 'title' => 'Sportvatar Genesis Epic Pack',
-            'price' => '9.0', 'currency' => 'FLOW', 'art' => '/images/pack-rewind/sv-epic.svg',
-            'contents' => '3 Sport Flames · 4 Sportbits', 'story' => '100 Epic Genesis packs, minted in May 2023 and never released.',
-        ],
-        'sv-genesis-legendary' => [
-            'collection' => 'sportvatar', 'year' => 2023, 'date' => '2023-05-05', 'title' => 'Sportvatar Genesis Legendary Pack',
-            'price' => '9.0', 'currency' => 'FLOW', 'art' => '/images/pack-rewind/sv-legendary.svg',
-            'contents' => '4 Sport Flames · 6 Sportbits', 'story' => 'Only 20 ever existed. None left the vault on mainnet.',
         ],
         'sv-s1-standard' => [
             'collection' => 'sportvatar', 'year' => 2023, 'date' => '2023-09-12', 'title' => 'Sportvatar S1 Standard Pack',

@@ -249,4 +249,15 @@ class PackRewindTest extends TestCase
         $this->assertSame('sv-s1-rare', $r->json('sportvatar.0.series'));
         $this->getJson('/api/pack-rewind/owned?address=nope')->assertStatus(422);
     }
+
+    public function test_sportvatar_chapter_is_free_pack_plus_s1_only(): void
+    {
+        $sv = array_keys(array_filter(config('pack_rewind.series'), fn ($s) => $s['collection'] === 'sportvatar'));
+        $this->assertSame(['sv-genesis-free', 'sv-s1-standard', 'sv-s1-rare', 'sv-s1-epic', 'sv-s1-legendary'], $sv);
+        $this->routes();
+        PackRewindPack::create(['collection' => 'sportvatar', 'series' => 'sv-genesis-rare', 'mainnet_id' => 8001, 'testnet_id' => 7874,
+            'name' => 'Genesis Rare', 'price' => '9', 'contents' => []]);
+        $keys = array_column($this->getJson('/api/pack-rewind/series')->assertOk()->json('series'), 'key');
+        $this->assertNotContains('sv-genesis-rare', $keys);
+    }
 }
