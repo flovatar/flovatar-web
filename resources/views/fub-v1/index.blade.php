@@ -21,6 +21,13 @@
                 <div class="isl-panel" x-show="loading"><p>Reading your wallet…</p></div>
                 <p class="isl-notice isl-error" x-show="error" x-text="error" x-cloak></p>
                 <div class="isl-panel" x-show="needsVerify" x-cloak data-fub="verify"><button class="fub-btn" @click="verifyWallet()" :disabled="verifying" x-text="verifying ? 'Check your wallet…' : 'Verify wallet (free signature)'"></button></div>
+                {{-- arrived via "Add FUB" on an island page (/fub?island=N): the studio picks that island at Commit --}}
+                <div class="isl-panel isl-new" x-show="forIsland && state" x-cloak data-fub="for-island">
+                    <p x-show="forIslandObj && forIslandObj.free"><b x-text="'Adding a FUB to Island #' + forIsland + '.'"></b> Start a new FUB or open one of your drafts: the island is already picked for you at Commit.</p>
+                    <p x-show="forIslandObj && !forIslandObj.free" x-text="'Island #' + forIsland + ' cannot take a new FUB: ' + (forIslandObj ? islandBlockReason(forIslandObj) : '') + '.'"></p>
+                    <p x-show="state && !forIslandObj" x-text="'Island #' + forIsland + ' is not in this wallet. Connect the wallet that holds it.'"></p>
+                    <p class="muted" x-show="forIslandObj && forIslandObj.free && !voucherCount">You also need a FUB voucher to commit: every TerraKit pack holds one.</p>
+                </div>
                 <div class="isl-panel" x-show="state" x-cloak data-fub="wallet">
                     <h2>Your wallet</h2>
                     <p>
@@ -39,7 +46,7 @@
                     <h2>Your drafts</h2>
                     <div class="fub-cards">
                         <template x-for="d in drafts" :key="d.id">
-                            <a :href="'/fub/studio/' + d.id" data-fub="draft-card">
+                            <a :href="studioUrl(d)" data-fub="draft-card">
                                 <div class="t"><b x-text="d.name"></b><small x-text="d.status + ' · ' + d.items + ' item(s)' + (d.chainFubId ? ' · FUB #' + d.chainFubId : '')"></small></div>
                             </a>
                         </template>

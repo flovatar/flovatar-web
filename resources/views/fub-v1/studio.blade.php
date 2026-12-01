@@ -149,6 +149,7 @@
                                                         </template>
                                                     </div>
                                                 </fieldset>
+                                                <p class="muted" x-show="islandHint && commitIsland === islandHint" x-cloak data-fub="island-hint" x-text="'Island #' + islandHint + ' is picked because you came from its page. You can pick another one.'"></p>
                                                 <p class="fub-perm" role="note" data-fub="commit-permanent"><b>This is permanent.</b> The FUB building goes on the island you pick and stays there for good, even if you sell or transfer the island. One FUB per island; it can never be moved.</p>
                                                 <button class="fub-btn" @click="commit()" :disabled="!selVouchers.length || !commitIsland || !!busy" data-fub="commit">Commit and burn</button>
                                                 <p class="muted" x-show="!commitIsland || !selVouchers.length" data-fub="commit-needs" x-text="!selVouchers.length ? 'Pick at least one voucher' + (!commitIsland ? ' and an island' : '') + ' to commit.' : 'Pick an island to commit.'"></p>

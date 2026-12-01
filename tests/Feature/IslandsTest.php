@@ -304,6 +304,35 @@ class IslandsTest extends TestCase
         return $island;
     }
 
+    public function test_add_fub_cta_on_an_island_without_a_fub(): void
+    {
+        // Luca 2026-12-01: island page owner CTA "Add FUB" -> /fub?island=N (the studio preselects N at Commit)
+        $this->mode('on');
+        $this->routes();
+        $this->seedIsland();
+        // FUB off: no CTA
+        $this->assertStringNotContainsString('data-islands="add-fub"', $this->get('/islands/1')->assertOk()->getContent());
+
+        config(['stealth.features.fub' => 'on', 'fub.contract' => self::ADDR]);
+        (require base_path('database/migrations/2026_11_27_100001_create_fub_tables.php'))->up();
+        $html = $this->get('/islands/1')->assertOk()->getContent();
+        $this->assertStringContainsString('href="/fub?island=1" data-islands="add-fub">Add FUB</a>', $html);
+        // the CTA sits in the owner-only tools
+        $tools = substr($html, strpos($html, 'data-islands="owner"'));
+        $this->assertStringContainsString('data-islands="add-fub"', substr($tools, 0, strpos($tools, '</div>')));
+
+        // a FUB under construction (committed, bound to the island) or a published one: no CTA
+        $row = ['creator' => self::OWNER, 'tier' => 'common', 'slots' => 25, 'mint_cap' => 500, 'max_supply' => 500, 'name' => 'Space Snacks', 'island_id' => 1];
+        $fub = \App\Models\Fub::query()->forceCreate($row + ['flow_id' => 1, 'status' => 'building']);
+        $html = $this->get('/islands/1')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-islands="add-fub"', $html);
+        $this->assertStringContainsString('data-islands="fub-building"', $html);
+        $fub->forceFill(['status' => 'open'])->save();
+        $html = $this->get('/islands/1')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-islands="add-fub"', $html);
+        $this->assertStringContainsString('Visit the FUB', $html);
+    }
+
     public function test_designation_prefix_comes_from_the_contract_setting(): void
     {
         $this->mode('on');

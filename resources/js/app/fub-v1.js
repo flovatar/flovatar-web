@@ -59,6 +59,14 @@ function trapTab(e, root) {
 
 const ax = () => window.axios;
 
+// "Add FUB" on an island page (Luca 2026-12-01): /fub?island=N -> /fub/studio/<draft>?island=N -> island N is picked at
+// Commit (if this wallet holds it and it is free). The hint is remembered per draft so a studio reload keeps it.
+function islandParam() {
+    const n = Number(new URLSearchParams(window.location.search).get('island'));
+    return Number.isInteger(n) && n > 0 ? n : null;
+}
+const ISLAND_HINT_KEY = (draftId) => 'fub.island.' + draftId;
+
 // design-assistant panel texts / read-only tool names (the assistant's name, levels and prices come from its API)
 const A_UNREACHABLE = 'The assistant is not reachable right now. Close and reopen the panel to try again.';
 const A_SLOW = 'Still thinking\u2026 this level can take a few minutes.';
@@ -205,7 +213,11 @@ Alpine.data('fubHome', () => ({
     fubs: [],
     newName: '',
     creating: false,
+    forIsland: islandParam(),
+    islandBlockReason,
     init() { this.initWallet((u) => u && this.load()); },
+    get forIslandObj() { return this.state && this.forIsland ? (this.state.allIslands || []).find((i) => i.id === this.forIsland) || null : null; },
+    studioUrl(d) { return '/fub/studio/' + d.id + (this.forIsland && !d.chainFubId ? '?island=' + this.forIsland : ''); },
     get voucherCount() { return this.state ? Object.values(this.state.vouchers).reduce((n, l) => n + l.length, 0) : 0; },
     async load() {
         this.loading = true;
@@ -226,7 +238,7 @@ Alpine.data('fubHome', () => ({
         this.creating = true;
         try {
             const r = await ax().post('/api/fub/drafts', {name: this.newName.trim()});
-            window.location.href = '/fub/studio/' + r.data.id;
+            window.location.href = this.studioUrl({id: r.data.id});
         } catch (e) { this.error = apiErrorText(e); this.creating = false; }
     },
 }));
@@ -256,6 +268,7 @@ Alpine.data('fubStudio', (draftId) => ({
     preflightData: null,
     islandId: null,
     commitIsland: null,  // island chosen at commit (permanent binding)
+    islandHint: null,    // island picked for us by "Add FUB" on its page
     acceptTerms: false,
     dlg: null,           // generic confirm dialog {title, body, warn, ok, danger}
     rf: null,            // tank refill dialog state
@@ -276,6 +289,7 @@ Alpine.data('fubStudio', (draftId) => ({
             const r = await ax().get('/api/fub/drafts/' + this.id);
             this.setDraft(r.data);
             this.chain = await walletFub(this.wallet);
+            this.applyIslandHint();
             this.dust = await dustBalance(this.wallet);
         } catch (e) {
             this.needsVerify = !!(e.response && e.response.status === 401);
@@ -436,6 +450,16 @@ Alpine.data('fubStudio', (draftId) => ({
     },
     get voucherCards() { return this.chain ? voucherList(this.chain.vouchers, this.chain.voucherTemplates) : []; },
     get commitIslandObj() { return this.chain && this.commitIsland ? (this.chain.allIslands || []).find((i) => i.id === this.commitIsland) || null : null; },
+    applyIslandHint() {
+        const p = islandParam();
+        let want = p;
+        try {
+            if (p) { localStorage.setItem(ISLAND_HINT_KEY(this.id), String(p)); } else { want = Number(localStorage.getItem(ISLAND_HINT_KEY(this.id))) || null; }
+        } catch (e) { /* storage blocked: the URL still works */ }
+        if (!want || this.committed || this.commitIsland || !this.chain) { return; }
+        const i = (this.chain.allIslands || []).find((x) => x.id === want);
+        if (i && i.free) { this.commitIsland = i.id; this.islandHint = i.id; }
+    },
     pickCommitIsland(i) { if (i && i.free && !this.busy) { this.commitIsland = i.id; } },
     async commit() {
         if (!this.selVouchers.length) { this.error = 'Pick at least one FUB voucher.'; return; }
@@ -456,6 +480,7 @@ Alpine.data('fubStudio', (draftId) => ({
             await sealed(txId);
             const r = await ax().post('/api/fub/drafts/' + this.id + '/link', {tx: txId});
             this.setDraft(r.data);
+            try { localStorage.removeItem(ISLAND_HINT_KEY(this.id)); } catch (e) { /* ignore */ }
             // Luca 2026-11-28: after the commit, open the island with the FUB open, ready to activate minting
             this.busy = 'Opening your island\u2026';
             window.location.href = '/islands/' + isl.id + '?fub=' + this.id + '#fub';

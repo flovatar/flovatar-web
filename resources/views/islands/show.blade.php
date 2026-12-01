@@ -161,6 +161,10 @@
                         </template>
                         <button type="button" class="isp-btn isp-btn-hl" x-show="canChooseDisplay" @click="openLayer('display')" :disabled="busy" data-islands="choose-display">Choose display <small>(one time)</small></button>
                         <button type="button" class="isp-btn" @click="editing = !editing" data-islands="edit-name">Name &amp; story</button>
+                        @if(\App\Support\Fub::enabled() && empty($fub) && empty($fubBuilding))
+                            {{-- Luca 2026-12-01: owner CTA to the FUB; the studio preselects this island at Commit (one FUB per island) --}}
+                            <a class="isp-btn isp-btn-cta" href="/fub?island={{ (int) $id }}" data-islands="add-fub">Add FUB</a>
+                        @endif
                     </div>
                     <div class="isl-panel isl-warn" x-show="isOwner && dapper()" x-cloak><p>Dapper Wallet can't sign island transactions.</p></div>
                     <p class="isl-notice" :class="'isl-n-' + noticeKind" x-show="notice" x-text="notice" aria-live="polite" data-islands="notice"></p>
