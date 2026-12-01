@@ -225,6 +225,10 @@ body:has(#env-banner) .isp { --isp-env-bar: 28px; }
   &[disabled] { opacity: .45; pointer-events: none; } }
 .isp-btn-cta { background: $isl-yellow; border-color: $isl-yellow; color: $isl-ink; &:hover { color: $isl-ink; filter: brightness(1.05); } }
 .isp-btn-hl { border-color: $isl-sky; color: $isl-sky; }
+// link styled as a button (e.g. "Add FUB"): beat `.isl a` and centre like a <button>
+a.isp-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: #fff;
+  &:hover { color: $isl-yellow; text-decoration: none; }
+  &.isp-btn-cta, &.isp-btn-cta:hover { color: $isl-ink; } }
 
 .isp-layer { margin-top: 16px; padding: 14px; border-radius: 10px; background: $isl-ink; border: 2px solid $isl-sky;
   h3 { margin-top: 0; } }
