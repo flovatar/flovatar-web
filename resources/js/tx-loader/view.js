@@ -19,6 +19,7 @@ export function createView(ctl, opt = {}) {
     const mountTo = () => opt.mount || document.body;
     let snap = ctl.snapshot(), toast = null, overlay = null, live = null, raf = 0, frozen = null;
     let fvUrl = '', lastRun = -1, inerted = [], returnFocus = null, wasExpanded = false, hideTimer = { t: 0, o: 0 };
+    const born = new WeakMap();                         // QA freeze(): the state an animation first appeared in
 
     // ───────────────────────── shared bits
     const setTxt = (node, txt) => { if (node && node.dataset.v !== txt) { node.dataset.v = txt; node.innerHTML = '<span>' + esc(txt) + '</span>'; } };
@@ -296,7 +297,13 @@ export function createView(ctl, opt = {}) {
             stopLoop();
             if (!v) { return; }
             v.el.getAnimations({ subtree: true }).forEach((a) => {
-                try { const end = a.effect ? a.effect.getComputedTiming().endTime : Infinity; a.pause(); a.currentTime = isFinite(end) ? Math.min(ms, end) : frozen.T; } catch (e) { /* detached */ }
+                try {
+                    if (!born.has(a)) { born.set(a, s.serial); }
+                    const end = a.effect ? a.effect.getComputedTiming().endTime : Infinity;
+                    a.pause();
+                    // animations of earlier states stay finished, endless ones follow the global clock
+                    a.currentTime = born.get(a) === s.serial ? (isFinite(end) ? Math.min(ms, end) : ms) : isFinite(end) ? end : frozen.T;
+                } catch (e) { /* detached */ }
             });
             v.scene.stop(); v.scene.frame(fx(s));
         },

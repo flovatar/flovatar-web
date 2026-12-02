@@ -16,7 +16,7 @@ export const CFG = {
     successMs: 4000,     // sealed: celebrate, then close
     dupMs: 8000,         // late duplicates of a finished transaction are ignored for …
     otherMs: 3000,       // a `loading-completed` right after an older transaction sealed belongs to that one
-    otherTtl: 600000,
+    otherTtl: 120000,    // an older transaction nobody reported on again is forgotten after …
 };
 
 const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
