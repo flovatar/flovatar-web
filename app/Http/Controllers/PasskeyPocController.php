@@ -447,6 +447,25 @@ class PasskeyPocController extends Controller
         return response()->json(['sent' => true, 'email' => $email, 'cooldown' => $out['cooldown'], 'expires_in' => $out['expires_in']]);
     }
 
+    /**
+     * POST /passkey/email/check {email} -> {exists} (sign-up form: show "Sign in with my passkey" or "Send me a code").
+     * Rate-limited per IP in EmailVerification::check (+ the route throttle).
+     */
+    public function emailCheck(Request $request): JsonResponse
+    {
+        $email = EmailVerification::normalise($request->input('email', ''));
+        if ($error = EmailVerification::validationError($email)) {
+            return $this->fail($error, 422);
+        }
+        $out = (new EmailVerification)->check($email, (string) $request->ip());
+        if (! $out['ok']) {
+            return response()->json(['error' => $out['error'], 'retry_after' => $out['retry_after']], 429)
+                ->header('Retry-After', (string) $out['retry_after'])->header('Cache-Control', 'no-store');
+        }
+
+        return response()->json(['exists' => $out['exists']])->header('Cache-Control', 'no-store');
+    }
+
     /** POST /passkey/email/verify {email, code, purpose} */
     public function emailVerify(Request $request): JsonResponse
     {

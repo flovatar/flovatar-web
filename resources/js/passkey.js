@@ -313,6 +313,11 @@ Alpine.data('passkeyAuth', () => ({
     resendIn: 0,
     resendTimer: null,
     existingEmail: false,
+    // email-first form: '' (not checked) | 'checking' | 'existing' | 'new' | 'fallback' (lookup failed: show both ways)
+    emailState: '',
+    checkedEmail: '',
+    checkTimer: null,
+    checkSeq: 0,
     verifyEmail: '',
     verifyCode: '',
     verifySentTo: '',
@@ -335,7 +340,9 @@ Alpine.data('passkeyAuth', () => ({
         this.emailError = '';
         this.info = '';
         this.existingEmail = false;
+        this.resetEmailCheck();
         this.signinOpen = true;
+        if (this.step === 'passkey' && this.looksLikeEmail((this.email || '').trim().toLowerCase())) { this.checkEmail(); }
         if (this.step === 'passkey' && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
             this.$nextTick(() => this.$refs.passkeyEmail && this.$refs.passkeyEmail.focus());
         }
@@ -350,6 +357,7 @@ Alpine.data('passkeyAuth', () => ({
         this.codeSentTo = '';
         this.code = '';
         this.existingEmail = false;
+        this.resetEmailCheck();
         this.info = '';
         this.error = '';
         this.$nextTick(() => this.$refs.passkeyEmail && this.$refs.passkeyEmail.focus());
@@ -366,6 +374,62 @@ Alpine.data('passkeyAuth', () => ({
         this.busy = true;
         this.error = '';
         try { await fn(); } catch (e) { this.error = errorText(e); console.log(e); } finally { this.busy = false; }
+    },
+    looksLikeEmail(v) {
+        return !!v && v.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+    },
+    resetEmailCheck() {
+        if (this.checkTimer) { clearTimeout(this.checkTimer); this.checkTimer = null; }
+        this.checkSeq++;
+        this.emailState = '';
+        this.checkedEmail = '';
+    },
+    /** Typing: once the address looks valid, ask the server (debounced) whether it already has an account. */
+    emailInput() {
+        if (this.codeSentTo) { return; }
+        // read the field itself: x-model and this listener both run on the same input event
+        const el = this.$refs.passkeyEmail;
+        const em = ((el ? el.value : this.email) || '').trim().toLowerCase();
+        if (em !== this.checkedEmail) {
+            if (this.checkTimer) { clearTimeout(this.checkTimer); }
+            this.checkSeq++;
+            this.checkedEmail = '';
+            this.existingEmail = false;
+            this.emailState = '';
+            this.error = '';
+        }
+        if (this.looksLikeEmail(em) && !this.checkedEmail) {
+            this.checkTimer = setTimeout(() => this.checkEmail(), 450);
+        }
+    },
+    async checkEmail() {
+        if (this.checkTimer) { clearTimeout(this.checkTimer); this.checkTimer = null; }
+        const em = (this.email || '').trim().toLowerCase();
+        if (!this.looksLikeEmail(em) || this.codeSentTo) { return; }
+        if (em === this.checkedEmail && this.emailState !== 'checking') { return; }
+        const seq = ++this.checkSeq;
+        this.emailState = 'checking';
+        try {
+            const out = await api('post', '/passkey/email/check', {email: em});
+            if (seq !== this.checkSeq) { return; }
+            this.checkedEmail = em;
+            this.existingEmail = !!out.exists;
+            this.emailState = out.exists ? 'existing' : 'new';
+        } catch (e) {
+            if (seq !== this.checkSeq) { return; }
+            this.checkedEmail = em;
+            this.emailState = 'fallback';
+            const status = e && e.response && e.response.status;
+            if (status === 422) { this.emailError = errorText(e); this.emailState = ''; }
+            else if (status === 429) { this.error = errorText(e); }
+        }
+    },
+    /** Enter in the form: act on the step that is showing. */
+    submitEmail() {
+        if (this.existingEmail) { return this.signIn(); }
+        if (this.codeSentTo || this.emailState === 'new' || this.emailState === 'fallback') { return this.signUp(); }
+        if (!this.validateEmail()) { return Promise.resolve(); }
+        return this.checkEmail();
     },
     validateEmail() {
         const v = (this.email || '').trim();

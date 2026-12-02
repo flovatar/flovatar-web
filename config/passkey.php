@@ -36,6 +36,9 @@ return [
         'sends_per_email_per_hour' => (int) env('PASSKEY_EMAIL_SENDS_PER_EMAIL', 5),
         'sends_per_ip_per_hour' => (int) env('PASSKEY_EMAIL_SENDS_PER_IP', 20), // IPv6 bucketed by /64
         'verifies_per_ip_per_hour' => (int) env('PASSKEY_EMAIL_VERIFIES_PER_IP', 60),
+        // "Does this email have an account?" lookups of the sign-up form (Luca 2 Dec 2026), per IP (IPv6 by /64)
+        'checks_per_ip_per_minute' => (int) env('PASSKEY_EMAIL_CHECKS_PER_IP_MIN', 10),
+        'checks_per_ip_per_hour' => (int) env('PASSKEY_EMAIL_CHECKS_PER_IP_HOUR', 60),
         'verified_ttl' => (int) env('PASSKEY_EMAIL_VERIFIED_TTL', 1800), // a verified email is valid for sign-up this long
         // TESTNET AUTOMATION ONLY: keep the last code for @resend.dev sink addresses readable via
         // `php artisan passkey:test-otp <email>` (never on mainnet, never for other domains).

@@ -37,6 +37,8 @@ Route::prefix('passkey')->name('passkey.')->group(function () {
     // Email one-time codes (sign-up + verify the email of an existing account)
     Route::post('email/start', [PasskeyPocController::class, 'emailStart'])->name('email.start')->middleware('throttle:10,1');
     Route::post('email/verify', [PasskeyPocController::class, 'emailVerify'])->name('email.verify')->middleware('throttle:20,1');
+    // "Does this email have an account?" (sign-up form). Per-IP limits in EmailVerification::check; this is the outer cap.
+    Route::post('email/check', [PasskeyPocController::class, 'emailCheck'])->name('email.check')->middleware('throttle:30,1');
 
     // Link to Flow Wallet / Dapper (HybridCustody child account)
     Route::get('link/nonce', [PasskeyPocController::class, 'linkNonce'])->name('link.nonce')->middleware('throttle:20,1');
