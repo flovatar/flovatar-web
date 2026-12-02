@@ -129,7 +129,7 @@
                     </div>
                     <div class="txt-col">
                         <h2>FUD News</h2>
-                        <p>Get all the latest news and, gossip and speculation in the now infamous webzine created by WildTurkey</p>
+                        <p>Get all the latest news, gossip and speculation in the now infamous webzine created by WildTurkey.</p>
                         <a href="https://fudnews.com/" target="_blank" rel="noopener" class="btn-pink">Read FUD News</a>
                     </div>
                 </div>
