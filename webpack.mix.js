@@ -46,6 +46,9 @@ mix.sass('resources/scss/app.scss', 'css/')
 // layout only while v2 is active for the request.
 mix.sass('resources/scss/v2.scss', 'css/')
 
+// Site v2 homepage stage (WebGL particle teleport + layer reassembly): own bundle, loaded only by home-v2.blade.php.
+mix.js('resources/js/home-v2/index.js', 'js/home-v2.js');
+
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
