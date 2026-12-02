@@ -45,6 +45,8 @@ function errorText(e) {
         if (d.error) { return d.error; }
         if (d.message) { return d.message; }
     }
+    if (e && e.response && e.response.status >= 500) { return 'Something went wrong on our side. Please try again in a minute.'; }
+    if (e && e.response && e.response.status === 429) { return 'Too many tries. Please wait a minute and try again.'; }
     const n = e && e.name;
     if (n === 'NotAllowedError') { return 'The passkey prompt was cancelled or timed out. Nothing was signed.'; }
     if (n === 'InvalidStateError') { return 'This device already has a passkey for your account (synced via iCloud Keychain / Google Password Manager). You can just sign in here.'; }
