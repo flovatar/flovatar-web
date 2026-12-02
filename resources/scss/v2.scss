@@ -9,7 +9,21 @@
 @import 'vendors/include-media';
 
 // Design system
+@import 'v2/mixins';
 @import 'v2/tokens';
+@import 'v2/base';
+@import 'v2/type';
+@import 'v2/buttons';
+@import 'v2/tags';
+@import 'v2/section';
+@import 'v2/cards';
+@import 'v2/forms';
+@import 'v2/nav';
+@import 'v2/footer';
+@import 'v2/modal';
+
+// Pages (restyle of the existing markup, same structure)
+@import 'v2/pages';
 
 // Homepage (owned by the homepage work: resources/scss/v2/_home.scss)
 @import 'v2/home';

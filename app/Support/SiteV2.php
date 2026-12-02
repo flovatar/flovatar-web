@@ -35,10 +35,18 @@ class SiteV2
         return Stealth::mode(self::FEATURE);
     }
 
-    /** ' site-v2' (leading space) while active, '' otherwise: appended to the layout's body class attribute. */
+    /**
+     * ' site-v2' (leading space) while active, '' otherwise: appended to the layout's body class attribute.
+     * The homepage also gets 'v2-nav-flow' (before 'site-v2'): its hero starts below the navigation bar instead of under it.
+     */
     public static function bodyClass(?Request $request = null): string
     {
-        return self::active($request) ? ' '.self::BODY_CLASS : '';
+        if (! self::active($request)) {
+            return '';
+        }
+        $request ??= request();
+
+        return ($request->routeIs('home') ? ' v2-nav-flow' : '').' '.self::BODY_CLASS;
     }
 
     /**

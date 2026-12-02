@@ -150,7 +150,11 @@
 >
     <div class="w1">
 
+@if(\App\Support\SiteV2::active())
+    @include('partials/v2/navigation')
+@else
     @include('partials/navigation')
+@endif
 
     <!-- Page Content -->
         <main>
@@ -167,7 +171,11 @@
     </div>
 
     @if(!request()->routeIs('builder', 'builder-psyche'))
+@if(\App\Support\SiteV2::active())
+        @include('partials/v2/footer')
+@else
         @include('partials/footer')
+@endif
     @endif
 
     @include('partials/modals')

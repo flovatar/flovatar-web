@@ -1,0 +1,61 @@
+{{--
+    Site v2 footer (App\Support\SiteV2): one footer for every page. Replaces the v1 footer + the "powered by" band.
+    No app-store / MoonPay / retired tools; ĐUST with Đ.
+--}}
+<footer id="footer" class="v2-foot">
+    <div class="container">
+        <div class="v2-foot__cols">
+            <div class="v2-foot__brand">
+                <a class="v2-foot__logo" href="/" aria-label="Flovatar home"><img src="/images/flovatar-logo.svg" alt="Flovatar" width="150" height="48"></a>
+                <p class="v2-foot__powered">Powered by <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>
+            </div>
+            <div>
+                <h3>Explore</h3>
+                <ul>
+                    <li><a href="{{ route('builder') }}">Builder</a></li>
+                    <li><a href="{{ route('marketplace') }}">Marketplace</a></li>
+                    <li><a href="{{ route('showroom') }}">Showroom</a></li>
+                    <li><a href="{{ route('dust') }}">ĐUST</a></li>
+@if(\App\Support\Islands::enabled())
+                    <li><a href="/islands" data-islands="footer">Islands</a></li>
+@endif
+                    <li><a href="{{ route('story') }}">Story</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Info</h3>
+                <ul>
+                    <li><a href="{{ route('getstarted') }}">Get started</a></li>
+                    <li><a href="{{ route('explore') }}">Explore</a></li>
+                    <li><a href="https://blog.flovatar.com" target="_blank" rel="noopener">Blog</a></li>
+                    <li><a href="https://wiki.flovatar.com" target="_blank" rel="noopener">Wiki</a></li>
+                    <li><a href="mailto:info@flovatar.com">Contact us</a></li>
+                    <li><a href="/TermsAndConditions.pdf">Terms</a></li>
+                    <li><a href="{{ route('privacy') }}">Privacy</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Follow</h3>
+                <ul>
+                    <li><a href="https://x.com/flovatar" target="_blank" rel="noopener">X <small>@flovatar</small></a></li>
+                    <li><a href="https://www.instagram.com/flovatar_nft/" target="_blank" rel="noopener">Instagram <small>@flovatar_nft</small></a></li>
+                    <li><a href="https://www.youtube.com/@flovatar_live" target="_blank" rel="noopener">YouTube <small>@flovatar_live</small></a></li>
+                    <li><a href="{{ config('flovatar.discordUrl') }}" target="_blank" rel="noopener">Discord</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Works with</h3>
+                <ul>
+                    <li><a href="https://wallet.flow.com" target="_blank" rel="noopener">Flow Wallet</a></li>
+                    <li><a href="https://www.meetdapper.com" target="_blank" rel="noopener">Dapper</a></li>
+                    <li><a href="https://www.ecdao.org" target="_blank" rel="noopener">Emerald City</a></li>
+                    <li><a href="https://find.xyz" target="_blank" rel="noopener">.find</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="v2-foot__base">
+            <span>&copy; {{ date('Y') }} Flovatar · A FlovaLabs creation</span>
+            <span>Your creativity powers the Megaverse. Again.</span>
+        </div>
+    </div>
+</footer>
