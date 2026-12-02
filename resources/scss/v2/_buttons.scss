@@ -392,6 +392,8 @@
 }
 
 // The v1 chooser forces white labels (they sat on gradients): the primary row is yellow in v2, so its label is ink.
+// (the passkey bundle loads after v2.css with `.passkey-modal.modal-wrapper .btn-list .btn-grad`: outrank it)
+.site-v2 .modal-wrapper .btn-list .btn-grad.btn-grad-orange,
 .site-v2 .modal-wrapper .btn-grad.btn-grad-orange {
     color: var(--v2-ink);
 }
