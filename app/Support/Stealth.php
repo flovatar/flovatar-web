@@ -26,7 +26,7 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages'];
+    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages', 'site_v2'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
@@ -44,6 +44,7 @@ class Stealth
         'pfp' => 'takeover.legacy_enabled',       // never set: PFP_TOOL_MODE only
         'puzzle' => 'takeover.legacy_enabled',    // never set: PUZZLE_MODE only
         'pages' => 'private_pages.legacy_enabled', // never set: PRIVATE_PAGES_MODE only
+        'site_v2' => 'site_v2.legacy_enabled',     // never set: SITE_V2_MODE only (App\Support\SiteV2)
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */

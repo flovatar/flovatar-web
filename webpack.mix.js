@@ -42,6 +42,10 @@ mix.addWebpackLoaders([
 
 mix.sass('resources/scss/app.scss', 'css/')
 
+// Site v2 (SITE_V2_MODE, App\Support\SiteV2): refreshed look, every rule scoped under body.site-v2; linked by the
+// layout only while v2 is active for the request.
+mix.sass('resources/scss/v2.scss', 'css/')
+
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and

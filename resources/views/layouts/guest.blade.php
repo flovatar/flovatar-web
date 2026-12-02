@@ -45,6 +45,10 @@
 
     <!-- Styles -->
     <link rel="stylesheet" href="{{ mix('css/app.css') }}">
+@if(\App\Support\SiteV2::active())
+    {{-- Site v2 (SITE_V2_MODE): refreshed look, every rule scoped under body.site-v2 (resources/scss/v2.scss) --}}
+    <link rel="stylesheet" href="{{ \App\Support\SiteV2::cssUrl() }}">
+@endif
 
 
     <!--fonts-->
@@ -119,7 +123,7 @@
     <script src="/fx/a.js?id={{ \App\Support\Stealth::assetVersion('a.js') }}" defer></script>
 @endif
 </head>
-<body class="{{request()->routeIs('home', 'builder', 'builder-psyche', 'flobot.builder', 'builder.flobot', 'pack', 'pack.buy', 'pack.login', 'fub', 'fub.sale', 'fub.test', 'land.sale', 'islands.index', 'fub.studio.draft', 'fub.show') ? 'header-transparent' : ''}} {{request()->routeIs('fub.test') ? 'blueprint' : ''}}">
+<body class="{{request()->routeIs('home', 'builder', 'builder-psyche', 'flobot.builder', 'builder.flobot', 'pack', 'pack.buy', 'pack.login', 'fub', 'fub.sale', 'fub.test', 'land.sale', 'islands.index', 'fub.studio.draft', 'fub.show') ? 'header-transparent' : ''}} {{request()->routeIs('fub.test') ? 'blueprint' : ''}}{{ \App\Support\SiteV2::bodyClass() }}">
 @include('partials.env-banner')
 <div id="wrapper"
      x-bind:class="currentSkinClass()"

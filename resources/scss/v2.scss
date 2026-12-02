@@ -1,0 +1,15 @@
+// Site v2 (SITE_V2_MODE, App\Support\SiteV2, docs/SITE-V2.md): the refreshed look of flovatar.com.
+// Linked by the layout only while v2 is active for the request; EVERY rule here is scoped under body.site-v2, so the
+// flag-off site is untouched. Design source: brand tokens (brand.flovatar.com) + the approved homepage mockups.
+// No output from the shared helpers below (variables, mixins, media queries only).
+@import 'base/breakpoints';
+@import 'base/functions';
+@import 'base/variables';
+@import 'base/mixins';
+@import 'vendors/include-media';
+
+// Design system
+@import 'v2/tokens';
+
+// Homepage (owned by the homepage work: resources/scss/v2/_home.scss)
+@import 'v2/home';
