@@ -1,4 +1,7 @@
 <x-guest-layout>
+@if(\App\Support\SiteV2::active())
+    @include('v2.explore')
+@else
 
     <section class="hero-explore">
         <div class="container">
@@ -335,4 +338,5 @@
 
     @include('partials/powered-by')
 
+@endif
 </x-guest-layout>

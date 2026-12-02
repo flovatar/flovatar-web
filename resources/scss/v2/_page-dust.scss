@@ -1,0 +1,331 @@
+// Site v2 ĐUST surfaces. Everything is scoped to the widget roots (.dust-swap-section / .dust-swap-widget, .bd-box,
+// .dust-swap-pay, .dust-rate-chip), never to the /dust page, so the same partials work wherever they are embedded
+// (ĐUST page, homepage, item pages, the buy-ĐUST modal). Markup, Alpine logic and stealth gating are untouched.
+
+// ---- rate chip (nav + widget head)
+.site-v2 .dust-rate-chip {
+    @include v2-label(14px, .08em);
+    line-height: 1;
+    padding: 7px 9px 5px;
+    border-radius: 0;
+    border: 1.5px solid var(--v2-yellow);
+    background: none;
+    color: var(--v2-yellow);
+
+    em {
+        color: #FF8A65;
+        font-weight: 400;
+        letter-spacing: .08em;
+    }
+
+    &.is-low {
+        border-color: #FF8A65;
+        background: none;
+    }
+}
+
+// ---- ĐUST ⇄ FLOW swap widget (partials/dust-swap-widget.blade.php)
+.site-v2 .dust-swap-section {
+    padding: 8px 0 clamp(40px, 6vw, 80px);
+
+    .dust-swap-widget {
+        max-width: 480px;
+        padding: 22px 24px 20px;
+        border-radius: 0;
+        background: var(--v2-night);
+        border: 1.5px solid var(--v2-paper);
+        box-shadow: 8px 8px 0 0 var(--v2-indigo);
+        color: var(--v2-paper);
+        text-align: left;
+
+        @include media('<phone') {
+            padding: 18px 16px;
+            box-shadow: 5px 5px 0 0 var(--v2-indigo);
+        }
+    }
+
+    .dust-swap-head {
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: var(--v2-key);
+
+        h2 {
+            @include v2-head(34px, .95);
+            color: var(--v2-paper);
+        }
+    }
+
+    .dust-swap-sub {
+        font-size: 15px;
+        opacity: 1;
+        color: var(--v2-muted);
+    }
+
+    .dust-swap-row label {
+        @include v2-label(14px, .1em);
+        opacity: 1;
+        color: var(--v2-sky);
+        margin-bottom: 6px;
+    }
+
+    .dust-swap-input {
+        padding: 10px 14px;
+        border-radius: 0;
+        background: var(--v2-pit);
+        border: 2px solid var(--v2-line);
+        color: var(--v2-paper);
+
+        &:focus-within {
+            border-color: var(--v2-yellow);
+        }
+
+        input {
+            height: auto;
+            border: 0;
+            background: transparent;
+            color: var(--v2-paper);
+            -webkit-text-fill-color: var(--v2-paper);
+            font: 700 24px/1.2 var(--v2-f-body);
+
+            &::placeholder {
+                color: var(--v2-muted);
+                -webkit-text-fill-color: var(--v2-muted);
+            }
+        }
+
+        .out {
+            font: 700 24px/1.2 var(--v2-f-body);
+            color: var(--v2-paper);
+        }
+
+        .unit {
+            @include v2-label(16px, .08em);
+            color: var(--v2-yellow);
+        }
+
+        &.is-out {
+            background: var(--v2-deep);
+            border-style: dashed;
+        }
+    }
+
+    .dust-swap-bal {
+        font-size: 13px;
+        opacity: 1;
+        color: var(--v2-muted);
+
+        a {
+            color: var(--v2-yellow);
+            text-transform: uppercase;
+            letter-spacing: .06em;
+        }
+    }
+
+    .dust-swap-flip {
+        margin: 10px 0;
+    }
+
+    .dust-swap-details {
+        font-size: 14px;
+        color: var(--v2-muted);
+
+        li {
+            padding: 7px 0;
+            border-bottom: var(--v2-key);
+        }
+
+        strong {
+            color: var(--v2-paper);
+            font-weight: 700;
+        }
+
+        select {
+            height: 30px;
+            padding: 2px 26px 2px 8px;
+            font: 400 14px/1 var(--v2-f-label);
+            background-color: var(--v2-pit);
+            color: var(--v2-paper);
+            border: 1.5px solid var(--v2-line);
+            border-radius: 0;
+        }
+    }
+
+    .dust-note {
+        font-size: 14px;
+        color: var(--v2-paper);
+    }
+
+    .dust-swap-cta {
+        margin-top: 18px;
+
+        .btn,
+        .btn .inner {
+            width: 100%;
+        }
+    }
+
+    .dust-swap-foot {
+        font-size: 13px;
+        opacity: 1;
+        color: var(--v2-muted);
+    }
+}
+
+// ---- swap-and-pay rows on item pages / market (partials/dust-swap-pay*.blade.php)
+.site-v2 .dust-swap-pay .dust-swap-slippage select {
+    background: var(--v2-pit);
+    color: var(--v2-paper);
+    border: 1.5px solid var(--v2-line);
+    border-radius: 0;
+}
+
+// ---- Buy ĐUST widget + modal (partials/buy-dust-*.blade.php, class prefix bd-)
+.site-v2 .bd-box {
+    border-radius: 0;
+    background: var(--v2-night);
+    border: 1.5px solid var(--v2-paper);
+    box-shadow: 8px 8px 0 0 var(--v2-indigo);
+    color: var(--v2-paper);
+    text-align: left;
+
+    .bd-head {
+        padding-bottom: 12px;
+        border-bottom: var(--v2-key);
+        margin-bottom: 12px;
+
+        h2 {
+            @include v2-head(34px, .95);
+        }
+    }
+
+    .bd-sub {
+        opacity: 1;
+        color: var(--v2-muted);
+    }
+
+    .bd-amount label {
+        @include v2-label(14px, .1em);
+        opacity: 1;
+        color: var(--v2-sky);
+    }
+
+    .bd-amount .bd-input {
+        border-radius: 0;
+        background: var(--v2-pit);
+        border: 2px solid var(--v2-line);
+        color: var(--v2-paper);
+
+        &:focus-within {
+            border-color: var(--v2-yellow);
+        }
+
+        .bd-d {
+            color: var(--v2-yellow);
+        }
+
+        input {
+            height: auto;
+            border: 0;
+            color: var(--v2-paper);
+            -webkit-text-fill-color: var(--v2-paper);
+        }
+    }
+
+    .bd-chips button {
+        border-radius: 0;
+        border: 1.5px solid var(--v2-line);
+        @include v2-label(14px, .06em);
+        padding: 6px 10px 4px;
+
+        &.on {
+            background: var(--v2-yellow);
+            border-color: var(--v2-yellow);
+            color: var(--v2-ink);
+        }
+    }
+
+    .bd-opt {
+        border-radius: 0;
+        border: var(--v2-key);
+        background: var(--v2-deep);
+
+        &.on {
+            border-color: var(--v2-yellow);
+            background: var(--v2-deep);
+            box-shadow: 4px 4px 0 0 var(--v2-indigo);
+        }
+
+        input {
+            accent-color: var(--v2-yellow);
+        }
+    }
+
+    .bd-link {
+        border-radius: 0;
+        background: var(--v2-paper);
+        color: var(--v2-ink);
+    }
+
+    .bd-quote {
+        border-radius: 0;
+        background: var(--v2-pit);
+        border: var(--v2-key);
+
+        dt {
+            @include v2-label(12px, .1em);
+            opacity: 1;
+            color: var(--v2-muted);
+        }
+
+        select {
+            background: var(--v2-night);
+            color: var(--v2-paper);
+            -webkit-text-fill-color: var(--v2-paper);
+            border: 1.5px solid var(--v2-line);
+            border-radius: 0;
+        }
+    }
+
+    .bd-warn-box,
+    .bd-note,
+    .bd-done,
+    .bd-error {
+        border-radius: 0;
+    }
+
+    .bd-bal > div {
+        border-radius: 0;
+        background: var(--v2-deep);
+        border: var(--v2-key);
+    }
+
+    .bd-cta .btn,
+    .bd-cta .btn .inner {
+        width: 100%;
+    }
+
+    .bd-foot {
+        opacity: 1;
+        color: var(--v2-muted);
+    }
+}
+
+.site-v2 .bd-modal_back {
+    background: rgba(14, 4, 31, .82);
+}
+
+.site-v2 .bd-modal_box {
+    background: var(--v2-night);
+}
+
+.site-v2 .bd-x {
+    border-radius: 0;
+    background: none;
+    border: 1.5px solid var(--v2-paper);
+
+    &:hover {
+        background: var(--v2-yellow);
+        border-color: var(--v2-yellow);
+        color: var(--v2-ink);
+    }
+}
