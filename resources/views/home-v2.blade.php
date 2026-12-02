@@ -32,6 +32,7 @@
         @if($hvOn['terrakit'])
             @include('partials.v2.home-terrakit')
         @endif
+        @include('partials.v2.home-outro')
         <script type="application/json" id="hv-data">@json(['items' => $picks, 'rail' => $lineup])</script>
     </div>
     <script src="{{ $hvScript }}" defer></script>

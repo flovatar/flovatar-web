@@ -2,6 +2,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <symbol id="hv-i-arrow" viewBox="0 0 24 24"><path d="M3 12h17M13 5l7 7-7 7"/></symbol>
     <symbol id="hv-i-back" viewBox="0 0 24 24"><path d="M21 12H4M11 5l-7 7 7 7"/></symbol>
+    <symbol id="hv-i-up" viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></symbol>
     <symbol id="hv-i-star" viewBox="0 0 24 24"><path d="M12 1.6l3.1 6.9 7.5.8-5.6 5 1.6 7.4L12 17.9l-6.6 3.8 1.6-7.4-5.6-5 7.5-.8z"/></symbol>
     <symbol id="hv-i-play" viewBox="0 0 24 24"><path d="M5 2.5v19l16-9.5z"/></symbol>
     <symbol id="hv-i-pause" viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></symbol>

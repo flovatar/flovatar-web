@@ -14,7 +14,7 @@
     --hv-f-head: 'korolev-condensed', 'Korolev Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
     --hv-f-label: 'Staatliches', 'korolev-compressed', 'Arial Narrow', sans-serif;
     --hv-f-body: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
-    --hv-pad: clamp(18px, 4.2vw, 60px); --hv-navh: var(--v2-nav-h, 68px); --hv-maxw: 1560px;
+    --hv-pad: clamp(18px, 4.2vw, 60px); --hv-navh: var(--v2-navh, 68px); --hv-maxw: 1560px;
     --hv-snap: cubic-bezier(.2, .9, .1, 1);
 
     position: relative;
@@ -363,6 +363,15 @@
     @media (max-width: 980px) { .hv-rail { grid-template-columns: none; } }
 
     // wall with fewer than the 24 picks (testnet): the tiles carry no pin classes, the dense grid packs whatever is there
+
+    // closing line of the page (the mockup's footer opener, values unchanged); the site footer follows
+    .hv-outro { background: var(--hv-night); border-top: 1.5px solid var(--hv-line); padding-top: clamp(56px, 8vw, 112px); overflow: hidden; }
+    .hv-outro__line { font: 700 clamp(74px, 15.6vw, 268px)/.8 var(--hv-f-giant); text-transform: uppercase; letter-spacing: -.01em; color: var(--hv-yellow); }
+    .hv-outro__line span { display: block; }
+    .hv-outro__line .hv-o { color: transparent; -webkit-text-stroke: 2px var(--hv-yellow); }
+    .hv-outro__line .hv-p { color: var(--hv-pink); font-style: normal; }
+    .hv-outro__cta { display: flex; flex-wrap: wrap; gap: 16px; margin: clamp(24px, 3vw, 40px) 0 clamp(48px, 7vw, 96px); }
+    @media (max-width: 560px) { .hv-outro__line .hv-o { -webkit-text-stroke-width: 1.5px; } }
 
     // series block: second action next to the button
     .hv-series__act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
