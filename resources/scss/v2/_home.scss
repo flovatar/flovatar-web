@@ -20,6 +20,7 @@
     --hv-f-body: var(--v2-f-body, 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif);
     --hv-pad: var(--v2-pad, clamp(18px, 4.2vw, 60px)); --hv-navh: var(--v2-navh, 68px); --hv-maxw: var(--v2-maxw, 1560px);
     --hv-snap: var(--v2-snap, cubic-bezier(.2, .9, .1, 1));
+    --hv-envbar: 0px;                              // height of the fixed environment banner (testnet / staging only)
 
     position: relative;
     background: var(--hv-night);
@@ -101,7 +102,7 @@
       grid-template-areas:"head arena bill" "pitch arena bill" "line line line";
       column-gap:clamp(16px,2vw,32px);
       padding:clamp(18px,2.4vw,30px) var(--hv-pad) 22px;
-      height:calc(100svh - var(--hv-navh));min-height:720px;max-height:1000px}
+      height:calc(100svh - var(--hv-navh) - var(--hv-envbar));min-height:720px;max-height:1000px}
     .hv-hero__bg{position:absolute;inset:0;z-index:-1;pointer-events:none;
       background:
         radial-gradient(circle at 50% 50%,rgba(145,227,249,.2) 1.1px,transparent 1.7px) 0 0/13px 13px;
@@ -111,7 +112,7 @@
     .hv-hero__head{grid-area:head;position:relative;z-index:2;align-self:start}
     .hv-kicker{display:inline-flex;align-items:center;gap:8px;font:400 16px/1 var(--hv-f-label);letter-spacing:.14em;text-transform:uppercase;color:var(--hv-sky)}
     .hv-kicker .hv-ico{color:var(--hv-pink);width:15px;height:15px}
-    .hv-hero__h1{font:700 clamp(72px,min(10.6vw,calc((max(720px,100svh - var(--hv-navh)) - 480px)/2.3)),168px)/.815 var(--hv-f-giant);   /* height-aware: no overlap with the pitch on short laptops */
+    .hv-hero__h1{font:700 clamp(72px,min(10.6vw,calc((max(720px,100svh - var(--hv-navh) - var(--hv-envbar)) - 480px)/2.3)),168px)/.815 var(--hv-f-giant);   /* height-aware: no overlap with the pitch on short laptops */
      text-transform:uppercase;color:var(--hv-yellow);margin-top:14px;letter-spacing:-.005em}
     .hv-hero__h1 span{display:block}
     .hv-hero__h1 .hv-o{color:transparent;-webkit-text-stroke:2px var(--hv-yellow)}
@@ -397,3 +398,7 @@
     &:has(.hv-swap__widget > .dust-swap-section[style*="display: none"]) .hv-swap { display: none; }
     @media (max-width: 980px) { .hv-swap { grid-template-columns: minmax(0, 1fr); } }
 }
+
+// Testnet / staging: the fixed environment banner (#env-banner, bottom) would cover the line-up captions of the
+// full-height hero. Production has no banner.
+.site-v2:has(#env-banner) .hv { --hv-envbar: 28px; }
