@@ -48,6 +48,13 @@ Section headers of the data pages are numbered with a CSS counter on `.title-row
 The ĐUST ⇄ FLOW swap widget, the buy-ĐUST widget and the rate chip are styled on their own roots
 (`.dust-swap-section`, `.bd-box`, `.dust-rate-chip`), so the partials look the same wherever they are embedded.
 
+## Cascade order
+
+The feature stylesheets (`/fx/*.css`: passkey, swap, market, quests, TerraKit check, islands, FUB, Pack Rewind) are linked
+**after** `v2.css`. A v2 rule for one of those components must therefore outrank the v1 rule by specificity (the generated
+legacy map always does: same selector + `.site-v2`); an equally specific hand-written rule loses. When trying CSS on a live
+page, put the stylesheet where `v2.css` sits, not at the end of `<head>`.
+
 ## Checks
 
 - `php artisan test --filter=SiteV2Test`: off / unset / anonymous-stealth byte parity, stealth + on output, v2 chrome,
