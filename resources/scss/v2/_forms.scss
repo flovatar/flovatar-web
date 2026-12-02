@@ -84,3 +84,29 @@
         background: var(--v2-pit);
     }
 }
+
+// TerraKit check: its address field is white by design in v1 (forced with !important); v2 keeps one field style.
+.site-v2 .tk-form input {
+    border: 2px solid var(--v2-line);
+    background: var(--v2-pit) !important;
+    color: var(--v2-paper) !important;
+    -webkit-text-fill-color: var(--v2-paper);
+
+    &::placeholder {
+        color: rgba(157, 164, 199, .7);
+        -webkit-text-fill-color: rgba(157, 164, 199, .7);
+    }
+
+    &:hover {
+        border-color: var(--v2-violet);
+    }
+
+    &:focus {
+        border-color: var(--v2-yellow);
+        box-shadow: none;
+    }
+
+    &[aria-invalid='true'] {
+        border-color: var(--v2-red);
+    }
+}

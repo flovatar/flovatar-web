@@ -390,3 +390,13 @@
         }
     }
 }
+
+// The v1 chooser forces white labels (they sat on gradients): the primary row is yellow in v2, so its label is ink.
+.site-v2 .modal-wrapper .btn-grad.btn-grad-orange {
+    color: var(--v2-ink);
+}
+
+// Flow wordmark (dark letters) on the dark row: show it as a one-colour mark.
+.site-v2 .btn-grad:not(.btn-grad-orange) .ico-wrap img[src*='icon-flow.svg'] {
+    filter: brightness(0) invert(1);
+}
