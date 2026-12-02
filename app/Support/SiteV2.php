@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\HomeController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -69,6 +71,25 @@ class SiteV2
             return (string) mix('css/v2.css');
         } catch (Throwable) {
             return '/css/v2.css';
+        }
+    }
+
+    /**
+     * Flovatar ids for the v2 transaction loader (partials/v2/tx-loader): the homepage picks (config/site_v2.php,
+     * HomeController::v2Picks, same 10-minute cache), used when the page knows no Flovatar of the visitor's own.
+     * Public data, the same for every visitor (static-safe). Never fails a page: no list = the loader shows its sphere.
+     *
+     * @return array<int, int>
+     */
+    public static function loaderPicks(): array
+    {
+        try {
+            $picks = Cache::remember('home-v2-picks-v1', now()->addMinutes(10), fn () => HomeController::v2Picks());
+            $ids = array_values(array_filter(array_map(static fn ($p) => (int) ($p['id'] ?? 0), (array) $picks)));
+
+            return array_slice($ids, 0, max(1, (int) config('site_v2.lineup', 12)));
+        } catch (Throwable) {
+            return [];
         }
     }
 }

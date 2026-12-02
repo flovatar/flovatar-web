@@ -49,6 +49,9 @@ mix.sass('resources/scss/v2.scss', 'css/')
 // Site v2 homepage stage (WebGL particle teleport + layer reassembly): own bundle, loaded only by home-v2.blade.php.
 mix.js('resources/js/home-v2/index.js', 'js/home-v2.js');
 
+// Site v2 transaction loader "The Transtator" (toast + overlay): own bundle, loaded only by partials/v2/tx-loader.blade.php.
+mix.js('resources/js/tx-loader/index.js', 'js/tx-loader.js');
+
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and

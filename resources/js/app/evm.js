@@ -103,6 +103,8 @@ async function runTx(label, fn, onSealed) {
         const txId = await fn();
         window.dispatch('waiting-seal');
         const unsub = await fcl.tx(txId).subscribe((transaction) => {
+            // Site v2 loader: real statuses (the bridge transactions call fcl.mutate directly, not flow/fcl-tx)
+            if (window.txLoader) { window.txLoader.status(transaction, txId); }
             if (fcl.tx.isSealed(transaction)) {
                 unsub();
                 const err = window.transError ? window.transError(transaction) : transaction.errorMessage;

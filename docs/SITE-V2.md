@@ -55,6 +55,37 @@ The feature stylesheets (`/fx/*.css`: passkey, swap, market, quests, TerraKit ch
 legacy map always does: same selector + `.site-v2`); an equally specific hand-written rule loses. When trying CSS on a live
 page, put the stylesheet where `v2.css` sits, not at the end of `<head>`.
 
+## Transaction loader ("The Transtator")
+
+In v2 the two v1 loaders (the full-screen bouncing ball while the wallet is open, and `.loader-widget`) are not rendered;
+`partials/v2/tx-loader.blade.php` mounts `<div id="tx-loader">` + `js/tx-loader.js` instead (own bundle,
+`resources/js/tx-loader/`, styles `resources/scss/v2/_tx-loader.scss`). The module builds its own markup client-side, so
+it works the same in server-rendered pages and headless shells.
+
+- **Minimized by default** (Luca, 2 Dec 2026): every wait is a toast in the bottom corner that never blocks the page: a
+  tiny live Transtator (a Flovatar dissolving into its own pixels), the state line, four real status steps and the tx chip
+  (Flowscan, testnet.flowscan.io on testnet). Click / Enter / Space opens the full overlay (modal, focus trapped);
+  "Minimize" or Esc goes back. The choice is kept for the session (`sessionStorage txl.expanded`), default minimized.
+  Sealed: short celebration, closes after 4 s. Failed / cancelled: stays until closed. After 20 s lore lines rotate.
+- **API**: `window.txLoader.start({kind: 'wallet'|'passkey'|'work', label, retry, flovatar})`, `.status(n | fclStatus, txId)`
+  (1 pending · 2 finalized · 3 executed · 4 sealed · 5 expired; pass the FCL status object so a sealed transaction that
+  carries an error becomes a failure), `.success(msg)`, `.error(msg, {retry, declined})`, `.declined()`, `.done()`
+  (close quietly), `.expand()`, `.minimize()`, `.state`. "Try again" only shows when a `retry` callback was given.
+- **No edits needed in the bundles**: `adapter.mjs` maps the site events (`loading-start`, `waiting-seal`,
+  `executing-transaction`, `loading-completed`, `transaction-error`; a start that never submits a transaction closes
+  quietly), and `resources/js/flow/fcl-tx.js` (`mutate()`, used by every transaction file) reports the prompt and the
+  real Flow statuses of each transaction when `window.txLoader` exists. Without it (v1) `mutate()` is unchanged. A new
+  flow that calls `fcl.mutate` directly should call `txLoader.status(transaction, txId)` in its subscribe callback
+  (see `runTx` in `resources/js/app/evm.js`). `loading-start` may carry `{kind: 'work', label}` for waits with nothing to sign.
+- **Errors**: `appData.handleTransactionErrorMessage` keeps the v1 error modal closed while `window.txLoader` exists; the
+  loader shows the message (short readable reason in the toast, raw text under "Technical details" in the overlay).
+  A `transaction-error` with nothing running (e.g. "The swap could not be quoted") is a plain notice.
+- **Which Flovatar**: the one named by the caller → the Flovatar picture next to the pressed control → the Flovatar of the
+  item page → the visitor's first Flovatar (remembered when a page read their collection) → a community pick from the
+  homepage list (`SiteV2::loaderPicks()`, `config/site_v2.php`), a different one each transaction. One SVG request
+  (`/api/image/nobg/{id}`, same origin), nothing else during a transaction.
+- QA handle: `window.txLoader._` = `{ctl, view}` (`view.freeze(ms)`, `ctl.cfg` timers). Tests: `tests/js/tx-loader.test.mjs`.
+
 ## Checks
 
 - `php artisan test --filter=SiteV2Test`: off / unset / anonymous-stealth byte parity, stealth + on output, v2 chrome,

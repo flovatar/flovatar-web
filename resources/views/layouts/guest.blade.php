@@ -166,6 +166,10 @@
         </main>
     </div>
 
+@if(\App\Support\SiteV2::active())
+    {{-- v2: the Transtator loader (a toast, never blocks the page) replaces this overlay and the .loader-widget below --}}
+    @include('partials/v2/tx-loader')
+@else
     <div x-show="loading" class="fixed z-10 inset-0 flex items-center justify-center bg-black-100 bg-opacity-95 transition-opacity" aria-labelledby="modal-title" role="dialog" aria-modal="true">
         <div class="loading relative flex justify-between items-center mb-50">
             <span class="left-wall bg-yellow-100 mb-20 w-12 rounded-5"></span>
@@ -173,6 +177,7 @@
             <span class="right-wall bg-yellow-100 mt-20 w-12 rounded-5"></span>
         </div>
     </div>
+@endif
 
     @if(!request()->routeIs('builder', 'builder-psyche'))
 @if(\App\Support\SiteV2::active())
@@ -191,12 +196,14 @@
 @endif
 
 
+@if(! \App\Support\SiteV2::active())
     <!-- transaction loader -->
     <div class="loader-widget" x-bind:class="getToasterClass()">
         <span class="txt" x-text="waitingSeal ? 'Sealing Transaction' : 'Loading'"></span>
         <img class="spinner" src="/images/loader-white.svg" alt="">
     </div>
     <!-- end of transaction loader -->
+@endif
 </div>
 
 

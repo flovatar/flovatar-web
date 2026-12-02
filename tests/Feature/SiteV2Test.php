@@ -247,6 +247,52 @@ class SiteV2Test extends TestCase
         $this->assertStringStartsWith('/css/v2.css', SiteV2::cssUrl());
     }
 
+    public function test_v2_renders_the_transtator_loader_instead_of_the_v1_loaders(): void
+    {
+        // v1 (flag off): the bouncing-ball overlay + .loader-widget, no trace of the new loader
+        foreach (['/privacy', '/login'] as $path) {
+            $v1 = $this->get($path)->assertOk()->getContent();
+            $this->assertSame(1, substr_count($v1, 'class="loader-widget"'), "$path: v1 widget");
+            $this->assertSame(1, substr_count($v1, '<div x-show="loading" class="fixed z-10 inset-0'), "$path: v1 overlay");
+            $this->assertStringNotContainsString('tx-loader', $v1, "$path: nothing of the v2 loader while off");
+        }
+
+        // a Flovatar in the table = the community pick the loader falls back to (HomeController::v2Picks)
+        DB::table('flovatars')->insert(['name' => 'Flovatar #7', 'flow_id' => 7, 'flow_address' => '0x27407eda8e2bb47c']);
+        $this->mode('on');
+        foreach (['/privacy', '/login'] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            $this->assertStringNotContainsString('loader-widget', $html, "$path: v1 widget gone in v2");
+            $this->assertStringNotContainsString('x-show="loading" class="fixed', $html, "$path: v1 blocking overlay gone in v2");
+            $this->assertSame(1, preg_match('#<div id="tx-loader" data-net="testnet" data-picks="([0-9,]*)"></div>#', $html, $m), "$path: loader mount");
+            $this->assertSame('7', $m[1], "$path: community picks for the loader");
+            $this->assertSame(1, preg_match('#<script src="/js/tx-loader\.js[^"]*" defer></script>#', $html), "$path: loader bundle, deferred");
+            $this->assertLessThan(strpos($html, 'js/tx-loader.js'), strpos($html, 'js/app.js'), "$path: after app.js");
+            // the events the loader listens to are still wired for Alpine (other UI reads loading / waitingSeal)
+            $this->assertStringContainsString('@loading-start.window="loading = true; waitingSeal = false;"', $html);
+            $this->assertStringContainsString('id="transaction-error-modal"', $html, 'v1 error modal markup stays (kept closed by app.js while window.txLoader exists)');
+        }
+
+        // mainnet pages link the mainnet explorer; a broken pick lookup never fails the page
+        config(['services.flow.network' => 'mainnet']);
+        Schema::drop('flovatars');
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->assertSame([], SiteV2::loaderPicks());
+        $this->assertStringContainsString('<div id="tx-loader" data-net="mainnet" data-picks=""></div>', $this->get('/privacy')->assertOk()->getContent());
+    }
+
+    public function test_the_loader_bundle_and_its_hooks_are_inert_without_window_txloader(): void
+    {
+        // the shared transaction helper only reports to the loader when it exists; v1 goes straight to the wallet
+        $helper = (string) file_get_contents(resource_path('js/flow/fcl-tx.js'));
+        $this->assertStringContainsString("const loader = window.txLoader;\n    if (!loader) {\n        return send(opts);\n    }", $helper);
+        $this->assertStringContainsString('this.showTransactionError = !window.txLoader;', (string) file_get_contents(resource_path('js/app/app.js')));
+        // the bundle boots only on a v2 page with the mount point
+        $boot = (string) file_get_contents(resource_path('js/tx-loader/index.js'));
+        $this->assertStringContainsString("document.body.classList.contains('site-v2')", $boot);
+        $this->assertStringNotContainsString('console.', $boot.file_get_contents(resource_path('js/tx-loader/view.js')).file_get_contents(resource_path('js/tx-loader/scene.js')), 'no console.* (NodePolyfillPlugin would bundle console-browserify)');
+    }
+
     public function test_every_rule_of_the_stylesheet_is_scoped_to_the_body_class(): void
     {
         $css = public_path('css/v2.css');
