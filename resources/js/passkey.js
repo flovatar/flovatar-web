@@ -420,8 +420,9 @@ Alpine.data('passkeyAuth', () => ({
             this.checkedEmail = em;
             this.emailState = 'fallback';
             const status = e && e.response && e.response.status;
+            // 422 = the server disagrees with the format; anything else (429 rate limit, network): both ways stay
+            // available below the field, no error banner (the person can still go on)
             if (status === 422) { this.emailError = errorText(e); this.emailState = ''; }
-            else if (status === 429) { this.error = errorText(e); }
         }
     },
     /** Enter in the form: act on the step that is showing. */

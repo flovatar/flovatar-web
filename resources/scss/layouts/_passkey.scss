@@ -145,6 +145,9 @@
     pointer-events: none;
   }
 
+  // fixed width for the sign-in modal: the email-first form must not grow when its next step appears
+  &#signin-modal .msg-box { width: min(614px, calc(100vw - 72px)); max-width: none; }
+
   // email-first form: the one next step after the lookup (existing account -> sign in)
   .passkey-existing {
     margin-top: 14px;
