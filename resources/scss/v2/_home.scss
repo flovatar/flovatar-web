@@ -3,26 +3,30 @@
 // --hv-*, ids hv-*). Self-contained: every rule sits under `.site-v2 .hv`, nothing here styles the nav, the footer or
 // the swap widget (partials/dust-swap-widget keeps its own styles; this file only lays out the band around it).
 .site-v2 .hv {
-    // brand tokens (brand guide tokens.css) + the two derived surfaces of the mockup
-    --hv-night: #180830; --hv-night-2: #1A083A; --hv-deep: #1B0D49; --hv-indigo: #411793; --hv-violet: #6657D3;
-    --hv-pink: #EF2AC1; --hv-sky: #91E3F9; --hv-yellow: #FCEB4F; --hv-cta: #FFEE50; --hv-cyan: #23EDFC;
-    --hv-ink: #1A1E2D; --hv-muted: #9DA4C7; --hv-paper: #F5F5F5;
-    --hv-line: #34197a;            // keyline: indigo knocked back into night
-    --hv-pit: #0e041f;             // deepest band (derived from night)
-    // the site's own font names first (self-hosted korolev-compressed, Typekit korolev-condensed)
-    --hv-f-giant: 'korolev-compressed', 'Korolev Compressed', 'Staatliches', 'Arial Narrow', sans-serif;
-    --hv-f-head: 'korolev-condensed', 'Korolev Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
-    --hv-f-label: 'Staatliches', 'korolev-compressed', 'Arial Narrow', sans-serif;
-    --hv-f-body: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
-    --hv-pad: clamp(18px, 4.2vw, 60px); --hv-navh: var(--v2-navh, 68px); --hv-maxw: 1560px;
-    --hv-snap: cubic-bezier(.2, .9, .1, 1);
+    // Tokens: the site-wide v2 tokens (resources/scss/v2/_tokens.scss) are the source; the literals are the same brand
+    // values, kept as fallbacks. The homepage keeps the approved mockup's own scale (hero, section titles, cards), so
+    // its components are local (hv-*) instead of the smaller inner-page v2-* components.
+    --hv-night: var(--v2-night, #180830); --hv-night-2: var(--v2-night-2, #1A083A); --hv-deep: var(--v2-deep, #1B0D49);
+    --hv-indigo: var(--v2-indigo, #411793); --hv-violet: var(--v2-violet, #6657D3); --hv-pink: var(--v2-pink, #EF2AC1);
+    --hv-sky: var(--v2-sky, #91E3F9); --hv-yellow: var(--v2-yellow, #FCEB4F); --hv-cta: var(--v2-cta, #FFEE50);
+    --hv-cyan: var(--v2-cyan, #23EDFC); --hv-ink: var(--v2-ink, #1A1E2D); --hv-muted: var(--v2-muted, #9DA4C7);
+    --hv-paper: var(--v2-paper, #F5F5F5);
+    --hv-line: var(--v2-line, #34197a);            // keyline: indigo knocked back into night
+    --hv-pit: var(--v2-pit, #0e041f);              // deepest band (derived from night)
+    // the site's own font names (self-hosted korolev-compressed, Typekit korolev-condensed)
+    --hv-f-giant: var(--v2-f-giant, 'korolev-compressed', 'Staatliches', 'Arial Narrow', sans-serif);
+    --hv-f-head: var(--v2-f-head, 'korolev-condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif);
+    --hv-f-label: var(--v2-f-label, 'Staatliches', 'korolev-compressed', 'Arial Narrow', sans-serif);
+    --hv-f-body: var(--v2-f-body, 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif);
+    --hv-pad: var(--v2-pad, clamp(18px, 4.2vw, 60px)); --hv-navh: var(--v2-navh, 68px); --hv-maxw: var(--v2-maxw, 1560px);
+    --hv-snap: var(--v2-snap, cubic-bezier(.2, .9, .1, 1));
 
     position: relative;
     background: var(--hv-night);
     color: var(--hv-paper);
     font: 400 17px/1.45 var(--hv-f-body);
     letter-spacing: normal;
-    text-align: left;
+    text-align: start;
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
 
@@ -32,7 +36,7 @@
     h1, h2, h3, p, ol, ul, li {
         &:where(:not(.hv-swap__widget *)) {
             margin: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: none; text-shadow: none;
-            text-align: inherit; max-width: none; background: none; border: 0; float: none; width: auto; position: static;
+            text-align: inherit; text-wrap: wrap; max-width: none; background: none; border: 0; float: none; width: auto; position: static;
         }
     }
     ol, ul, li { &:where(:not(.hv-swap__widget *)) { list-style: none; } }
