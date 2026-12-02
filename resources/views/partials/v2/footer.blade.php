@@ -29,6 +29,7 @@
                     <li><a href="{{ route('explore') }}">Explore</a></li>
                     <li><a href="https://blog.flovatar.com" target="_blank" rel="noopener">Blog</a></li>
                     <li><a href="https://wiki.flovatar.com" target="_blank" rel="noopener">Wiki</a></li>
+                    <li><a href="https://fudnews.com" target="_blank" rel="noopener">FUD News</a></li>
                     <li><a href="mailto:info@flovatar.com">Contact us</a></li>
                     <li><a href="/TermsAndConditions.pdf">Terms</a></li>
                     <li><a href="{{ route('privacy') }}">Privacy</a></li>

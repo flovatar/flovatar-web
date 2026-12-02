@@ -1,6 +1,6 @@
 {{--
     Site v2 Explore (App\Support\SiteV2): same sections and markup as explore.blade.php without the retired tiles
-    (Land Sale, Mobile App / App Store / Google Play, FUD News, C-3PFLO, Treasure Hunt, Meme Generator, GitHub).
+    (Land Sale, Mobile App / App Store / Google Play, C-3PFLO, Treasure Hunt, Meme Generator, GitHub).
 --}}
     <section class="hero-explore">
         <div class="container">
@@ -31,6 +31,7 @@
                     <li><a href="/dust">ĐUST</a></li>
                     <li><a href="/story">Story</a></li>
                     <li><a href="https://blog.flovatar.com/" target="_blank" rel="noopener">Blog</a></li>
+                    <li><a href="https://fudnews.com/" target="_blank" rel="noopener">FUD News</a></li>
                     <li><a href="https://flovalabs.com/" target="_blank" rel="noopener">Flova Labs</a></li>
                     <li><a href="https://flov.dev/" target="_blank" rel="noopener">Flov.Dev</a></li>
                     <li><a href="/showroom">Showroom</a></li>
@@ -122,6 +123,23 @@
                                 <img src="/images/feature-bg-swirl.svg" width="504" alt="" class="rotating">
                             </div>
                             <div class="wrap">
+                                <a href="https://fudnews.com/" target="_blank" rel="noopener"><img src="/images/explore/explore-img10.png" width="338" alt=""></a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="txt-col">
+                        <h2>FUD News</h2>
+                        <p>Get all the latest news and, gossip and speculation in the now infamous webzine created by WildTurkey</p>
+                        <a href="https://fudnews.com/" target="_blank" rel="noopener" class="btn-pink">Read FUD News</a>
+                    </div>
+                </div>
+                <div class="row alt">
+                    <div class="img-col">
+                        <div class="img">
+                            <div class="bg">
+                                <img src="/images/feature-bg-swirl.svg" width="504" alt="" class="rotating">
+                            </div>
+                            <div class="wrap">
                                 <a href="https://flov.dev/" target="_blank" rel="noopener"><img src="/images/explore/explore-img7.png" width="419" alt=""></a>
                             </div>
                         </div>
@@ -132,7 +150,7 @@
                         <a href="https://flov.dev/" target="_blank" rel="noopener" class="btn-pink">Open Flov.dev</a>
                     </div>
                 </div>
-                <div class="row alt">
+                <div class="row">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">

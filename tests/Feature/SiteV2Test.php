@@ -145,10 +145,10 @@ class SiteV2Test extends TestCase
         preg_match_all('#<li class="[^"]*"(?: id="nav-[a-z]+")?>\s*<a href="[^"]*">([^<]+)</a>#', $nav[0], $top);
         $this->assertSame(['Builder', 'Marketplace', 'Showroom', 'ĐUST', 'Story'], $top[1]);
         $this->assertStringContainsString('Connect wallet', $nav[0]);
-        foreach (['x.com/flovatar', 'instagram.com/flovatar_nft', 'youtube.com/@flovatar_live', 'Discord', 'Powered by', 'Flow Wallet', 'Dapper', 'Emerald City', '.find'] as $needle) {
+        foreach (['fudnews.com', 'x.com/flovatar', 'instagram.com/flovatar_nft', 'youtube.com/@flovatar_live', 'Discord', 'Powered by', 'Flow Wallet', 'Dapper', 'Emerald City', '.find'] as $needle) {
             $this->assertStringContainsString($needle, $foot[0], "footer: $needle");
         }
-        foreach (['MoonPay', 'moonpay', 'apps.apple.com', 'play.google.com', 'fudnews.com', 'C_3PFLO', 'meme-maker', 'land-sale', 'class="powered-by"', "\u{00D0}"] as $gone) {
+        foreach (['MoonPay', 'moonpay', 'apps.apple.com', 'play.google.com', 'C_3PFLO', 'meme-maker', 'land-sale', 'class="powered-by"', "\u{00D0}"] as $gone) {
             $this->assertStringNotContainsString($gone, $html, "v2 page still shows $gone");
         }
 
@@ -170,7 +170,8 @@ class SiteV2Test extends TestCase
 
     public function test_explore_v2_drops_the_retired_tiles_only_in_v2(): void
     {
-        $retired = ['LAND SALE', 'Mobile app', 'FUD NEWS', 'C-3PFLO', 'Treasure Hunt', 'Meme Generator', 'Github'];
+        // FUD News stays (Luca, 2 Dec 2026: "you removed fudnews.com from the Explore page. put it back")
+        $retired = ['LAND SALE', 'Mobile app', 'C-3PFLO', 'Treasure Hunt', 'Meme Generator', 'Github'];
         $v1 = $this->get('/explore')->assertOk()->getContent();
         foreach ($retired as $t) {
             $this->assertStringContainsString($t, $v1, "v1 explore keeps $t");
@@ -180,10 +181,11 @@ class SiteV2Test extends TestCase
         foreach ($retired as $t) {
             $this->assertStringNotContainsString($t, $v2, "v2 explore still shows $t");
         }
-        foreach (['Get Started', 'Story', 'The Blog', 'Flova Labs', 'Flov Dev', 'Showroom', 'Flova Wiki', 'Social channels'] as $kept) {
+        foreach (['Get Started', 'Story', 'The Blog', 'Flova Labs', 'FUD News', 'Flov Dev', 'Showroom', 'Flova Wiki', 'Social channels'] as $kept) {
             $this->assertStringContainsString('<h2>'.$kept.'</h2>', $v2, "v2 explore keeps $kept");
         }
-        $this->assertSame(8, substr_count($v2, '<div class="row'), 'same row markup, 8 tiles');
+        $this->assertSame(9, substr_count($v2, '<div class="row'), 'same row markup, 9 tiles');
+        $this->assertStringContainsString('href="https://fudnews.com/"', $v2, 'FUD News link in the explore list');
     }
 
     public function test_dust_page_v2_spells_the_token_with_a_stroke_and_promises_nothing(): void
