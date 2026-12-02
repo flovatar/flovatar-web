@@ -313,11 +313,6 @@ Alpine.data('passkeyAuth', () => ({
     resendIn: 0,
     resendTimer: null,
     existingEmail: false,
-    // email-first form: '' (not checked) | 'checking' | 'existing' | 'new' | 'fallback' (lookup failed: show both ways)
-    emailState: '',
-    checkedEmail: '',
-    checkTimer: null,
-    checkSeq: 0,
     verifyEmail: '',
     verifyCode: '',
     verifySentTo: '',
@@ -340,9 +335,7 @@ Alpine.data('passkeyAuth', () => ({
         this.emailError = '';
         this.info = '';
         this.existingEmail = false;
-        this.resetEmailCheck();
         this.signinOpen = true;
-        if (this.step === 'passkey' && this.looksLikeEmail((this.email || '').trim().toLowerCase())) { this.checkEmail(); }
         if (this.step === 'passkey' && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
             this.$nextTick(() => this.$refs.passkeyEmail && this.$refs.passkeyEmail.focus());
         }
@@ -357,7 +350,6 @@ Alpine.data('passkeyAuth', () => ({
         this.codeSentTo = '';
         this.code = '';
         this.existingEmail = false;
-        this.resetEmailCheck();
         this.info = '';
         this.error = '';
         this.$nextTick(() => this.$refs.passkeyEmail && this.$refs.passkeyEmail.focus());
@@ -375,62 +367,34 @@ Alpine.data('passkeyAuth', () => ({
         this.error = '';
         try { await fn(); } catch (e) { this.error = errorText(e); console.log(e); } finally { this.busy = false; }
     },
-    looksLikeEmail(v) {
-        return !!v && v.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-    },
-    resetEmailCheck() {
-        if (this.checkTimer) { clearTimeout(this.checkTimer); this.checkTimer = null; }
-        this.checkSeq++;
-        this.emailState = '';
-        this.checkedEmail = '';
-    },
-    /** Typing: once the address looks valid, ask the server (debounced) whether it already has an account. */
-    emailInput() {
-        if (this.codeSentTo) { return; }
-        // read the field itself: x-model and this listener both run on the same input event
-        const el = this.$refs.passkeyEmail;
-        const em = ((el ? el.value : this.email) || '').trim().toLowerCase();
-        if (em !== this.checkedEmail) {
-            if (this.checkTimer) { clearTimeout(this.checkTimer); }
-            this.checkSeq++;
-            this.checkedEmail = '';
-            this.existingEmail = false;
-            this.emailState = '';
-            this.error = '';
-        }
-        if (this.looksLikeEmail(em) && !this.checkedEmail) {
-            this.checkTimer = setTimeout(() => this.checkEmail(), 450);
-        }
-    },
-    async checkEmail() {
-        if (this.checkTimer) { clearTimeout(this.checkTimer); this.checkTimer = null; }
-        const em = (this.email || '').trim().toLowerCase();
-        if (!this.looksLikeEmail(em) || this.codeSentTo) { return; }
-        if (em === this.checkedEmail && this.emailState !== 'checking') { return; }
-        const seq = ++this.checkSeq;
-        this.emailState = 'checking';
-        try {
-            const out = await api('post', '/passkey/email/check', {email: em});
-            if (seq !== this.checkSeq) { return; }
-            this.checkedEmail = em;
-            this.existingEmail = !!out.exists;
-            this.emailState = out.exists ? 'existing' : 'new';
-        } catch (e) {
-            if (seq !== this.checkSeq) { return; }
-            this.checkedEmail = em;
-            this.emailState = 'fallback';
-            const status = e && e.response && e.response.status;
-            // 422 = the server disagrees with the format; anything else (429 rate limit, network): both ways stay
-            // available below the field, no error banner (the person can still go on)
-            if (status === 422) { this.emailError = errorText(e); this.emailState = ''; }
-        }
-    },
-    /** Enter in the form: act on the step that is showing. */
-    submitEmail() {
+    /**
+     * The one button under the email field ("Login / Sign up", Luca 2 Dec 2026): ask the server whether the email has
+     * an account (POST /passkey/email/check, rate-limited per IP) -> yes: passkey sign-in prompt; no: show the code
+     * field right away and send the verification email in the background.
+     */
+    async submitEmail() {
+        this.error = '';
         if (this.existingEmail) { return this.signIn(); }
-        if (this.codeSentTo || this.emailState === 'new' || this.emailState === 'fallback') { return this.signUp(); }
-        if (!this.validateEmail()) { return Promise.resolve(); }
-        return this.checkEmail();
+        if (this.codeSentTo) { return this.signUp(); }
+        if (!this.validateEmail() || this.busy) { return; }
+        if (!this.supported) { this.error = 'This browser does not support passkeys.'; return; }
+        const em = this.email.trim().toLowerCase();
+        let out = null;
+        this.busy = true;
+        this.info = '';
+        try {
+            out = await api('post', '/passkey/email/check', {email: em});
+        } catch (e) {
+            if (e && e.response && e.response.status === 422) { this.emailError = errorText(e); } else { this.error = errorText(e); }
+            return;
+        } finally {
+            this.busy = false;
+        }
+        if (out && out.exists) {
+            this.existingEmail = true;
+            return this.signIn();
+        }
+        return this.sendCode(true);
     },
     validateEmail() {
         const v = (this.email || '').trim();
@@ -441,20 +405,38 @@ Alpine.data('passkeyAuth', () => ({
         return !this.emailError;
     },
     /** Sign-up step 1: email -> we send a 6-digit code (generic answer, cooldown 60 s). */
-    sendCode() {
+    sendCode(background) {
         this.error = '';
         if (!this.validateEmail()) { return Promise.resolve(); }
-        return this.run(async () => {
-            if (!this.supported) { throw new Error('This browser does not support passkeys.'); }
-            const em = this.email.trim().toLowerCase();
-            const out = await api('post', '/passkey/email/start', {email: em, purpose: 'signup'});
+        const em = this.email.trim().toLowerCase();
+        if (background) {
+            // new account: the code field shows at once, the email goes out in the background
             this.codeSentTo = em;
             this.code = '';
             this.existingEmail = false;
+            this.info = 'Sending a 6-digit code to ' + em + '…';
+            this.$nextTick(() => this.$refs.passkeyCode && this.$refs.passkeyCode.focus());
+        }
+        const send = async () => {
+            if (!this.supported) { throw new Error('This browser does not support passkeys.'); }
+            const out = await api('post', '/passkey/email/start', {email: em, purpose: 'signup'});
+            if (background && this.codeSentTo !== em) { return; } // the person already chose another email
+            this.codeSentTo = em;
+            if (!background) { this.code = ''; }
+            this.existingEmail = false;
             this.startCooldown(out.cooldown);
             this.info = 'We sent a 6-digit code to ' + em + '. It works for 10 minutes.';
-            this.$nextTick(() => this.$refs.passkeyCode && this.$refs.passkeyCode.focus());
-        });
+            if (!background) { this.$nextTick(() => this.$refs.passkeyCode && this.$refs.passkeyCode.focus()); }
+        };
+        if (background) {
+            // not via run(): the code field stays usable while the email is on its way
+            send().catch((e) => {
+                if (this.codeSentTo === em) { this.codeSentTo = ''; this.info = ''; }
+                this.error = errorText(e);
+            });
+            return Promise.resolve();
+        }
+        return this.run(send);
     },
     /** Sign-up step 2: code -> (existing account? -> sign in) -> step 3: passkey + Flow account. */
     signUp() {

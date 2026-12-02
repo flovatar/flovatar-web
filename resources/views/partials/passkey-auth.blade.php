@@ -43,17 +43,16 @@
                         <template x-if="!supported">
                             <p class="passkey-error">This browser does not support passkeys. Try a recent Safari, Chrome, Edge or Firefox, or sign in with a wallet.</p>
                         </template>
-                        {{-- Email first (Luca, 2 Dec 2026): as soon as the address is valid we ask /passkey/email/check (rate-limited
-                             per IP) and show ONE next step: "Sign in with my passkey" (account exists) or "Send me a code" (new). --}}
+                        {{-- One button (Luca, 2 Dec 2026): "Login / Sign up" -> POST /passkey/email/check (rate-limited per IP) ->
+                             account exists: passkey prompt; new: the code field appears and the email is sent in the background. --}}
                         <form class="passkey-form" novalidate @submit.prevent.stop="submitEmail()">
-                            <h3 class="passkey-form-title" x-text="emailState === 'existing' || existingEmail ? 'Welcome back' : (emailState === 'new' || codeSentTo ? 'New here? Create your account' : 'Enter your email')">Enter your email</h3>
+                            <h3 class="passkey-form-title" x-text="existingEmail ? 'Welcome back' : (codeSentTo ? 'New here? Create your account' : 'Log in or sign up')">Log in or sign up</h3>
                             <label for="passkey-email">Your email <span class="req">required</span></label>
                             <input id="passkey-email" x-ref="passkeyEmail" type="email" inputmode="email" required maxlength="190" x-model.trim="email" autocomplete="email" placeholder="you@example.com" :disabled="busy || !!codeSentTo"
-                                   :class="{ 'is-invalid': emailError }" :aria-invalid="emailError ? 'true' : 'false'" aria-describedby="passkey-email-help passkey-email-error passkey-email-status"
-                                   @input="emailError = ''; emailInput()" @change="emailInput()" @blur="email && !codeSentTo && emailState === '' && validateEmail()">
+                                   :class="{ 'is-invalid': emailError }" :aria-invalid="emailError ? 'true' : 'false'" aria-describedby="passkey-email-help passkey-email-error"
+                                   @input="emailError = ''; existingEmail = false">
                             <p id="passkey-email-error" class="passkey-field-error" x-show="emailError" x-text="emailError" role="alert"></p>
-                            <p id="passkey-email-status" class="passkey-field-help" x-show="emailState === 'checking'" aria-live="polite">Checking…</p>
-                            <p id="passkey-email-help" class="passkey-field-help" x-show="!codeSentTo && !existingEmail && (emailState === 'new' || emailState === 'fallback')">We send you a 6-digit code to confirm it. We use it for important account updates and to help you recover your account. It is never shown publicly.</p>
+                            <p id="passkey-email-help" class="passkey-field-help" x-show="!codeSentTo && !existingEmail">Have an account? We open your passkey. New here? We send you a 6-digit code to confirm your email (used for account updates and recovery, never shown publicly).</p>
                             <template x-if="codeSentTo && !existingEmail">
                                 <div class="passkey-code">
                                     <label for="passkey-code">6-digit code from the email</label>
@@ -64,7 +63,7 @@
                                     </p>
                                 </div>
                             </template>
-                            <button type="submit" class="btn btn-pink" :disabled="busy" data-passkey="signup" x-show="!existingEmail && (codeSentTo || emailState === 'new' || emailState === 'fallback')"><span class="inner" x-text="codeSentTo ? 'Confirm & create passkey' : 'Send me a code'">Send me a code</span></button>
+                            <button type="submit" class="btn btn-pink" :disabled="busy" data-passkey="signup" x-show="!existingEmail"><span class="inner" x-text="codeSentTo ? 'Confirm & create passkey' : 'Login / Sign up'">Login / Sign up</span></button>
                         </form>
                         <div class="passkey-existing" x-show="existingEmail" data-passkey="existing">
                             <p class="passkey-info">You already have a Flovatar account with this email. <a href="#" @click.prevent.stop="changeEmail()">Use another email</a></p>
@@ -73,14 +72,6 @@
                         </div>
                         <p class="passkey-info" x-show="info" x-text="info"></p>
                         <p class="passkey-error" x-show="error" x-text="error"></p>
-                        {{-- only when the lookup failed (rate limit / network): both ways stay available --}}
-                        <template x-if="emailState === 'fallback' && !existingEmail">
-                            <div class="passkey-fallback">
-                                <div class="passkey-or"><span>already have an account?</span></div>
-                                <button type="button" class="btn" @click.prevent.stop="signIn()" :disabled="busy" data-passkey="signin-fallback"><span class="inner">Sign in with my passkey</span></button>
-                                <p class="passkey-note">Your passkey from another device works too: choose "phone or tablet" in the prompt and scan the QR code.</p>
-                            </div>
-                        </template>
                         <p><a href="#" class="passkey-back" @click.prevent.stop="step = 'choice'; error = ''" x-show="!busy">&larr; Back</a></p>
                     </div>
                 </div>
