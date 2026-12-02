@@ -33,6 +33,9 @@
 
     <!-- Styles -->
     <link rel="stylesheet" href="{{ mix('css/app.css') }}">
+@if(\App\Support\SiteV2::active())
+    <link rel="stylesheet" href="{{ \App\Support\SiteV2::cssUrl() }}">
+@endif
 
 
     <!--fonts-->
@@ -93,7 +96,7 @@
         }
     </script>
 </head>
-<body class="{{request()->routeIs('home', 'builder') ? 'header-transparent ' : ''}}">
+<body class="{{request()->routeIs('home', 'builder') ? 'header-transparent ' : ''}}{{ ltrim(\App\Support\SiteV2::bodyClass()) }}">
 @include('partials.env-banner')
 <div id="wrapper"
      x-bind:class="jsLoaded ? 'jsloaded' : ''"

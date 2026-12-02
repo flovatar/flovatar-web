@@ -50,6 +50,16 @@ class SiteV2
     }
 
     /**
+     * Brand spelling for page content rendered in v2: ĐUST is written with Đ (U+0110). The v1 views use Ð (U+00D0, Eth)
+     * for the token symbol, in text and in Alpine expressions such as x-text="'Ð '+price"; that character has no other
+     * use on the site, so the whole page slot is mapped in one place instead of branching every view.
+     */
+    public static function polish(mixed $html): string
+    {
+        return str_replace("\u{00D0}", "\u{0110}", (string) $html);
+    }
+
+    /**
      * URL of the v2 stylesheet: mix('css/v2.css'). A manifest without the entry (deploy in progress, old build) must
      * not take the whole site down, so it falls back to the plain path.
      */

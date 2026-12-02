@@ -1,0 +1,5 @@
+// Site v2 builders (Flovatar, Flobot, Psyche Likee, Asteroid, islands builder). The machine UI is illustration and
+// stays as designed; only the page chrome around it follows v2 (no magenta glow under the navigation, v2 buttons).
+.site-v2 .flovatar-builder::after {
+    display: none;
+}

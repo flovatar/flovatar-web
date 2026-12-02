@@ -11,6 +11,7 @@
 // Design system
 @import 'v2/mixins';
 @import 'v2/tokens';
+@import 'v2/legacy-map'; // generated (bin/site-v2-legacy-map.py): v1 palette + radii -> v2 tokens; refined by the partials below
 @import 'v2/base';
 @import 'v2/type';
 @import 'v2/buttons';

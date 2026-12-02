@@ -129,6 +129,95 @@ class SiteV2Test extends TestCase
         }
     }
 
+    public function test_v2_navigation_and_footer_replace_the_v1_chrome(): void
+    {
+        $v1 = $this->get('/privacy')->assertOk()->getContent();
+        $this->assertStringContainsString('FUD news', $v1, 'v1 footer untouched while off');
+        $this->assertStringContainsString('class="powered-by"', $this->get('/dust')->assertOk()->getContent());
+
+        $this->mode('on');
+        $html = $this->get('/privacy')->assertOk()->getContent();
+        preg_match('#<nav id="main-nav".*?</nav>#s', $html, $nav);
+        preg_match('#<footer id="footer".*?</footer>#s', $html, $foot);
+        $this->assertNotEmpty($nav);
+        $this->assertNotEmpty($foot);
+        // Builder · Marketplace · Showroom · ĐUST · (Islands when enabled) · Story, in this order
+        preg_match_all('#<li class="[^"]*"(?: id="nav-[a-z]+")?>\s*<a href="[^"]*">([^<]+)</a>#', $nav[0], $top);
+        $this->assertSame(['Builder', 'Marketplace', 'Showroom', 'ĐUST', 'Story'], $top[1]);
+        $this->assertStringContainsString('Connect wallet', $nav[0]);
+        foreach (['x.com/flovatar', 'instagram.com/flovatar_nft', 'youtube.com/@flovatar_live', 'Discord', 'Powered by', 'Flow Wallet', 'Dapper', 'Emerald City', '.find'] as $needle) {
+            $this->assertStringContainsString($needle, $foot[0], "footer: $needle");
+        }
+        foreach (['MoonPay', 'moonpay', 'apps.apple.com', 'play.google.com', 'fudnews.com', 'C_3PFLO', 'meme-maker', 'land-sale', 'class="powered-by"', "\u{00D0}"] as $gone) {
+            $this->assertStringNotContainsString($gone, $html, "v2 page still shows $gone");
+        }
+
+        // every internal v1 navigation destination is still linked from the v2 chrome
+        preg_match('#<nav id="main-nav".*?</nav>#s', $v1, $oldNav);
+        preg_match_all('#href="(/[^"\#]*|https?://localhost/[^"\#]*)"#', $oldNav[0], $old);
+        foreach (array_unique($old[1]) as $href) {
+            $this->assertStringContainsString('href="'.$href, $nav[0].$foot[0], "v1 nav destination $href is unreachable in v2");
+        }
+    }
+
+    public function test_islands_entry_follows_its_own_flag_in_the_v2_navigation(): void
+    {
+        config(['stealth.features.site_v2' => 'on', 'stealth.features.islands' => 'on', 'islands.contract' => '0x2c6a4c4342aeca55']);
+        $html = $this->get('/privacy')->assertOk()->getContent();
+        $this->assertStringContainsString('data-islands="nav"', $html);
+        $this->assertMatchesRegularExpression('#ĐUST</a>.*?id="nav-islands".*?id="nav-explore"#s', $html, 'Islands sits between ĐUST and Story');
+    }
+
+    public function test_explore_v2_drops_the_retired_tiles_only_in_v2(): void
+    {
+        $retired = ['LAND SALE', 'Mobile app', 'FUD NEWS', 'C-3PFLO', 'Treasure Hunt', 'Meme Generator', 'Github'];
+        $v1 = $this->get('/explore')->assertOk()->getContent();
+        foreach ($retired as $t) {
+            $this->assertStringContainsString($t, $v1, "v1 explore keeps $t");
+        }
+        $this->mode('on');
+        $v2 = $this->get('/explore')->assertOk()->getContent();
+        foreach ($retired as $t) {
+            $this->assertStringNotContainsString($t, $v2, "v2 explore still shows $t");
+        }
+        foreach (['Get Started', 'Story', 'The Blog', 'Flova Labs', 'Flov Dev', 'Showroom', 'Flova Wiki', 'Social channels'] as $kept) {
+            $this->assertStringContainsString('<h2>'.$kept.'</h2>', $v2, "v2 explore keeps $kept");
+        }
+        $this->assertSame(8, substr_count($v2, '<div class="row'), 'same row markup, 8 tiles');
+    }
+
+    public function test_dust_page_v2_spells_the_token_with_a_stroke_and_promises_nothing(): void
+    {
+        $this->mode('on');
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertStringContainsString('What is ĐUST?', $html);
+        $this->assertStringNotContainsString("\u{00D0}", $html, 'no Ð (U+00D0) left');
+        foreach (['Coming soon', 'Ordinals', 'Series 2 NFT', 'Terrakit™'] as $gone) {
+            $this->assertStringNotContainsString($gone, $html);
+        }
+        foreach (['How to earn ĐUST', 'Upgrade Flobits', 'Name your Flovatar', 'Write a Bio', 'Add a Location', 'Unlock 3D Assets', 'Fully Tradable'] as $kept) {
+            $this->assertStringContainsString($kept, $html);
+        }
+    }
+
+    public function test_swap_widget_stays_on_the_dust_page_in_v2(): void
+    {
+        config(['stealth.features.site_v2' => 'on', 'stealth.features.swap' => 'on']);
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertStringContainsString('class="dust-swap-section" id="swap" x-data="dustSwapWidget()"', $html, 'swap widget partial rendered');
+        $this->assertStringContainsString('href="/dust#swap" class="dust-rate-chip"', $html, 'rate chip in the navigation');
+        $this->assertStringContainsString('<a href="/dust#swap">Swap ĐUST</a>', $html, 'swap entry in the menus');
+        $this->assertStringContainsString('window.DUST_SWAP', $html);
+        $this->assertLessThan(strpos($html, 'class="explore-features dust-features"'), strpos($html, 'dust-swap-section'), 'widget keeps its place above the feature rows');
+    }
+
+    public function test_polish_maps_the_eth_glyph_only(): void
+    {
+        $this->assertSame("ĐUST 'Đ '+price DUST", SiteV2::polish("\u{00D0}UST '\u{00D0} '+price DUST"));
+        $this->assertSame('ĐUST', SiteV2::polish("\u{00D0}UST"));
+        $this->assertSame('DUST Đ', SiteV2::polish('DUST Đ'));
+    }
+
     public function test_static_builds_see_v2_only_when_on(): void
     {
         $this->mode('stealth');

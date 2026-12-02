@@ -158,7 +158,11 @@
 
     <!-- Page Content -->
         <main>
+@if(\App\Support\SiteV2::active())
+            {!! \App\Support\SiteV2::polish($slot) !!}
+@else
             {{ $slot }}
+@endif
         </main>
     </div>
 
