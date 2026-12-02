@@ -160,6 +160,20 @@ class SiteV2Test extends TestCase
         }
     }
 
+    public function test_v2_sign_up_opens_the_passkey_form_directly(): void
+    {
+        // Luca, 2 Dec 2026: the nav "Sign up" goes straight to the passkey form; wallets use "Connect wallet".
+        config(['stealth.features.site_v2' => 'on', 'stealth.features.passkey' => 'on', 'passkey.login_enabled' => true,
+            'passkey.enabled' => true, 'services.flow.network' => 'testnet', 'services.flow.rest' => 'https://rest-testnet.onflow.org']);
+        $html = $this->get('/privacy')->assertOk()->getContent();
+        preg_match('#<nav id="main-nav".*?</nav>#s', $html, $nav);
+        $this->assertNotEmpty($nav);
+        $this->assertGreaterThanOrEqual(1, substr_count($nav[0], "\$dispatch('open-signin', { step: 'passkey' })"));
+        $this->assertStringNotContainsString("\$dispatch('open-signin')\"", $nav[0], 'no Sign up left on the chooser');
+        $this->assertStringContainsString('Connect wallet', $nav[0]);
+        $this->assertStringContainsString('@open-signin.window="openSignin($event.detail)"', $html, 'modal reads the requested step');
+    }
+
     public function test_islands_entry_follows_its_own_flag_in_the_v2_navigation(): void
     {
         config(['stealth.features.site_v2' => 'on', 'stealth.features.islands' => 'on', 'islands.contract' => '0x2c6a4c4342aeca55']);

@@ -3,7 +3,7 @@
     Static-safe: no user data here; state comes from resources/js/passkey.js (Alpine component passkeyAuth).
 --}}
 <div x-data="passkeyAuth"
-     @open-signin.window="openSignin()"
+     @open-signin.window="openSignin($event.detail)"
      @open-passkey-account.window="openAccount()"
      @passkey-confirm.window="showConfirm($event.detail)"
      @passkey-confirm-close.window="confirmOpen = false"

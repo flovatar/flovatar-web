@@ -21,7 +21,7 @@
                 <h3 class="hv-card__title">Sign up with <em>your face.</em></h3>
                 <p class="hv-card__body">Or your fingerprint. A passkey gets you in with no wallet and no seed phrase. Bring Flow Wallet or Dapper along later if you like.</p>
                 <div class="hv-passkey__row" x-show="!loggedIn()">
-                    <button type="button" class="hv-btn" x-on:click.prevent.stop="$dispatch('open-signin')"><svg class="hv-ico"><use href="#hv-i-key"/></svg>Sign up with a passkey</button>
+                    <button type="button" class="hv-btn" x-on:click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })"><svg class="hv-ico"><use href="#hv-i-key"/></svg>Sign up with a passkey</button>
                     <a class="hv-lnk" href="{{ route('getstarted') }}">Connect Flow Wallet or Dapper<svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
                 </div>
 @else

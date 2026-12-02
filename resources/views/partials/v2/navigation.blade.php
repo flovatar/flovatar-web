@@ -14,7 +14,7 @@
             <ul class="nav">
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
-                    <button @click.prevent.stop="$dispatch('open-signin')" class="btn btn-sm"><span class="inner">Sign up</span></button>
+                    <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>
@@ -89,7 +89,7 @@
 @endif
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
-                    <button @click.prevent.stop="$dispatch('open-signin')" class="btn btn-sm"><span class="inner">Sign up</span></button>
+                    <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>

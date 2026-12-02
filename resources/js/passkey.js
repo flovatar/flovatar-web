@@ -328,13 +328,17 @@ Alpine.data('passkeyAuth', () => ({
     dust: null,
     supported: !!(window.PublicKeyCredential && navigator.credentials),
 
-    openSignin() {
-        this.step = 'choice';
+    // detail.step === 'passkey' opens the Email + passkey form directly (v2 nav "Sign up"); default = the chooser
+    openSignin(detail) {
+        this.step = (detail && detail.step === 'passkey') ? 'passkey' : 'choice';
         this.error = '';
         this.emailError = '';
         this.info = '';
         this.existingEmail = false;
         this.signinOpen = true;
+        if (this.step === 'passkey' && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+            this.$nextTick(() => this.$refs.passkeyEmail && this.$refs.passkeyEmail.focus());
+        }
         relatedOriginProblem().then((m) => { if (m) { this.error = m; } });
     },
     startCooldown(seconds) {
