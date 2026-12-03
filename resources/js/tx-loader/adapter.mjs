@@ -18,7 +18,7 @@ export function listen(ctl, target, env = {}) {
     on('tx-status', (d) => ctl.status(d.status, d.txId));
     on('loading-completed', () => ctl.completed());
     on('transaction-error', (d) => ctl.error(d.message));
-    on('passkey-confirm', () => ctl.minimize({ keep: false }));
+    on('passkey-confirm', () => ctl.minimize({ force: true }));
 }
 
 /** window.txLoader: the small public API for the bundles (everything else stays internal). */

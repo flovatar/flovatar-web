@@ -141,7 +141,7 @@ export function createView(ctl, opt = {}) {
         v.scene = createScene(el, $('.txl__scene'), { mini: false, reduce: isReduce });
         el.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) { act(b.dataset.act, 'overlay'); } });
         el.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); act('min', 'overlay'); return; }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!(snap && snap.locked)) { act('min', 'overlay'); } return; }
             if (e.key !== 'Tab') { return; }
             const f = [...el.querySelectorAll('a[href],button,summary')].filter((n) => !n.closest('[hidden]') && n.offsetParent);
             if (!f.length) { e.preventDefault(); el.focus(); return; }
@@ -155,6 +155,7 @@ export function createView(ctl, opt = {}) {
         const v = overlay, { key, waiting, cp, reason } = texts(s);
         const el = v.el;
         el.dataset.state = s.state; el.dataset.prev = s.prev; el.dataset.kind = s.kind;
+        v.min.hidden = !!s.locked;                       // prompt overlay: no way around the wallet until the hint shows
         el.toggleAttribute('data-long', !!s.long); el.toggleAttribute('data-declined', !!(s.declined || s.notice));
         el.classList.toggle('txl--reduce', isReduce());
         const bn = document.getElementById('env-banner');

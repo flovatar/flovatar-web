@@ -3,12 +3,15 @@
  * States: idle → sign → pending (1) → finalized (2) → executed (3) → sealed (4) | error.
  * A step is only reached when the chain really reported that status: no fake progress, no percentages.
  * The loader is a compact toast by default; `expanded` is the full overlay the visitor opens by clicking the toast.
+ * Full screen only when needed (Luca, 3 Dec 2026): while a wallet / passkey prompt is open the overlay covers the page
+ * (`auto`, no second click can start a second request); it minimizes by itself as soon as the transaction is sent.
+ * Minimizing is locked during the prompt until the "no popup?" hint shows (s.long). Nothing is remembered between
+ * transactions (Luca: "don't remember the previous state").
  */
 export const WAIT = ['pending', 'finalized', 'executed'];
 export const BY_NUM = ['sign', 'pending', 'finalized', 'executed', 'sealed'];
 export const REACHED = { idle: 0, sign: 0, pending: 1, finalized: 2, executed: 3, sealed: 4 };
 export const KINDS = ['wallet', 'passkey', 'work'];
-export const PREF_KEY = 'txl.expanded';
 export const CFG = {
     longSign: 25000,     // wallet prompt still open: show the "no popup?" hint
     longWait: 20000,     // after submission: lore lines start rotating
@@ -63,7 +66,6 @@ export function createController(opt = {}) {
         setInterval: (f, ms) => setInterval(f, ms), clearInterval: (i) => clearInterval(i),
     };
     const now = opt.now || (() => Date.now());
-    const store = opt.storage || null;
     const subs = new Set();
     const timers = {};
     const others = new Map();          // older transactions still in flight (id → seen at): never shown, never mixed up
@@ -72,13 +74,13 @@ export function createController(opt = {}) {
     const s = {
         state: 'idle', prev: 'idle', kind: 'wallet', label: '', txId: '', net: opt.net === 'testnet' ? 'testnet' : 'mainnet',
         message: '', declined: false, notice: false, origin: 'idle', note: '', long: false, lore: 0, reached: 0,
-        expanded: false, dismissed: false, hasRetry: false, flovatar: null, serial: 0, run: 0, enteredAt: 0, openedAt: 0,
+        expanded: false, auto: false, locked: false, unlocked: false, dismissed: false, hasRetry: false, flovatar: null, serial: 0, run: 0, enteredAt: 0, openedAt: 0,
     };
 
-    const pref = () => { try { return !!store && store.getItem(PREF_KEY) === '1'; } catch (e) { return false; } };
-    const save = (v) => { try { store && store.setItem(PREF_KEY, v ? '1' : '0'); } catch (e) { /* private mode */ } };
     const stop = (k) => { if (timers[k] != null) { (k === 'lore' ? T.clearInterval : T.clearTimeout)(timers[k]); timers[k] = null; } };
-    const emit = () => { const snap = Object.assign({}, s); subs.forEach((f) => { try { f(snap); } catch (e) { /* a view must never break a transaction */ } }); };
+    // the prompt overlay: covers the page while the visitor has to approve (wallet / passkey), never for plain work
+    const lockNow = () => s.state === 'sign' && s.auto && !s.long && !s.unlocked;
+    const emit = () => { s.locked = lockNow(); const snap = Object.assign({}, s); subs.forEach((f) => { try { f(snap); } catch (e) { /* a view must never break a transaction */ } }); };
 
     function setLong() {
         timers.long = null;
@@ -90,13 +92,16 @@ export function createController(opt = {}) {
     function enter(state, patch) {
         const was = s.state;
         const keepLong = s.long && WAIT.includes(was) && WAIT.includes(state);
-        stop('long'); stop('auto');
+        stop('long'); stop('auto'); stop('unlock');
         if (!keepLong) { stop('lore'); s.long = false; s.lore = 0; }
         s.prev = was; s.state = state; s.serial = ++serial; s.enteredAt = now();
         if (state !== 'error') { s.reached = REACHED[state]; s.message = ''; s.declined = false; s.notice = false; s.origin = state; }
         Object.assign(s, patch || {});
+        if (state !== 'sign' && s.auto) { s.auto = false; s.expanded = false; }      // sent / failed / closed: back to the toast
         if (was === 'idle' && state !== 'idle') { s.openedAt = s.enteredAt; }
         if (state === 'sign' && s.kind === 'wallet') { timers.long = T.setTimeout(setLong, cfg.longSign); }
+        s.unlocked = false;
+        if (state === 'sign' && s.auto) { timers.unlock = T.setTimeout(() => { timers.unlock = null; s.unlocked = true; emit(); }, cfg.longSign); }
         if (WAIT.includes(state) && !keepLong) {
             if (!subAt) { subAt = now(); }
             timers.long = T.setTimeout(setLong, Math.max(0, cfg.longWait - (now() - subAt)));
@@ -110,9 +115,9 @@ export function createController(opt = {}) {
         if (WAIT.includes(s.state) && s.txId) { others.set(s.txId, now()); }
         subAt = 0;
         enter(state, Object.assign({
-            kind: 'wallet', label: '', txId: '', note: '', flovatar: null, expanded: pref(), dismissed: false,
+            kind: 'wallet', label: '', txId: '', note: '', flovatar: null, expanded: false, auto: false, dismissed: false,
             hasRetry: !!retryFn, run: ++run, openedAt: now(),
-        }, patch));
+        }, patch, state === 'sign' && (!patch || patch.kind !== 'work') ? { expanded: true, auto: true } : {}));
     }
 
     function prune() {
@@ -220,9 +225,10 @@ export function createController(opt = {}) {
 
         retry() { const f = retryFn; api.close(); if (f) { try { f(); } catch (e) { /* the page's own handler */ } } },
 
-        /** Toast → full overlay. The choice is remembered for the session (opt.keep = false: only for this one). */
-        expand(o = {}) { if (s.state === 'idle' || s.expanded) { return; } s.expanded = true; s.dismissed = false; if (o.keep !== false) { save(true); } emit(); },
-        minimize(o = {}) { if (s.state === 'idle' || !s.expanded) { return; } s.expanded = false; if (o.keep !== false) { save(false); } emit(); },
+        /** Toast → full overlay, for this transaction only (the visitor chose it: it stays open after the prompt). */
+        expand() { if (s.state === 'idle' || (s.expanded && !s.auto)) { return; } s.expanded = true; s.auto = false; s.dismissed = false; emit(); },
+        /** Overlay → toast. Locked while the prompt overlay guards the page (opt.force: the page itself needs the screen). */
+        minimize(o = {}) { if (s.state === 'idle' || !s.expanded || (lockNow() && !o.force)) { return; } s.expanded = false; s.auto = false; emit(); },
         /** The visitor hid the toast while waiting: the transaction goes on, only a failure brings it back. */
         dismiss() { if (s.state === 'idle') { return; } if (s.state === 'sealed' || s.state === 'error') { return api.close(); } s.dismissed = true; s.expanded = false; emit(); },
 

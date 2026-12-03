@@ -65,7 +65,9 @@ it works the same in server-rendered pages and headless shells.
 - **Minimized by default** (Luca, 2 Dec 2026): every wait is a toast in the bottom corner that never blocks the page: a
   tiny live Transtator (a Flovatar dissolving into its own pixels), the state line, four real status steps and the tx chip
   (Flowscan, testnet.flowscan.io on testnet). Click / Enter / Space opens the full overlay (modal, focus trapped);
-  "Minimize" or Esc goes back. The choice is kept for the session (`sessionStorage txl.expanded`), default minimized.
+  "Minimize" or Esc goes back. Full screen only when needed (Luca, 3 Dec 2026): while a wallet / passkey prompt is
+  open the overlay guards the page (Minimize/Esc locked until the 25 s "no popup?" hint) and minimizes by itself once the
+  transaction is sent; plain work (`kind: 'work'`) never takes the screen. Nothing is remembered between transactions.
   Sealed: short celebration, closes after 4 s. Failed / cancelled: stays until closed. After 20 s lore lines rotate.
 - **API**: `window.txLoader.start({kind: 'wallet'|'passkey'|'work', label, retry, flovatar})`, `.status(n | fclStatus, txId)`
   (1 pending · 2 finalized · 3 executed · 4 sealed · 5 expired; pass the FCL status object so a sealed transaction that

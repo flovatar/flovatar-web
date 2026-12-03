@@ -1,7 +1,7 @@
 // Site v2 transaction loader (resources/js/tx-loader): state machine, legacy-event adapter, Flovatar choice.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createController, isDeclined, friendly, errorText, explorer, shortId, PREF_KEY } from '../../resources/js/tx-loader/machine.mjs';
+import { createController, isDeclined, friendly, errorText, explorer, shortId } from '../../resources/js/tx-loader/machine.mjs';
 import { listen, publicApi } from '../../resources/js/tx-loader/adapter.mjs';
 import { choose, idFromSrc, idFromPath, parsePicks, idNear, svgUrl } from '../../resources/js/tx-loader/flovatar.mjs';
 import { COPY, LORE, RAIL, SR, copyKey } from '../../resources/js/tx-loader/copy.mjs';
@@ -49,11 +49,13 @@ test('happy path: sign → pending → finalized → executed → sealed → clo
     assert.equal(ctl.state, 'idle');
     ctl.start({ kind: 'wallet', label: 'Buy' });
     assert.equal(ctl.state, 'sign');
-    assert.equal(s().expanded, false, 'minimized by default');
+    assert.equal(s().expanded, true, 'full screen while the wallet prompt is open');
+    assert.equal(s().locked, true);
     assert.equal(s().kind, 'wallet');
     assert.equal(s().reached, 0);
     ctl.status(1, TX);
     assert.equal(ctl.state, 'pending'); assert.equal(s().txId, TX); assert.equal(s().reached, 1);
+    assert.equal(s().expanded, false, 'sent: minimized by itself'); assert.equal(s().locked, false);
     ctl.status(2, TX); assert.equal(ctl.state, 'finalized'); assert.equal(s().reached, 2);
     ctl.status(3, TX); assert.equal(ctl.state, 'executed'); assert.equal(s().reached, 3);
     ctl.status(4, TX); assert.equal(ctl.state, 'sealed'); assert.equal(s().reached, 4);
@@ -185,22 +187,32 @@ test('long wait: lore rotates after 20 s from submission, across status changes;
     ctl.start({ kind: 'passkey' }); c.tick(60000); assert.equal(s().long, false);
 });
 
-test('expand / minimize: default minimized, choice kept for the session only when the visitor makes it', () => {
-    const storage = memory();
-    const { ctl, s } = make({ storage });
+test('full screen only when needed; nothing remembered between transactions (Luca 3 Dec 2026)', () => {
+    const { ctl, c, s } = make();
     ctl.expand(); assert.equal(s().expanded, false, 'nothing to expand while idle');
+    // wallet prompt: overlay guards the page, minimize is locked until the "no popup?" hint
     ctl.start();
-    ctl.expand(); assert.equal(s().expanded, true); assert.equal(storage.getItem(PREF_KEY), '1');
-    ctl.status(1, TX); assert.equal(s().expanded, true, 'survives status changes');
-    ctl.minimize(); assert.equal(s().expanded, false); assert.equal(storage.getItem(PREF_KEY), '0');
+    assert.equal(s().expanded, true); assert.equal(s().locked, true);
+    ctl.minimize(); assert.equal(s().expanded, true, 'locked during the prompt');
+    c.tick(25000); assert.equal(s().locked, false, 'unlocked with the hint');
+    ctl.minimize(); assert.equal(s().expanded, false);
+    ctl.status(1, TX); assert.equal(s().expanded, false);
+    ctl.status(4, TX); c.tick(5000); assert.equal(ctl.state, 'idle');
+    // the visitor opens the overlay on purpose: it stays for this transaction, but the next one starts as usual
+    ctl.start(); ctl.status(1, TX2); assert.equal(s().expanded, false, 'auto overlay closes once sent');
+    ctl.expand(); assert.equal(s().expanded, true);
+    ctl.status(2, TX2); assert.equal(s().expanded, true, 'chosen overlay survives status changes');
+    ctl.minimize(); assert.equal(s().expanded, false);
     ctl.expand(); ctl.close();
-    ctl.start(); assert.equal(s().expanded, true, 'remembered for the next transaction of this session');
-    ctl.minimize({ keep: false }); assert.equal(storage.getItem(PREF_KEY), '1', 'a forced minimize does not change the preference');
-    const fresh = make();
-    fresh.ctl.start(); assert.equal(fresh.s().expanded, false, 'a new session starts minimized');
-    const broken = createController({ storage: { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } } });
-    broken.start(); broken.expand(); assert.equal(broken.snapshot().expanded, true, 'storage errors are harmless');
-    broken.destroy();
+    ctl.start({ kind: 'work' }); assert.equal(s().expanded, false, 'plain work never takes the screen');
+    ctl.close();
+    ctl.start(); assert.equal(s().expanded, true); ctl.declined();
+    assert.equal(ctl.state, 'error'); assert.equal(s().expanded, false, 'a cancel goes back to the toast');
+    ctl.close();
+    // passkey prompt: same guard; the page's own "Continue with passkey" tap can always take the screen
+    ctl.start({ kind: 'passkey' }); assert.equal(s().locked, true);
+    ctl.minimize({ force: true }); assert.equal(s().expanded, false);
+    ctl.close(); ctl.destroy();
 });
 
 test('dismiss while waiting hides the toast; success stays hidden, failure comes back', () => {
@@ -293,7 +305,7 @@ test('adapter: the site events drive every state without edits in the bundles', 
     c.tick(60000);
     fire('loading-start'); fire('waiting-seal'); fire('loading-completed');
     assert.equal(ctl.state, 'sealed');
-    // the page needs a tap ("Continue with passkey"): the overlay steps aside, the preference stays
+    // the page needs a tap ("Continue with passkey"): the overlay steps aside, even during the prompt
     ctl.close(); c.tick(60000);
     fire('loading-start'); ctl.expand(); fire('passkey-confirm');
     assert.equal(s().expanded, false);

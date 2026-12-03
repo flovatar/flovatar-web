@@ -3,7 +3,8 @@
  *
  * window.txLoader = { start({kind, label, retry, flovatar}), status(n | fclStatus, txId), success(msg),
  *                     error(msg, {retry, declined}), declined(), done(), expand(), minimize(), state }
- * Minimized by default: every wait is a compact toast that never blocks the page; clicking it opens the full overlay.
+ * Minimized by default: every wait is a compact toast; clicking it opens the full overlay. Full screen only when needed:
+ * while a wallet / passkey prompt is open the overlay guards the page, then it minimizes by itself. Nothing is remembered.
  * The site's own events (loading-start / waiting-seal / loading-completed / transaction-error) are mapped in
  * adapter.mjs, and resources/js/flow/fcl-tx.js reports the real status of every transaction it sends.
  * No console calls in this bundle (NodePolyfillPlugin would pull console-browserify into it).
@@ -18,11 +19,11 @@ import { createView } from './view.js';
     if (!el || window.txLoader || !document.body || !document.body.classList.contains('site-v2')) { return; }
 
     let store = null;
-    try { store = window.sessionStorage; store.getItem('txl.expanded'); } catch (e) { store = null; }
+    try { store = window.sessionStorage; store.getItem('txl.turn'); } catch (e) { store = null; }
     const get = (k) => { try { return store ? store.getItem(k) : null; } catch (e) { return null; } };
     const set = (k, v) => { try { if (store) { store.setItem(k, v); } } catch (e) { /* private mode */ } };
 
-    const ctl = createController({ net: el.dataset.net, storage: store });
+    const ctl = createController({ net: el.dataset.net });
     const picks = parsePicks(el.dataset.picks);
 
     // The Flovatar picture next to the control the visitor pressed (the item being bought / acted on).
