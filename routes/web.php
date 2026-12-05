@@ -60,6 +60,15 @@ use \App\Http\Controllers\DustTokenController;
 |
 */
 
+// The Portal (one-way Flow -> Solana migration, config/portal.php, docs/PORTAL.md): /portal everywhere it is enabled, and
+// the root of the portal host (e.g. solana.flovatar.com). Registered before 'home' so the host route wins there.
+if (config('portal.enabled')) {
+    if (config('portal.host')) {
+        Route::domain(config('portal.host'))->get('/', \App\Http\Controllers\PortalController::class)->name('portal.home');
+    }
+    Route::get('portal', \App\Http\Controllers\PortalController::class)->name('portal');
+}
+
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');

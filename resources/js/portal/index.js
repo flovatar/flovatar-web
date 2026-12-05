@@ -1,0 +1,1123 @@
+/**
+ * The Portal: one-way Flow -> Solana migration page (resources/views/portal.blade.php, docs/PORTAL.md).
+ *
+ * Loaded BEFORE app.js on the portal page only. It registers one Alpine component (`portal`) and uses what app.js
+ * already provides: Alpine, FCL configured for this site's Flow network (window.fcl: Flow Wallet + Dapper discovery) and
+ * the site's wallet readers (window.getCollectionsFlovatar / getCollectionsComponent, with their big-wallet fallback).
+ *
+ * Four steps:
+ *  1 destination  connect a Solana wallet (Phantom / Solflare / Backpack): it pays the Solana costs and is where the
+ *                 items land, unless the holder names another Solana address;
+ *  2 travellers   connect the Flow wallet, pick up to 20 Flovatars / loose Flobits;
+ *  3 cross        (a) "Pay X SOL": ONE SOL transfer to the portal relayer (quote -> deposit -> fund), then
+ *                 (b) "Send through the portal": ONE Flow transaction, the exact Cadence the service publishes;
+ *  4 arrival      the service creates the items on Solana; the page follows the job and shows cost + refund.
+ *
+ * `?mock=1` = demo: the service is replaced by ./mock.mjs and nothing is ever signed or sent.
+ */
+import {
+    MAX_ITEMS, isSolanaAddress, solanaAddressProblem, isTxId, shortAddr, fmtFlow, fmtSol, solShortfall, flovatarCard, flobitCard,
+    sortCards, planCrossing, normalizeJob, jobProgress, explorerUrl, explorerTxUrl, mergeHistory, STATE_LABEL, txErrorMessage,
+    solErrorMessage, quoteErrorMessage, kindOf, isLocked,
+} from './core.mjs';
+import {createMockApi, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS} from './mock.mjs';
+import {buildDeposit, signAndSend} from './solana';
+import {createScene} from './scene.js';
+
+const BOOT = window.PORTAL || {};
+const QUERY = new URLSearchParams(window.location.search);
+const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
+const SPEED = Number(QUERY.get('speed')) || 1;
+const STORE_KEY = MOCK ? 'flovatar.portal.demo.v2' : 'flovatar.portal.v2';
+// travellers drawn around the ring: fewer on phones, where the portal is a small bar pinned to the top
+const WIDE = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : {matches: true};
+const JOB_ID = /^[A-Za-z0-9_-]{8,128}$/;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function storage() {
+    try { return window.localStorage; } catch (e) { return null; }
+}
+function readStore() {
+    try { return JSON.parse(storage().getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function writeStore(patch) {
+    try { storage().setItem(STORE_KEY, JSON.stringify({...readStore(), ...patch})); } catch (e) { /* private mode */ }
+}
+
+/** The portal service (nginx: /portal-api/ -> the service). Every failure is an Error with .status (0 = unreachable). */
+function createApi(base) {
+    const call = async (path, body, timeout) => {
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), timeout || 20000) : null;
+        let res;
+        try {
+            res = await fetch(base + path, {
+                method: body === undefined ? 'GET' : 'POST',
+                credentials: 'same-origin', signal: ctl ? ctl.signal : undefined,
+                headers: {Accept: 'application/json', ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+                body: body === undefined ? undefined : JSON.stringify(body),
+            });
+        } catch (e) {
+            const err = new Error('The portal service cannot be reached.');
+            err.status = 0;
+            throw err;
+        } finally {
+            if (timer) { clearTimeout(timer); }
+        }
+        let data = null;
+        try { data = JSON.parse(await res.text()); } catch (e) { data = null; }
+        if (!res.ok || data === null || (data && typeof data.error === 'string' && path !== '/rpc')) {
+            const err = new Error((data && (data.error || data.message)) || 'The portal service answered ' + res.status + '.');
+            err.status = res.status;
+            err.fromService = !!(data && (data.error || data.message));
+            throw err;
+        }
+        return data;
+    };
+    return {
+        isMock: false,
+        config: () => call('/config'),
+        quote: ({flowAddress, solanaAddress, flovatarIds, flobitIds}) => call('/quote', {flowAddress, solanaAddress, flovatarIds, flobitIds}),
+        rpc: ({method, params}) => call('/rpc', {jsonrpc: '2.0', id: 1, method, params: params || []}),
+        // the service waits for the deposit to confirm on Solana (up to about a minute) before it answers
+        fund: ({job, signature}) => call('/fund', {job, signature}, 90000),
+        lock: ({txId}) => call('/lock', {txId}),
+        job: (id) => call('/job/' + encodeURIComponent(id)),
+        history: ({flow, solana}) => call('/history?' + (flow ? 'flow=' + encodeURIComponent(flow) : 'solana=' + encodeURIComponent(solana))),
+    };
+}
+
+// Solana wallets. Connecting only shares the address; the single thing a wallet is ever asked to sign is the SOL
+// payment of step 3 (./solana.js).
+const SOL_WALLETS = [
+    {id: 'phantom', name: 'Phantom', site: 'https://phantom.com/download', deeplink: (url, ref) => 'https://phantom.app/ul/browse/' + encodeURIComponent(url) + '?ref=' + encodeURIComponent(ref),
+        provider: () => (window.phantom && window.phantom.solana && window.phantom.solana.isPhantom ? window.phantom.solana : null)},
+    {id: 'solflare', name: 'Solflare', site: 'https://solflare.com/download', deeplink: (url, ref) => 'https://solflare.com/ul/v1/browse/' + encodeURIComponent(url) + '?ref=' + encodeURIComponent(ref),
+        provider: () => (window.solflare && window.solflare.isSolflare ? window.solflare : null)},
+    {id: 'backpack', name: 'Backpack', site: 'https://backpack.app/download', deeplink: null,
+        provider: () => (window.backpack ? (window.backpack.solana || window.backpack) : null)},
+];
+const walletDef = (id) => SOL_WALLETS.find((w) => w.id === id) || null;
+
+async function solanaAddressOf(def, silent) {
+    const provider = def.provider();
+    if (!provider) { throw new Error('missing'); }
+    const res = await (silent ? provider.connect({onlyIfTrusted: true}) : provider.connect());
+    const key = (res && res.publicKey) || provider.publicKey;
+    const address = key && key.toString ? key.toString() : String(key || '');
+    if (!isSolanaAddress(address)) { throw new Error('The wallet did not return a Solana address.'); }
+    return address;
+}
+
+const NO_TX = () => ({id: '', status: 'idle', error: '', detail: ''});
+const NO_PAY = () => ({status: 'idle', job: '', reference: '', relayer: '', lamports: 0, signature: '', error: '', balance: null, short: 0});
+
+function portal() {
+    return {
+        mock: MOCK,
+        network: BOOT.network || 'testnet',
+        step: 1,
+        ready: false,
+        touch: false,
+        wide: WIDE.matches,
+
+        // service
+        api: null,
+        config: null,
+        apiState: 'loading', // loading | ok | down
+        apiError: '',
+
+        // 1 destination: the connected Solana wallet pays and receives, unless another address is named
+        wallets: SOL_WALLETS.map((w) => ({id: w.id, name: w.name, site: w.site, installed: false, busy: false, deeplink: ''})),
+        sol: {payer: '', wallet: '', other: '', useOther: false, otherError: '', error: ''},
+
+        // 2 travellers
+        flow: {addr: '', wallet: '', busy: false, error: '', balance: null},
+        items: {loading: false, loaded: false, error: '', flovatars: [], flobits: []},
+        picked: {flovatars: [], flobits: []},
+        tab: 'flovatars',
+        limitHint: false,
+        loadToken: 0,
+        restore: null, // picks of a paid, not yet sent crossing (after a reload)
+
+        // 3 cross: (a) pay, (b) send
+        agree: false,
+        showCode: false,
+        pay: NO_PAY(),   // idle | quoting | ready | wallet | confirming | paid | error
+        quoteToken: 0,
+        tx: NO_TX(),     // idle | wallet | pending | error
+
+        // 4 arrival
+        crossing: null, // {job, txId, flow, sol, payer, travellers, flovatarIds, flobitIds, lamports, signature, paid, created}
+        job: null,
+        jobNote: '',
+        pollTimer: null,
+        lockDone: false,
+        seen: {},
+
+        history: [],
+        historyState: 'idle', // idle | loading | ok | down
+        historyToken: 0,
+
+        scene: null,
+
+        // ------------------------------------------------------------------ start
+
+        async start() {
+            this.api = MOCK
+                ? createMockApi({storage: storage(), speed: SPEED, fail: QUERY.get('fail') === '1', broke: QUERY.get('broke') === '1', unpaid: QUERY.get('unpaid') === '1'})
+                : createApi(BOOT.apiBase || '/portal-api');
+            this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+            this.scene = createScene(this.$refs.sparks);
+            this.$watch('phase', (p) => this.scene.setPhase(p));
+            this.scene.setPhase(this.phase);
+            if (WIDE.addEventListener) { WIDE.addEventListener('change', () => { this.wide = WIDE.matches; }); }
+            this.detectWallets();
+            // wallets inject themselves a little after load
+            [400, 1200, 2500].forEach((ms) => setTimeout(() => this.detectWallets(), ms));
+
+            const saved = readStore();
+            if (saved.sol && saved.sol.other && isSolanaAddress(saved.sol.other)) {
+                this.sol.other = saved.sol.other;
+                this.sol.useOther = !!saved.sol.useOther;
+            }
+            this.loadConfig();
+            this.watchFlowUser();
+            this.reconnectSolana(saved.sol);
+            if (MOCK && saved.demoFlow) { this.useDemoWallet(); }
+
+            const linked = String(QUERY.get('job') || QUERY.get('tx') || '');
+            const c = saved.crossing;
+            if (linked && (isTxId(linked.toLowerCase()) || JOB_ID.test(linked))) {
+                this.openCrossing(linked, c && (c.job === linked || c.txId === linked) ? c : null);
+            } else if (c && c.job && !c.closed) {
+                this.resume(c);
+            }
+            this.ready = true;
+            this.loadHistory();
+        },
+
+        async loadConfig() {
+            this.apiState = this.config ? 'ok' : 'loading';
+            try {
+                const cfg = await this.api.config();
+                if (!cfg || !cfg.flow || !cfg.flow.txCode) { throw new Error('The portal service sent an incomplete answer.'); }
+                if (!MOCK && cfg.flow.network && cfg.flow.network !== this.network) {
+                    throw new Error('The portal service runs on Flow ' + cfg.flow.network + ', this site on Flow ' + this.network + '.');
+                }
+                this.config = cfg;
+                this.apiState = 'ok';
+                this.apiError = '';
+                if (this.step === 3 && this.pay.status === 'error' && !this.pay.job) { this.requestQuote(); }
+            } catch (e) {
+                this.apiState = 'down';
+                this.apiError = e && e.message ? e.message : 'The portal service cannot be reached.';
+                // keep knocking: the door opens by itself when the service is back
+                setTimeout(() => { if (!this.config) { this.loadConfig(); } }, 20000);
+            }
+        },
+
+        get cluster() { return (this.config && this.config.solana && this.config.solana.cluster) || 'devnet'; },
+        get isTestSol() { return !/^mainnet/.test(this.cluster); },
+
+        get expiryHours() { return (this.config && this.config.payment && Number(this.config.payment.expiryHours)) || 24; },
+
+        /** Read-only Solana RPC: the service's proxy, or the cluster's public endpoint when the proxy is switched off. */
+        async rpc(method, params) {
+            let res;
+            if (this.mock || !this.config || !this.config.solana || this.config.solana.rpcProxy !== false) {
+                res = await this.api.rpc({method, params});
+            } else {
+                const url = /^mainnet/.test(this.cluster) ? 'https://api.mainnet-beta.solana.com' : 'https://api.' + this.cluster + '.solana.com';
+                res = await (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params: params || []})})).json();
+            }
+            if (!res || res.error) { throw new Error((res && res.error && res.error.message) || 'Solana did not answer.'); }
+            return res.result;
+        },
+
+        // ------------------------------------------------------------------ step 1: destination
+
+        detectWallets() {
+            const here = window.location.href;
+            SOL_WALLETS.forEach((w, i) => {
+                let found = false;
+                try { found = !!w.provider(); } catch (e) { found = false; }
+                this.wallets[i].installed = found;
+                this.wallets[i].deeplink = !found && this.touch && w.deeplink ? w.deeplink(here, window.location.origin) : '';
+            });
+        },
+
+        get anyWallet() { return this.wallets.some((w) => w.installed); },
+
+        async connectSolana(id) {
+            const def = walletDef(id);
+            const view = this.wallets.find((w) => w.id === id);
+            this.sol.error = '';
+            if (!view.installed) {
+                this.sol.error = view.name + ' is not installed in this browser. Install it, then reload this page.';
+                return;
+            }
+            view.busy = true;
+            try {
+                this.setPayer(await solanaAddressOf(def, false), id);
+            } catch (e) {
+                this.sol.error = /reject|cancel|denied|closed/i.test(String(e && e.message)) || (e && e.code === 4001)
+                    ? 'You closed ' + view.name + '. Try again when you are ready.'
+                    : view.name + ' did not share an address. Unlock it and try again.';
+            } finally {
+                view.busy = false;
+            }
+        },
+
+        useDemoSolana() {
+            this.setPayer(DEMO_SOLANA_ADDRESS, 'demo');
+        },
+
+        setPayer(address, wallet) {
+            const changed = address !== this.sol.payer;
+            this.sol.payer = address;
+            this.sol.wallet = wallet;
+            this.sol.error = '';
+            writeStore({sol: {wallet, payer: address, other: this.sol.other, useOther: this.sol.useOther}});
+            if (changed && !this.locked) { this.resetPay(); }
+            this.loadHistory();
+        },
+
+        /** After a reload: the wallet shares its address again without a prompt when the site is already trusted. */
+        async reconnectSolana(saved) {
+            if (!saved || !saved.wallet) { return; }
+            if (saved.wallet === 'demo') { if (MOCK) { this.setPayer(DEMO_SOLANA_ADDRESS, 'demo'); this.afterReconnect(); } return; }
+            for (const ms of [0, 500, 1500]) {
+                if (ms) { await sleep(ms); }
+                if (this.sol.payer) { return; }
+                const def = walletDef(saved.wallet);
+                if (!def || !def.provider()) { continue; }
+                try {
+                    this.setPayer(await solanaAddressOf(def, true), def.id);
+                    this.afterReconnect();
+                } catch (e) { /* not trusted any more: the holder connects again in step 1 */ }
+                return;
+            }
+        },
+        afterReconnect() {
+            if (this.step === 1 && !this.locked) { this.step = 2; }
+        },
+
+        disconnectSolana() {
+            if (this.locked) { return; }
+            const def = walletDef(this.sol.wallet);
+            try { const p = def && def.provider(); if (p && p.disconnect) { p.disconnect(); } } catch (e) { /* best effort */ }
+            this.sol.payer = '';
+            this.sol.wallet = '';
+            writeStore({sol: null});
+            this.resetPay();
+            this.step = 1;
+        },
+
+        get solWalletName() {
+            if (this.sol.wallet === 'demo') { return 'Demo Solana wallet'; }
+            const w = walletDef(this.sol.wallet);
+            return w ? w.name : 'Solana wallet';
+        },
+
+        /** Where the items land: the other address when one is named, else the connected wallet. */
+        get destination() {
+            if (this.crossing && this.step === 4) { return (this.job && this.job.solanaAddress) || this.crossing.sol || ''; }
+            if (this.sol.useOther && isSolanaAddress(this.sol.other)) { return String(this.sol.other).trim(); }
+            return this.sol.payer;
+        },
+        get destinationIsOther() { return !!this.destination && this.destination !== this.sol.payer; },
+
+        toggleOther() {
+            if (this.locked) { return; }
+            this.sol.useOther = !this.sol.useOther;
+            this.sol.otherError = '';
+            if (this.sol.useOther) { this.$nextTick(() => this.$refs.otherInput && this.$refs.otherInput.focus()); }
+        },
+
+        confirmDestination() {
+            if (!this.sol.payer) { return; }
+            if (this.sol.useOther) {
+                const value = String(this.sol.other || '').trim();
+                if (!value) {
+                    this.sol.useOther = false;
+                } else {
+                    const problem = solanaAddressProblem(value);
+                    if (problem) { this.sol.otherError = problem; return; }
+                    this.sol.other = value;
+                }
+            }
+            this.sol.otherError = '';
+            writeStore({sol: {wallet: this.sol.wallet, payer: this.sol.payer, other: this.sol.other, useOther: this.sol.useOther}});
+            this.resetPay();
+            this.step = 2;
+            this.focusStep(2);
+        },
+
+        // ------------------------------------------------------------------ step 2: travellers
+
+        watchFlowUser() {
+            const fcl = window.fcl;
+            if (!fcl || !fcl.currentUser) { return; }
+            try {
+                fcl.currentUser().subscribe((user) => {
+                    const addr = user && user.addr ? String(user.addr).toLowerCase() : '';
+                    if (this.flow.wallet === 'demo' && !addr) { return; }
+                    if (addr === this.flow.addr && this.flow.wallet !== 'demo') { return; }
+                    if (!addr) { this.clearFlow(); return; }
+                    this.flow.addr = addr;
+                    this.flow.wallet = typeof window.detectWallet === 'function' ? window.detectWallet(user) : 'flow';
+                    this.flow.error = '';
+                    this.flow.busy = false;
+                    if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+                    this.loadItems();
+                    this.loadHistory();
+                });
+            } catch (e) { /* no FCL: the connect button reports it */ }
+        },
+
+        async connectFlow() {
+            const fcl = window.fcl;
+            this.flow.error = '';
+            if (!fcl || !fcl.authenticate) {
+                this.flow.error = 'The Flow wallet connector did not load. Reload the page and try again.';
+                return;
+            }
+            this.flow.busy = true;
+            try {
+                await fcl.authenticate();
+            } catch (e) {
+                this.flow.error = 'The wallet window was closed. Try again when you are ready.';
+            } finally {
+                this.flow.busy = false;
+            }
+        },
+
+        useDemoWallet() {
+            this.flow.addr = DEMO_FLOW_ADDRESS;
+            this.flow.wallet = 'demo';
+            this.flow.error = '';
+            if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+            writeStore({demoFlow: true});
+            this.loadItems();
+            this.loadHistory();
+        },
+
+        clearFlow() {
+            this.flow.addr = '';
+            this.flow.wallet = '';
+            this.flow.balance = null;
+            this.items = {loading: false, loaded: false, error: '', flovatars: [], flobits: []};
+            if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+            this.loadToken++;
+        },
+
+        disconnectFlow() {
+            if (this.locked) { return; }
+            const demo = this.flow.wallet === 'demo';
+            this.clearFlow();
+            writeStore({demoFlow: false});
+            if (!demo && window.fcl && window.fcl.unauthenticate) { window.fcl.unauthenticate(); }
+            if (this.step > 2) { this.step = 2; }
+        },
+
+        async loadItems() {
+            const addr = this.flow.addr;
+            if (!addr) { return; }
+            const token = ++this.loadToken;
+            this.items.loading = true;
+            this.items.error = '';
+            const got = {};
+            // the site's wallet readers report through window.dispatch (an Alpine $dispatch on the other pages)
+            window.dispatch = (name, detail) => {
+                const c = detail && detail.collections;
+                if (!c || (c.address && String(c.address).toLowerCase() !== addr)) { return; }
+                if (name === 'collections-flovatar-loaded') { got.flovatars = c.flovatars || []; }
+                if (name === 'collections-component-loaded') { got.flobits = c.components || []; }
+            };
+            try {
+                await Promise.all([window.getCollectionsFlovatar(addr), window.getCollectionsComponent(addr)]);
+            } catch (e) { /* reported below */ }
+            this.readBalance(addr);
+            if (token !== this.loadToken) { return; }
+            if ((!got.flovatars || !got.flobits) && this.flow.wallet === 'demo') {
+                got.flovatars = got.flovatars || DEMO_FLOVATARS;
+                got.flobits = got.flobits || DEMO_FLOBITS;
+            }
+            this.items.loading = false;
+            if (!got.flovatars || !got.flobits) {
+                this.items.loaded = false;
+                this.items.error = 'We could not read this wallet from Flow right now.';
+                return;
+            }
+            const base = BOOT.imageBase || '';
+            this.items.flovatars = sortCards(got.flovatars.map((f) => flovatarCard(f, base)));
+            this.items.flobits = sortCards(got.flobits.map((c) => flobitCard(c, base)));
+            this.items.loaded = true;
+            const fl = new Set(this.items.flovatars.map((f) => f.id));
+            const fb = new Set(this.items.flobits.map((b) => b.id));
+            // a paid crossing waiting to be sent (after a reload): its travellers come back selected
+            const want = this.restore && this.restore.flow === addr ? this.restore : this.picked;
+            this.picked = {flovatars: (want.flovatars || []).filter((id) => fl.has(id)), flobits: (want.flobits || []).filter((id) => fb.has(id))};
+            this.tab = this.items.flovatars.length || !this.items.flobits.length ? 'flovatars' : 'flobits';
+        },
+
+        async readBalance(addr) {
+            try {
+                const account = await window.fcl.account(addr);
+                if (addr === this.flow.addr && account && account.balance !== undefined) {
+                    this.flow.balance = BigInt(account.balance);
+                }
+            } catch (e) { /* the balance is a hint only */ }
+        },
+
+        get isDapper() { return this.flow.wallet === 'dapper'; },
+        /** Flow needs a little FLOW for the network cost of the transaction (well under 0.01 in practice). */
+        get lowFlow() { return !this.mock && this.flow.balance !== null && this.flow.balance < 1000000n; },
+        get flowBalanceText() { return this.flow.balance === null ? '' : fmtFlow(this.flow.balance); },
+
+        isPicked(kind, id) { return this.picked[kind].indexOf(id) >= 0; },
+
+        toggle(kind, id) {
+            if (this.locked) { return; }
+            const list = this.picked[kind];
+            const at = list.indexOf(id);
+            if (at >= 0) {
+                list.splice(at, 1);
+                this.limitHint = false;
+            } else if (this.plan.count >= this.maxItems) {
+                this.limitHint = true;
+                return;
+            } else {
+                list.push(id);
+            }
+            this.resetPay();
+        },
+
+        pickAll() {
+            if (this.locked) { return; }
+            const kind = this.tab;
+            const cards = this.items[kind];
+            for (let i = 0; i < cards.length && this.plan.count < this.maxItems; i++) {
+                if (this.picked[kind].indexOf(cards[i].id) < 0) { this.picked[kind].push(cards[i].id); }
+            }
+            this.limitHint = this.plan.count >= this.maxItems && cards.length > this.picked[kind].length;
+            this.resetPay();
+        },
+
+        clearPicks() {
+            if (this.locked) { return; }
+            this.picked = {flovatars: [], flobits: []};
+            this.limitHint = false;
+            this.resetPay();
+        },
+
+        get plan() { return planCrossing(this.items.flovatars, this.items.flobits, this.picked); },
+        get maxItems() { return (this.config && Number(this.config.flow.maxItems)) || MAX_ITEMS; },
+
+        toSummary() {
+            if (!this.plan.count || !this.sol.payer) { return; }
+            this.tx = NO_TX();
+            this.step = 3;
+            this.focusStep(3);
+            if (this.pay.status === 'idle' || this.pay.status === 'error') { this.requestQuote(); }
+        },
+
+        // ------------------------------------------------------------------ step 3 (a): pay the Solana costs
+
+        /** Forget an unpaid quote (the travellers or the addresses changed). A paid job is never dropped here. */
+        resetPay() {
+            if (['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0) { return; }
+            this.quoteToken++;
+            this.pay = NO_PAY();
+            this.agree = false;
+        },
+
+        async requestQuote() {
+            const plan = this.plan;
+            if (!plan.count || !this.flow.addr || !this.destination) { return; }
+            const token = ++this.quoteToken;
+            this.pay = {...NO_PAY(), status: 'quoting'};
+            try {
+                const q = await this.api.quote({
+                    flowAddress: this.flow.addr, solanaAddress: this.destination, flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds,
+                    ...(this.mock ? {plan} : {}),
+                });
+                if (token !== this.quoteToken) { return; }
+                if (!q || !q.job || !q.reference || !q.relayer || !(Number(q.lamports) > 0)) { throw new Error('The portal service sent an incomplete price.'); }
+                this.pay = {...NO_PAY(), status: 'ready', job: String(q.job), reference: q.reference, relayer: q.relayer, lamports: Number(q.lamports)};
+                this.checkSol();
+            } catch (e) {
+                if (token !== this.quoteToken) { return; }
+                this.pay = {...NO_PAY(), status: 'error', error: quoteErrorMessage(e)};
+            }
+        },
+
+        /** SOL balance of the paying wallet (through the service's read-only RPC proxy). */
+        async checkSol() {
+            const payer = this.sol.payer;
+            const lamports = this.pay.lamports || (this.job && this.job.lamports) || 0;
+            if (!payer || !lamports) { return null; }
+            try {
+                const res = await this.rpc('getBalance', [payer, {commitment: 'confirmed'}]);
+                const balance = Number(res && res.value !== undefined ? res.value : res);
+                if (payer !== this.sol.payer || isNaN(balance)) { return null; }
+                this.pay.balance = balance;
+                this.pay.short = solShortfall(balance, lamports);
+                return balance;
+            } catch (e) {
+                return null; // unknown: the wallet itself refuses a transfer it cannot afford
+            }
+        },
+
+        get priceText() { return this.pay.lamports ? fmtSol(this.pay.lamports) : ''; },
+        get solBalanceText() { return this.pay.balance === null ? '' : fmtSol(this.pay.balance); },
+        get needText() { return fmtSol((this.pay.lamports || (this.job && this.job.lamports) || 0) + 10000); },
+        get paid() { return this.pay.status === 'paid'; },
+        get canPay() {
+            return this.pay.status === 'ready' && this.agree && !this.pay.short && !!this.sol.payer && !this.isDapper;
+        },
+
+        /** The SOL deposit: wallet -> relayer, tagged with the job's reference. Returns the signature. */
+        async deposit({job, reference, relayer, lamports}) {
+            if (this.mock) {
+                await sleep(1300 / SPEED);
+                return this.api.deposit(job, this.sol.payer);
+            }
+            const def = walletDef(this.sol.wallet);
+            const provider = def && def.provider();
+            if (!provider) { throw new Error('Your Solana wallet is not connected any more. Connect it again in step 1.'); }
+            const latest = await this.rpc('getLatestBlockhash', [{commitment: 'confirmed'}]);
+            const blockhash = latest && latest.value ? latest.value.blockhash : latest && latest.blockhash;
+            if (!blockhash) { throw new Error('Solana did not answer. Try again.'); }
+            return signAndSend(provider, buildDeposit({payer: this.sol.payer, relayer, reference, lamports, blockhash}));
+        },
+
+        /** Tell the service about the deposit; it checks it on Solana (which can take a few seconds to confirm). */
+        async confirmDeposit(job, signature) {
+            let last = null;
+            for (let i = 0; i < 14; i++) {
+                try {
+                    return await this.api.fund({job, signature});
+                } catch (e) {
+                    last = e;
+                    if (e && e.status === 404) { break; }
+                    await sleep((i < 4 ? 2000 : 4000) / SPEED);
+                }
+            }
+            throw last || new Error('not confirmed');
+        },
+
+        async payNow() {
+            if (!this.canPay) { return; }
+            const quote = {job: this.pay.job, reference: this.pay.reference, relayer: this.pay.relayer, lamports: this.pay.lamports};
+            await this.checkSol();
+            if (this.pay.short) { return; }
+            this.pay.status = 'wallet';
+            this.pay.error = '';
+            let signature = '';
+            try {
+                signature = await this.deposit(quote);
+            } catch (e) {
+                this.pay.status = 'ready';
+                this.pay.error = /not connected|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName);
+                return;
+            }
+            const plan = this.plan;
+            this.pay.signature = signature;
+            this.pay.status = 'confirming';
+            this.crossing = {
+                job: quote.job, txId: '', flow: this.flow.addr, sol: this.destination, payer: this.sol.payer, lamports: quote.lamports, signature,
+                paid: false, travellers: this.snapshot(), flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds, created: Date.now(), mock: this.mock,
+            };
+            writeStore({crossing: this.crossing});
+            await this.settleDeposit();
+        },
+
+        async settleDeposit() {
+            const c = this.crossing;
+            this.pay.status = 'confirming';
+            this.pay.error = '';
+            try {
+                await this.confirmDeposit(c.job, c.signature);
+            } catch (e) {
+                if (!this.crossing || this.crossing.job !== c.job) { return; }
+                this.pay.status = 'confirming';
+                this.pay.error = 'Your payment was sent, but the portal has not confirmed it yet. Your SOL is not lost: wait a moment and check again.';
+                return;
+            }
+            if (!this.crossing || this.crossing.job !== c.job) { return; }
+            this.crossing = {...this.crossing, paid: true};
+            writeStore({crossing: this.crossing});
+            this.pay.status = 'paid';
+            this.pay.error = '';
+            this.loadHistory();
+        },
+
+        // ------------------------------------------------------------------ step 3 (b): send through the portal
+
+        get canSend() {
+            return this.paid && !!this.config && !!this.crossing && this.plan.count > 0 && !!this.flow.addr && !this.isDapper
+                && this.flow.addr === this.crossing.flow && this.tx.status !== 'wallet' && this.tx.status !== 'pending';
+        },
+        get wrongFlowWallet() { return this.paid && !!this.crossing && !!this.flow.addr && this.flow.addr !== this.crossing.flow; },
+        get locked() {
+            return ['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0 || this.tx.status === 'wallet' || this.tx.status === 'pending' || this.step === 4;
+        },
+
+        snapshot() {
+            const p = this.plan;
+            return [
+                ...p.flovatars.map((f) => ({kind: 'flovatar', id: f.id, name: f.name, image: f.image, riders: f.equipped.map((e) => ({name: e.slot, image: e.image}))})),
+                ...p.flobits.map((b) => ({kind: 'flobit', id: b.id, name: b.name, image: b.image, riders: []})),
+            ];
+        },
+
+        async send() {
+            if (!this.canSend) { return; }
+            const c = this.crossing;
+            // exactly what was priced and paid for
+            const flovatarIds = c.flovatarIds;
+            const flobitIds = c.flobitIds;
+            this.tx = {...NO_TX(), status: 'wallet'};
+            let txId = '';
+            try {
+                if (this.mock) {
+                    await sleep(1400 / SPEED);
+                    txId = mockTxId(c.job);
+                    this.api.register(txId, c.job);
+                } else {
+                    const fcl = window.fcl;
+                    // same switch as resources/js/flow/fcl-tx.js: an external signer session (wallet QA bridge) takes the
+                    // transaction instead of the FCL wallet; never set on this page otherwise
+                    const mutate = window.extSession && window.extSession.active && typeof window.extMutate === 'function' ? window.extMutate : fcl.mutate;
+                    txId = await mutate({
+                        cadence: this.config.flow.txCode,
+                        args: (arg, t) => [
+                            arg(flovatarIds, t.Array(t.UInt64)),
+                            arg(flobitIds, t.Array(t.UInt64)),
+                            arg(c.sol, t.String),
+                            arg(c.job, t.String),
+                        ],
+                        proposer: fcl.authz,
+                        payer: fcl.authz,
+                        authorizations: [fcl.authz],
+                        limit: Number(this.config.flow.limit) || 9999,
+                    });
+                }
+            } catch (e) {
+                this.tx = {...NO_TX(), status: 'error', error: txErrorMessage(e), detail: String((e && e.message) || e || '')};
+                return;
+            }
+            this.tx = {...NO_TX(), id: txId, status: 'pending'};
+            this.crossing = {...this.crossing, txId};
+            writeStore({crossing: this.crossing});
+            await this.awaitSeal(txId);
+        },
+
+        async awaitSeal(txId) {
+            try {
+                if (this.mock) {
+                    await sleep(2600 / SPEED);
+                } else {
+                    const sealed = await window.fcl.tx(txId).onceSealed();
+                    if (sealed && (sealed.errorMessage || (sealed.statusCode && sealed.statusCode !== 0))) {
+                        throw new Error(sealed.errorMessage || 'Transaction failed');
+                    }
+                }
+            } catch (e) {
+                const raw = String((e && e.message) || e || '');
+                if (/\[Error Code|error|panic|failed/i.test(raw) && !/network|fetch|timeout|polling/i.test(raw)) {
+                    // sealed with an error: Flow reverted everything, the items never left the wallet; the payment stays valid
+                    this.crossing = {...this.crossing, txId: ''};
+                    writeStore({crossing: this.crossing});
+                    this.tx = {...NO_TX(), status: 'error', error: txErrorMessage(e), detail: raw};
+                    this.step = 3;
+                    return;
+                }
+                // could not follow the seal (connection): the service follows the chain itself
+            }
+            if (!this.crossing || this.crossing.txId !== txId) { return; }
+            this.enterArrival();
+        },
+
+        // ------------------------------------------------------------------ step 4: arrival
+
+        enterArrival() {
+            this.step = 4;
+            this.tx = {...NO_TX(), id: this.crossing.txId};
+            this.setJobInUrl(this.crossing.job || this.crossing.txId);
+            this.sendLock();
+            this.poll();
+            this.focusStep(4);
+        },
+
+        async sendLock() {
+            if (this.lockDone || !this.crossing || !this.crossing.txId) { return; }
+            const txId = this.crossing.txId;
+            try {
+                await this.api.lock({txId});
+                if (this.crossing && this.crossing.txId === txId) { this.lockDone = true; }
+            } catch (e) { /* retried with every poll until the job shows the lock */ }
+        },
+
+        async poll() {
+            clearTimeout(this.pollTimer);
+            if (!this.crossing) { return; }
+            const id = this.crossing.job || this.crossing.txId;
+            let next = 2500;
+            try {
+                const raw = await this.api.job(id);
+                if (!this.crossing || (this.crossing.job || this.crossing.txId) !== id) { return; }
+                const job = normalizeJob(raw, id);
+                this.noteArrivals(job);
+                if (!this.job || this.job.state !== job.state) { this.loadHistory(); }
+                this.job = job;
+                this.jobNote = '';
+                if (isLocked(job.state)) { this.lockDone = true; } else { this.sendLock(); }
+                if (job.state === 'done') {
+                    this.finishCrossing();
+                    return;
+                }
+                if (job.state === 'awaiting_payment' && this.sol.payer && this.pay.balance === null) { this.checkSol(); }
+                if (job.state === 'expired' || (job.state === 'failed' && !this.sentHere)) { return; }
+                if (['failed', 'needs_review', 'awaiting_payment', 'quoted'].indexOf(job.state) >= 0 || this.notSent) { next = 12000; }
+            } catch (e) {
+                if (!this.crossing || (this.crossing.job || this.crossing.txId) !== id) { return; }
+                if (e && e.status === 404) {
+                    this.jobNote = 'The portal is picking up your crossing…';
+                } else {
+                    this.jobNote = 'The arrival desk is not answering right now. Your items are safe in the portal and will arrive as soon as it is back. This page keeps checking.';
+                    next = 8000;
+                }
+                this.sendLock();
+            }
+            this.pollTimer = setTimeout(() => this.poll(), next);
+        },
+
+        noteArrivals(job) {
+            let fresh = 0;
+            job.items.forEach((it) => {
+                if (it.status === 'done' && !this.seen[it.key]) { this.seen[it.key] = true; fresh++; }
+            });
+            if (fresh && this.scene) { this.scene.burst(18 + fresh * 6); }
+        },
+
+        finishCrossing() {
+            const saved = readStore();
+            if (saved.crossing && this.crossing && saved.crossing.job === this.crossing.job) {
+                writeStore({crossing: {...saved.crossing, closed: true}});
+            }
+            this.loadHistory();
+        },
+
+        /** A job whose items are locked on Flow but whose SOL deposit is missing: pay now to complete it. */
+        get needsPayment() { return this.step === 4 && !!this.job && this.job.state === 'awaiting_payment'; },
+        get completePriceText() { return this.job && this.job.lamports ? fmtSol(this.job.lamports) : ''; },
+        get canComplete() {
+            return this.needsPayment && !!this.sol.payer && !!this.job.reference && !!this.job.relayer && this.job.lamports > 0
+                && !this.pay.short && this.pay.status !== 'wallet' && this.pay.status !== 'confirming';
+        },
+
+        async payToComplete() {
+            if (!this.canComplete) { return; }
+            const job = this.job;
+            await this.checkSol();
+            if (this.pay.short) { return; }
+            this.pay = {...this.pay, status: 'wallet', error: ''};
+            let signature = '';
+            try {
+                signature = await this.deposit({job: job.id, reference: job.reference, relayer: job.relayer, lamports: job.lamports});
+            } catch (e) {
+                this.pay = {...this.pay, status: 'idle', error: /not connected|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName)};
+                return;
+            }
+            this.pay = {...this.pay, status: 'confirming', signature};
+            this.crossing = {...this.crossing, job: job.id, signature, payer: this.sol.payer};
+            writeStore({crossing: this.crossing});
+            try {
+                await this.confirmDeposit(job.id, signature);
+                this.pay = {...this.pay, status: 'idle', error: ''};
+            } catch (e) {
+                this.pay = {...this.pay, status: 'idle', error: 'Your payment was sent, but the portal has not confirmed it yet. Your SOL is not lost: this page keeps checking.'};
+            }
+            this.poll();
+        },
+
+        /** After a reload: pick the crossing up where it was. */
+        resume(c) {
+            this.crossing = c;
+            if (c.txId) {
+                // sent: follow the seal, then the arrival
+                this.pay = {...NO_PAY(), status: 'paid', job: c.job, lamports: c.lamports || 0, signature: c.signature || ''};
+                this.tx = {...NO_TX(), id: c.txId, status: 'pending'};
+                this.step = 3;
+                this.awaitSeal(c.txId);
+                return;
+            }
+            // paid (or payment sent) but not yet sent through the portal: back to step 3 with the same travellers
+            this.checkResumed(c);
+            this.restore = {flow: c.flow, flovatars: c.flovatarIds || [], flobits: c.flobitIds || []};
+            this.picked = {flovatars: this.restore.flovatars.slice(), flobits: this.restore.flobits.slice()};
+            this.pay = {...NO_PAY(), status: c.paid ? 'paid' : 'confirming', job: c.job, lamports: c.lamports || 0, signature: c.signature || ''};
+            this.agree = true;
+            this.step = 3;
+            if (c.sol && c.payer && c.sol !== c.payer) { this.sol.other = c.sol; this.sol.useOther = true; }
+            if (!c.paid) { this.settleDeposit(); }
+        },
+
+        /** A paid crossing found after a reload may have moved on meanwhile (sent from another tab, expired and refunded). */
+        async checkResumed(c) {
+            try {
+                const job = normalizeJob(await this.api.job(c.job), c.job);
+                if (!this.crossing || this.crossing.job !== c.job || this.step !== 3) { return; }
+                if (isLocked(job.state) || job.state === 'expired' || job.txId) { this.openCrossing(c.job, c); }
+            } catch (e) {
+                if (e && e.status === 404 && this.crossing && this.crossing.job === c.job && !c.paid && !c.signature) { this.again(); }
+            }
+        },
+
+        /** Open a crossing from the history list or a ?job= link (job id or Flow transaction id). */
+        openCrossing(id, known) {
+            clearTimeout(this.pollTimer);
+            this.crossing = known || {job: id, txId: '', flow: '', sol: '', payer: '', travellers: [], created: 0, mock: this.mock};
+            this.job = null;
+            this.jobNote = '';
+            this.seen = {};
+            this.lockDone = true;
+            this.pay = NO_PAY();
+            this.tx = NO_TX();
+            this.step = 4;
+            this.setJobInUrl(id);
+            this.poll();
+            this.focusStep(4);
+        },
+
+        again() {
+            clearTimeout(this.pollTimer);
+            writeStore({crossing: null});
+            this.crossing = null;
+            this.restore = null;
+            this.job = null;
+            this.jobNote = '';
+            this.seen = {};
+            this.lockDone = false;
+            this.tx = NO_TX();
+            this.pay = NO_PAY();
+            this.agree = false;
+            this.picked = {flovatars: [], flobits: []};
+            this.setJobInUrl('');
+            this.step = this.sol.payer ? 2 : 1;
+            if (this.flow.addr) { this.loadItems(); }
+            this.loadHistory();
+            this.focusStep(this.step);
+        },
+
+        setJobInUrl(id) {
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('tx');
+                if (id) { url.searchParams.set('job', id); } else { url.searchParams.delete('job'); }
+                window.history.replaceState(null, '', url.toString());
+            } catch (e) { /* cosmetic */ }
+        },
+
+        get progress() { return jobProgress(this.job); },
+        get jobState() { return this.job ? this.job.state : 'waiting_seal'; },
+        get jobStateLabel() {
+            // the Flow transaction was sent from this page, the service has not verified it yet
+            if (this.sentHere && (this.jobState === 'quoted' || this.jobState === 'funded')) { return STATE_LABEL.verifying; }
+            return STATE_LABEL[this.jobState] || STATE_LABEL.verifying;
+        },
+        get arrived() { return !!this.job && this.job.state === 'done'; },
+        get sentHere() { return !!(this.crossing && this.crossing.txId) || !!(this.job && this.job.txId); },
+        /** A job that was priced (or paid) but whose Flow transaction never came. */
+        get notSent() { return this.step === 4 && !!this.job && (this.job.state === 'quoted' || this.job.state === 'funded') && !this.sentHere; },
+        get stuck() { return ['needs_review', 'failed', 'expired'].indexOf(this.jobState) >= 0; },
+
+        /** Money line of the arrival: what the trip cost and what came back. */
+        get costText() {
+            const j = this.job;
+            if (!j || j.spent === null) { return ''; }
+            return fmtSol(j.spent);
+        },
+        get refundText() {
+            const j = this.job;
+            return j && j.refund ? fmtSol(j.refund) : '';
+        },
+        get refundUrl() { return this.job && this.job.refundSig ? explorerTxUrl(this.config && this.config.solana, this.job.refundSig) : ''; },
+        get depositUrl() {
+            const sig = this.pay.signature || (this.crossing && this.crossing.signature) || (this.job && this.job.depositSig) || '';
+            return sig && !this.mock ? explorerTxUrl(this.config && this.config.solana, sig) : '';
+        },
+
+        /** Rows of the arrival list: Flovatars, each followed by the Flobits it wears, then loose Flobits. */
+        get arrivals() {
+            const rows = [];
+            if (this.job && this.job.items.length) {
+                const items = this.job.items;
+                const row = (it, rider) => ({
+                    key: it.key, kind: it.kind, name: it.name, image: it.image, rider, status: it.status, error: it.error,
+                    link: it.asset ? explorerUrl(this.config && this.config.solana, it.asset) : '',
+                    sub: rider ? 'Travels with Flovatar #' + it.equippedIn : (it.kind === 'flovatar' ? 'Flovatar #' + it.flowId : 'Flobit #' + it.flowId),
+                });
+                const riders = items.filter((it) => it.equippedIn !== null);
+                const used = new Set();
+                items.filter((it) => it.equippedIn === null && it.kind === 'flovatar').forEach((f) => {
+                    rows.push(row(f, false));
+                    riders.filter((r) => r.equippedIn === f.flowId).forEach((r) => { used.add(r.key); rows.push(row(r, true)); });
+                });
+                riders.filter((r) => !used.has(r.key)).forEach((r) => rows.push(row(r, true)));
+                items.filter((it) => it.equippedIn === null && it.kind !== 'flovatar').forEach((b) => rows.push(row(b, false)));
+                return rows;
+            }
+            ((this.crossing && this.crossing.travellers) || []).forEach((t) => {
+                rows.push({key: t.kind + ':' + t.id, kind: t.kind, name: t.name, image: t.image, rider: false, status: 'queued', error: '', link: '', sub: (t.kind === 'flovatar' ? 'Flovatar #' : 'Flobit #') + t.id});
+                (t.riders || []).forEach((r, i) => rows.push({key: t.kind + ':' + t.id + ':r' + i, kind: 'flobit', name: r.name, image: r.image, rider: true, status: 'queued', error: '', link: '', sub: 'Travels with Flovatar #' + t.id}));
+            });
+            return rows;
+        },
+
+        statusText(status) {
+            return {queued: 'In the portal', minting: 'Arriving…', done: 'Arrived', failed: 'Held up'}[status] || 'In the portal';
+        },
+
+        // ------------------------------------------------------------------ history
+
+        async loadHistory() {
+            const flow = this.flow.addr;
+            const solana = this.sol.payer;
+            if (!this.api || (!flow && !solana)) { this.history = []; this.historyState = 'idle'; return; }
+            const token = ++this.historyToken;
+            if (!this.history.length) { this.historyState = 'loading'; }
+            const ask = (params) => this.api.history(params).then((rows) => ({rows})).catch((error) => ({error}));
+            const answers = await Promise.all([flow ? ask({flow}) : null, solana ? ask({solana}) : null].filter(Boolean));
+            if (token !== this.historyToken) { return; }
+            const good = answers.filter((a) => a.rows);
+            if (!good.length) { this.historyState = 'down'; return; }
+            this.history = mergeHistory(...good.map((a) => a.rows));
+            this.historyState = 'ok';
+        },
+
+        historyDate(row) {
+            if (!row.time) { return ''; }
+            try {
+                return new Date(row.time).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+            } catch (e) { return ''; }
+        },
+        historyLabel(row) {
+            // paid and already sent from here (or seen by the service): the Flow transaction is being checked
+            const sent = !!row.txId || !!(this.crossing && this.crossing.job === row.job && this.crossing.txId);
+            if (sent && (row.state === 'funded' || row.state === 'quoted')) { return STATE_LABEL.verifying; }
+            return STATE_LABEL[row.state] || STATE_LABEL.verifying;
+        },
+        historyAction(row) { return row.state === 'awaiting_payment' ? 'Pay to complete' : 'Open'; },
+        get canOpenHistory() { return ['wallet', 'confirming'].indexOf(this.pay.status) < 0 && this.tx.status !== 'wallet' && this.tx.status !== 'pending'; },
+        openHistory(row) {
+            if (!this.canOpenHistory) { return; }
+            const saved = readStore().crossing;
+            this.openCrossing(row.job, saved && saved.job === row.job ? saved : null);
+        },
+
+        // ------------------------------------------------------------------ view helpers
+
+        short(addr) { return shortAddr(addr); },
+        sol9(lamports) { return fmtSol(lamports); },
+        flowTxUrl(txId) { return (BOOT.flowscan || 'https://testnet.flowscan.io') + '/tx/' + txId; },
+        exitDemoUrl() { return window.location.pathname; },
+        demoUrl() { return window.location.pathname + '?mock=1'; },
+
+        canGoto(n) {
+            if (this.locked) { return false; }
+            if (n === 1) { return true; }
+            if (n === 2) { return !!this.sol.payer; }
+            if (n === 3) { return !!this.sol.payer && this.plan.count > 0; }
+            return false;
+        },
+        goto(n) {
+            if (n === this.step || !this.canGoto(n)) { return; }
+            if (n === 3) { this.toSummary(); return; }
+            this.step = n;
+            this.focusStep(n);
+        },
+        stepState(n) {
+            if (n === this.step) { return 'active'; }
+            if (n < this.step) { return 'done'; }
+            return 'todo';
+        },
+        focusStep(n) {
+            this.$nextTick(() => {
+                const el = this.$root.querySelector('[data-step="' + n + '"]');
+                if (!el) { return; }
+                // on phones the portal bar is pinned to the top from step 2 on: land just below it
+                const bar = !this.wide && this.step > 1 && this.$refs.stage ? this.$refs.stage.offsetHeight : 0;
+                const top = el.getBoundingClientRect().top - bar;
+                if (top < 0 || top > window.innerHeight * 0.5) {
+                    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    window.scrollTo({top: window.scrollY + top - 12, behavior: reduce ? 'auto' : 'smooth'});
+                }
+            });
+        },
+
+        /** What the scene shows: idle | locked | ready | crossing | arriving | arrived */
+        get phase() {
+            if (this.step === 4) {
+                if (this.arrived) { return 'arrived'; }
+                if (this.notSent) { return 'ready'; }
+                if (this.stuck || this.needsPayment) { return 'locked'; }
+                return this.job && (['minting', 'refunding'].indexOf(this.job.state) >= 0 || this.progress.done > 0) ? 'arriving' : 'crossing';
+            }
+            if (this.tx.status === 'pending') { return 'crossing'; }
+            if (this.plan.count > 0 && this.step >= 2) { return 'ready'; }
+            return this.sol.payer ? 'locked' : 'idle';
+        },
+
+        get phaseText() {
+            return {
+                idle: 'The portal is waiting for a destination',
+                locked: this.step === 4 ? 'The portal is holding this crossing' : 'Destination locked. Who is travelling?',
+                ready: this.plan.count + (this.plan.count === 1 ? ' traveller' : ' travellers') + ' at the gate',
+                crossing: 'Crossing…',
+                arriving: this.progress.done + ' of ' + this.progress.total + ' arrived',
+                arrived: 'Everyone made it across',
+            }[this.phase];
+        },
+
+        /** Travellers around the ring: at the gate (wait), inside the portal (in), out on the Solana side (out). */
+        get orbiters() {
+            let list = [];
+            if (this.step === 4 || this.tx.status === 'pending') {
+                const jobItems = this.job ? this.job.items.filter((it) => it.equippedIn === null) : [];
+                const inside = this.notSent ? 'wait' : 'in';
+                if (jobItems.length) {
+                    list = jobItems.map((it) => ({key: kindOf(it.kind) + ':' + it.flowId, image: it.image, kind: it.kind, state: it.status === 'done' ? 'out' : inside}));
+                } else {
+                    list = ((this.crossing && this.crossing.travellers) || []).map((t) => ({key: t.kind + ':' + t.id, image: t.image, kind: t.kind, state: inside}));
+                }
+            } else if (this.step >= 2) {
+                const p = this.plan;
+                list = [...p.flovatars, ...p.flobits].map((c) => ({key: c.kind + ':' + c.id, image: c.image, kind: c.kind, state: 'wait'}));
+            }
+            // waiting on the Flow side (an arc on the left of the ring), arriving on the Solana side (the mirrored arc)
+            const shown = list.slice(0, this.orbitMax);
+            const n = shown.length;
+            const gap = n > 1 ? Math.min(this.wide ? 30 : 22, (this.wide ? 112 : 80) / (n - 1)) : 0;
+            return shown.map((o, i) => {
+                const offset = (i - (n - 1) / 2) * gap;
+                return {...o, index: i, angle: Math.round(180 + offset), out: Math.round(-offset)};
+            });
+        },
+        get orbitMax() { return this.wide ? 9 : 5; },
+        get orbitExtra() {
+            const total = (this.step === 4 || this.tx.status === 'pending')
+                ? ((this.job && this.job.items.filter((it) => it.equippedIn === null).length) || ((this.crossing && this.crossing.travellers) || []).length)
+                : this.plan.count;
+            return Math.max(0, total - this.orbitMax);
+        },
+    };
+}
+
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('portal', portal);
+});

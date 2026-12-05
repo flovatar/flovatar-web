@@ -1,0 +1,333 @@
+/**
+ * The Portal: mock of the portal service API (?mock=1), in the browser. Answers follow docs/PORTAL.md (PORTAL-SPEC §3)
+ * field for field, so the page code is the same in demo and real mode. Nothing is sent to any chain: the SOL payment
+ * and the Flow transaction are made-up ids and the crossing advances with the clock (so a reload resumes it). Jobs live
+ * in localStorage.
+ */
+import {b58encode, kindOf, syntheticFlobitId} from './core.mjs';
+
+// Copy of the portal's testnet transaction (v1.1), shown in the demo. The real page always uses the code the service
+// publishes in /portal-api/config.
+export const MOCK_TX_CODE = `import NonFungibleToken from 0x631e88ae7f1d7c20
+import Flovatar from 0x2c6a4c4342aeca55
+import FlovatarComponent from 0x2c6a4c4342aeca55
+
+// Flovatar Portal: ONE-WAY crossing Flow -> Solana (Flow testnet -> Solana devnet).
+// Moves the listed Flovatars (equipped Flobits travel inside them) and loose Flobits from the signer into the locked
+// account 0x3faaefee0a8ab9b0 (every key revoked: nobody can ever withdraw). No FLOW fee: the Solana costs are paid in
+// SOL with a deposit to the portal relayer BEFORE this transaction; \`jobId\` (32 lowercase hex chars) names that
+// prepaid job. The signed \`solanaAddress\` argument is where the portal mints the items on Solana.
+transaction(flovatarIds: [UInt64], flobitIds: [UInt64], solanaAddress: String, jobId: String) {
+    let flovatars: auth(NonFungibleToken.Withdraw) &Flovatar.Collection?
+    let flobits: auth(NonFungibleToken.Withdraw) &FlovatarComponent.Collection?
+    let lockFlovatars: &Flovatar.Collection
+    let lockFlobits: &FlovatarComponent.Collection
+
+    prepare(signer: auth(BorrowValue) &Account) {
+        // Solana address: base58 of exactly 32 bytes (checked here so a typo can never lock items)
+        let b58 = solanaAddress.utf8
+        assert(b58.length >= 32 && b58.length <= 44, message: "invalid Solana address")
+        var value: UInt256 = 0
+        var zeros = 0
+        var leading = true
+        for c in b58 {
+            var d: UInt8 = 255
+            if c >= 49 && c <= 57 { d = c - 49 }             // 1-9
+            else if c >= 65 && c <= 72 { d = c - 56 }        // A-H
+            else if c >= 74 && c <= 78 { d = c - 57 }        // J-N
+            else if c >= 80 && c <= 90 { d = c - 58 }        // P-Z
+            else if c >= 97 && c <= 107 { d = c - 64 }       // a-k
+            else if c >= 109 && c <= 122 { d = c - 65 }      // m-z
+            assert(d < 58, message: "invalid Solana address")
+            if leading && d == 0 { zeros = zeros + 1 } else { leading = false }
+            assert(value <= (UInt256.max - UInt256(d)) / 58, message: "invalid Solana address")
+            value = value * 58 + UInt256(d)
+        }
+        var size = 0
+        while value > 0 {
+            value = value >> 8
+            size = size + 1
+        }
+        assert(zeros + size == 32, message: "invalid Solana address")
+
+        for h in jobId.utf8 {
+            assert((h >= 48 && h <= 57) || (h >= 97 && h <= 102), message: "invalid job id")
+        }
+
+        self.flovatars = flovatarIds.length > 0
+            ? signer.storage.borrow<auth(NonFungibleToken.Withdraw) &Flovatar.Collection>(from: Flovatar.CollectionStoragePath)
+            : nil
+        self.flobits = flobitIds.length > 0
+            ? signer.storage.borrow<auth(NonFungibleToken.Withdraw) &FlovatarComponent.Collection>(from: FlovatarComponent.CollectionStoragePath)
+            : nil
+        let lock = getAccount(0x3faaefee0a8ab9b0)
+        self.lockFlovatars = lock.capabilities.borrow<&Flovatar.Collection>(Flovatar.CollectionPublicPath)
+            ?? panic("portal Flovatar receiver missing")
+        self.lockFlobits = lock.capabilities.borrow<&FlovatarComponent.Collection>(FlovatarComponent.CollectionPublicPath)
+            ?? panic("portal Flobit receiver missing")
+    }
+
+    pre {
+        flovatarIds.length + flobitIds.length > 0: "nothing to migrate"
+        flovatarIds.length + flobitIds.length <= 20: "at most 20 items per crossing"
+        jobId.length == 32: "invalid job id"
+        flovatarIds.length == 0 || self.flovatars != nil: "no Flovatar collection"
+        flobitIds.length == 0 || self.flobits != nil: "no Flobit collection"
+    }
+
+    execute {
+        for id in flovatarIds {
+            self.lockFlovatars.deposit(token: <-self.flovatars!.withdraw(withdrawID: id))
+        }
+        for id in flobitIds {
+            self.lockFlobits.deposit(token: <-self.flobits!.withdraw(withdrawID: id))
+        }
+    }
+}
+`;
+
+export const MOCK_CONFIG = {
+    flow: {
+        network: 'testnet',
+        accessNode: 'https://rest-testnet.onflow.org',
+        discovery: 'https://fcl-discovery.onflow.org/testnet/authn',
+        lockAccount: '0x3faaefee0a8ab9b0',
+        contracts: {Flovatar: '0x2c6a4c4342aeca55', FlovatarComponent: '0x2c6a4c4342aeca55'},
+        txCode: MOCK_TX_CODE,
+        txCodeSha256: '9826affc1e71c961a0c51d263079e93a6ba817982e933126e7da1470f71383d4',
+        maxItems: 20,
+    },
+    solana: {
+        cluster: 'devnet',
+        program: 'Demo111111111111111111111111111111111111111',
+        collections: {flovatar: 'Demo111111111111111111111111111111111111112', flobit: 'Demo111111111111111111111111111111111111113'},
+        explorer: 'https://explorer.solana.com',
+        relayer: '',
+        rpcProxy: true,
+    },
+    payment: {txMarginLamports: 15000, refundFeeLamports: 5000, expiryHours: 24},
+};
+
+// cost model of the demo (lamports): per created item + a flat margin; ~12% comes back as the refund
+const COST_ITEM = 4600000;
+const COST_FLAT = 150000;
+
+// timeline of a mock crossing after the lock (ms, before `speed`)
+const T_SEAL = 2600;
+const T_VERIFY = 2600;
+const T_ITEM = 1900;
+const T_REFUND = 1800;
+
+/** Deterministic pseudo-random bytes from a seed string (mock addresses / signatures stay the same after a reload). */
+function seededBytes(seed, n) {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+        h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0;
+        out[i] = h & 0xff;
+    }
+    return out;
+}
+const hex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+// made-up but well-formed Solana addresses (32 bytes)
+export const MOCK_RELAYER = b58encode(seededBytes('demo:relayer', 32));
+export const DEMO_SOLANA_ADDRESS = b58encode(seededBytes('demo:traveller', 32));
+
+export function mockTxId(seed) { return hex(seededBytes('tx:' + seed, 32)); }
+export function mockSignature(seed) { return b58encode(seededBytes('sig:' + seed, 64)); }
+
+/** Service order: Flovatars first, then their equipped Flobits, then loose Flobits. */
+export function mockItems(plan) {
+    const items = [];
+    plan.flovatars.forEach((f) => items.push({kind: 1, flowId: f.id, name: f.name, image: f.image}));
+    plan.flovatars.forEach((f) => f.equipped.forEach((e) => items.push({
+        kind: 2, flowId: syntheticFlobitId(f.id, e.index), name: e.slot + ' of ' + f.name, image: e.image, equippedIn: f.id,
+    })));
+    plan.flobits.forEach((b) => items.push({kind: 2, flowId: b.id, name: b.name, image: b.image}));
+    return items;
+}
+
+/**
+ * @param opts.storage  localStorage-like (getItem/setItem); null = memory only
+ * @param opts.now      () => ms
+ * @param opts.speed    > 1 = faster crossing (QA)
+ * @param opts.fail     true = the last item of every crossing fails (demo of the failure state)
+ * @param opts.broke    true = the demo Solana wallet holds almost no SOL (demo of "Not enough SOL")
+ * @param opts.unpaid   true = the first deposit never arrives, so the crossing ends in awaiting_payment (demo of "Pay to complete")
+ * @param opts.latency  ms every call waits (0 in tests)
+ */
+export function createMockApi(opts = {}) {
+    const KEY = 'flovatar.portal.mock.jobs.v2';
+    const storage = opts.storage || null;
+    const now = opts.now || (() => Date.now());
+    const speed = Math.max(0.1, Number(opts.speed) || 1);
+    const latency = opts.latency === undefined ? 180 : opts.latency;
+    let memory = {};
+    let serial = 0;
+
+    const load = () => {
+        if (!storage) { return memory; }
+        try { return JSON.parse(storage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+    };
+    const save = (jobs) => {
+        memory = jobs;
+        if (storage) { try { storage.setItem(KEY, JSON.stringify(jobs)); } catch (e) { /* private mode: memory only */ } }
+    };
+    const wait = (value) => (latency ? new Promise((resolve) => setTimeout(() => resolve(value), latency)) : Promise.resolve(value));
+    const fail = (message, status) => wait(null).then(() => { const e = new Error(message); e.status = status; throw e; });
+    const clone = (v) => JSON.parse(JSON.stringify(v));
+    const find = (jobs, id) => jobs[id] || Object.values(jobs).find((rec) => rec.txId === id) || null;
+
+    function view(rec) {
+        const items = rec.items.map((it) => ({...it, status: 'queued'}));
+        const out = {
+            job: rec.job, state: 'quoted', created: new Date(rec.created).toISOString(), updated: new Date(now()).toISOString(),
+            sender: rec.sender, solanaAddress: rec.solanaAddress, lamports: rec.lamports, items,
+        };
+        const payable = {relayer: MOCK_RELAYER, reference: rec.reference, lamports: rec.lamports};
+        if (rec.deposited) { out.deposited = rec.deposited; out.depositSig = rec.depositSig; out.state = 'funded'; }
+        if (!rec.lockedAt) {
+            if (!rec.deposited) { out.pay = payable; }
+            return out;
+        }
+        out.txId = rec.txId;
+        const t = (now() - rec.lockedAt) * speed;
+        // the service sees the Flow transaction once it is sealed and verified; until then the job stays as it was
+        if (t < T_SEAL + T_VERIFY) { return out; }
+        if (!rec.deposited) {
+            // locked on Flow, never paid: the holder can pay to complete
+            out.state = 'awaiting_payment'; out.pay = payable;
+            return out;
+        }
+        // minting starts when both the lock and the deposit are in
+        const mt = (now() - Math.max(rec.lockedAt + (T_SEAL + T_VERIFY) / speed, rec.fundedAt || 0)) * speed;
+        out.state = 'minting';
+        let failed = false;
+        items.forEach((it, i) => {
+            const start = i * T_ITEM;
+            const willFail = rec.fail && i === items.length - 1;
+            if (mt >= start + T_ITEM) {
+                if (willFail) {
+                    it.status = 'failed'; it.error = 'Demo: this item could not be created after 3 tries.'; failed = true;
+                } else {
+                    it.status = 'done';
+                    it.asset = b58encode(seededBytes('asset:' + rec.job + ':' + kindOf(it.kind) + ':' + it.flowId, 32));
+                    it.sig = mockSignature(rec.job + ':' + it.flowId);
+                    it.cost = Math.round(COST_ITEM * 0.88);
+                }
+            } else if (mt >= start) {
+                it.status = 'minting';
+            }
+        });
+        const end = items.length * T_ITEM;
+        if (mt >= end) {
+            if (failed) {
+                out.state = 'needs_review'; out.review = 'Demo: one item could not be created.';
+            } else {
+                out.spent = Math.round(rec.lamports * 0.88);
+                out.refund = rec.deposited - out.spent - MOCK_CONFIG.payment.refundFeeLamports;
+                if (mt >= end + T_REFUND) { out.state = 'done'; out.refundSig = mockSignature('refund:' + rec.job); } else { out.state = 'refunding'; }
+            }
+        }
+        return out;
+    }
+
+    return {
+        isMock: true,
+
+        /** The demo "wallet": pretends the payer sent the deposit and returns its signature. Not part of the service API. */
+        deposit(jobId, payer) {
+            const jobs = load();
+            if (jobs[jobId]) { jobs[jobId].payer = payer; save(jobs); }
+            return mockSignature('deposit:' + jobId);
+        },
+
+        /** The page tells the mock which job the (never sent) Flow transaction carried. Not part of the service API. */
+        register(txId, jobId) {
+            const jobs = load();
+            if (jobs[jobId]) { jobs[jobId].txId = txId; save(jobs); }
+            return txId;
+        },
+
+        config() {
+            const cfg = clone(MOCK_CONFIG);
+            cfg.solana.relayer = MOCK_RELAYER;
+            return wait(cfg);
+        },
+
+        quote({flowAddress, solanaAddress, flovatarIds, flobitIds, plan}) {
+            if (!flovatarIds.length && !flobitIds.length) { return fail('bad_item_count', 400); }
+            const jobs = load();
+            const id = hex(seededBytes('job:' + flowAddress + ':' + now() + ':' + (serial++), 16));
+            // `plan` (names and images) is a demo extra: the real service reads the items from Flow
+            const items = plan ? mockItems(plan) : [
+                ...flovatarIds.map((f) => ({kind: 1, flowId: String(f), name: 'Flovatar #' + f, image: ''})),
+                ...flobitIds.map((b) => ({kind: 2, flowId: String(b), name: 'Flobit #' + b, image: ''})),
+            ];
+            const rec = {
+                job: id, created: now(), sender: flowAddress, solanaAddress, items, fail: !!opts.fail,
+                reference: b58encode(seededBytes('ref:' + id, 32)), lamports: COST_FLAT + COST_ITEM * items.length,
+            };
+            jobs[id] = rec;
+            save(jobs);
+            return wait({job: id, reference: rec.reference, relayer: MOCK_RELAYER, lamports: rec.lamports, items: items.length});
+        },
+
+        /** Read-only JSON-RPC proxy: the two calls the page makes. */
+        rpc({method}) {
+            if (method === 'getBalance') { return wait({jsonrpc: '2.0', id: 1, result: {context: {slot: 1}, value: opts.broke ? 1200000 : 2500000000}}); }
+            if (method === 'getLatestBlockhash') { return wait({jsonrpc: '2.0', id: 1, result: {context: {slot: 1}, value: {blockhash: b58encode(seededBytes('bh:' + now(), 32)), lastValidBlockHeight: 1000}}}); }
+            return wait({jsonrpc: '2.0', id: 1, error: {code: -32601, message: 'method not allowed'}});
+        },
+
+        fund({job, signature}) {
+            const jobs = load();
+            const rec = find(jobs, job);
+            if (!rec) { return fail('unknown job', 404); }
+            if (!signature) { return fail('missing signature', 400); }
+            // ?unpaid=1: the first deposit "never arrives", so the crossing ends in awaiting_payment (Pay to complete)
+            const bounce = opts.unpaid && !rec.lockedAt;
+            if (!rec.deposited && !bounce) {
+                rec.deposited = rec.lamports; rec.depositSig = signature; rec.depositor = rec.payer || rec.solanaAddress; rec.fundedAt = now();
+                save(jobs);
+            }
+            return wait({ok: true, state: bounce ? 'funded' : view(rec).state});
+        },
+
+        lock({txId}) {
+            const jobs = load();
+            const rec = find(jobs, txId);
+            if (!rec) { return fail('unknown transaction', 404); }
+            if (!rec.lockedAt) { rec.lockedAt = now(); save(jobs); }
+            return wait({job: rec.job, txId: rec.txId, state: view(rec).state});
+        },
+
+        job(id) {
+            const rec = find(load(), id);
+            if (!rec) { return fail('unknown crossing', 404); }
+            return wait(view(rec));
+        },
+
+        history({flow, solana} = {}) {
+            const rows = Object.values(load())
+                .filter((rec) => rec.lockedAt || rec.deposited)
+                .filter((rec) => (flow && String(rec.sender).toLowerCase() === String(flow).toLowerCase()) || (solana && (rec.solanaAddress === solana || rec.depositor === solana)))
+                .sort((a, b) => b.created - a.created)
+                .map((rec) => ({job: rec.job, txId: rec.txId || '', state: view(rec).state, created: new Date(rec.created).toISOString(), count: rec.items.length}));
+            return wait(rows);
+        },
+    };
+}
+
+/** Demo wallet of the mock mode: the items shown when the testnet account cannot be read (offline demo). */
+export const DEMO_FLOW_ADDRESS = '0x27407eda8e2bb47c';
+export const DEMO_FLOVATARS = [
+    {id: '1', name: '', metadata: {rareCount: '0', epicCount: '0', legendaryCount: '0'}, accessoryId: null, hatId: null, eyeglassesId: null, backgroundId: null},
+];
+export const DEMO_FLOBITS = [
+    {id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'},
+    {id: '8', templateId: '8', name: 'Accessory', category: 'accessory', rarity: 'rare'},
+    {id: '6', templateId: '6', name: 'Hat', category: 'hat', rarity: 'epic'},
+];

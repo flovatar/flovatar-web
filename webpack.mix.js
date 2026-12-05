@@ -54,6 +54,11 @@ mix.js('resources/js/tx-loader/index.js', 'js/tx-loader.js');
 
 mix.js('resources/js/app.js', 'js/');
 
+// The Portal (one-way Flow -> Solana migration page, PORTAL_ENABLED, docs/PORTAL.md): own script + stylesheet, loaded only
+// by portal.blade.php (the script before app.js: it registers its Alpine component and uses app.js's Alpine + FCL).
+mix.js('resources/js/portal/index.js', 'js/portal.js');
+mix.sass('resources/scss/portal.scss', 'css/');
+
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,
 // a = account-menu admin entry, Stealth::adminEntry).
