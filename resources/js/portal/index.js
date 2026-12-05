@@ -261,6 +261,7 @@ function portal() {
             view.busy = true;
             try {
                 this.setPayer(await solanaAddressOf(def, false), id);
+                this.followAccount(def);
             } catch (e) {
                 this.sol.error = /reject|cancel|denied|closed/i.test(String(e && e.message)) || (e && e.code === 4001)
                     ? 'You closed ' + view.name + '. Try again when you are ready.'
@@ -295,10 +296,24 @@ function portal() {
                 if (!def || !def.provider()) { continue; }
                 try {
                     this.setPayer(await solanaAddressOf(def, true), def.id);
+                    this.followAccount(def);
                     this.afterReconnect();
                 } catch (e) { /* not trusted any more: the holder connects again in step 1 */ }
                 return;
             }
+        },
+        /** The holder switches account inside the wallet: follow it, unless a payment is already under way. */
+        followAccount(def) {
+            const provider = def.provider();
+            if (!provider || typeof provider.on !== 'function' || provider.__portalFollowed) { return; }
+            try {
+                provider.__portalFollowed = true;
+                provider.on('accountChanged', (key) => {
+                    if (this.sol.wallet !== def.id || this.locked) { return; }
+                    const address = key && key.toString ? key.toString() : '';
+                    if (isSolanaAddress(address)) { this.setPayer(address, def.id); } else { this.disconnectSolana(); }
+                });
+            } catch (e) { /* optional */ }
         },
         afterReconnect() {
             if (this.step === 1 && !this.locked) { this.step = 2; }
@@ -988,11 +1003,13 @@ function portal() {
         async loadHistory() {
             const flow = this.flow.addr;
             const solana = this.sol.payer;
+            // crossings sent to another address are filed under that address
+            const other = this.sol.useOther && isSolanaAddress(this.sol.other) && String(this.sol.other).trim() !== solana ? String(this.sol.other).trim() : '';
             if (!this.api || (!flow && !solana)) { this.history = []; this.historyState = 'idle'; return; }
             const token = ++this.historyToken;
             if (!this.history.length) { this.historyState = 'loading'; }
             const ask = (params) => this.api.history(params).then((rows) => ({rows})).catch((error) => ({error}));
-            const answers = await Promise.all([flow ? ask({flow}) : null, solana ? ask({solana}) : null].filter(Boolean));
+            const answers = await Promise.all([flow ? ask({flow}) : null, solana ? ask({solana}) : null, other ? ask({solana: other}) : null].filter(Boolean));
             if (token !== this.historyToken) { return; }
             const good = answers.filter((a) => a.rows);
             if (!good.length) { this.historyState = 'down'; return; }

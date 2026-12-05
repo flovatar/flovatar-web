@@ -302,7 +302,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
             gap: 10px;
             padding: 19px 16px 19px calc(16px + 84px * .42);
         }
-        .pt-gate { margin-right: calc(84px * .42); }
+        .pt-gate { margin-right: calc(84px * .6); }
         .pt-orbit { --chip: calc(var(--gate) * .34); --r: calc(var(--gate) * .78); }
         .pt-orbiter__chip { border-width: 2px; box-shadow: 0 0 0 2px $pit; }
         .pt-world, .pt-gate__ring--dash { display: none; }
@@ -1256,6 +1256,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     display: grid;
     gap: 10px;
     scroll-margin-top: 16px;
+    @media (max-width: #{$desk - 1px}) { scroll-margin-top: 150px; }
 
     h2 { font: 400 24px/1 $f-label; letter-spacing: .08em; color: $peri; }
     .pt-row__state { max-width: none; }
