@@ -11,6 +11,10 @@ const claimLimit = (limit) => {
 // owner and delivers the Flobits to that account, never to anyone else.
 // limit = the batch's compute limit from the planner (planned cost x 1.5, min 1,000): the payer must hold its maximum fee
 // on top of its storage reserve, so a small limit lets low-FLOW wallets claim (9,999 holds back 0.4 FLOW).
+// The public-cap check uses the type FlovatarInbox.withdrawFlovatarComponent borrows (&{FlovatarComponent.CollectionPublic}).
+// Checking &FlovatarComponent.Collection passed for wallets whose Flobit cap is published as
+// &{NonFungibleToken.CollectionPublic, NonFungibleToken.Receiver, ViewResolver.ResolverCollection}: the cap was not
+// republished and the claim panicked "unexpectedly found nil" in FlovatarInbox (mainnet-fork finding, 6 Dec 2026).
 export async function claimFlobitsByIdsTx(ids, owners, claimWallet, limit) {
     return await fcl
         .mutate({
@@ -30,7 +34,7 @@ transaction(ids: [UInt64], owners: [Address], claimWallet: Bool) {
         if account.storage.borrow<&FlovatarComponent.Collection>(from: FlovatarComponent.CollectionStoragePath) == nil {
             account.storage.save<@{NonFungibleToken.Collection}>(<- FlovatarComponent.createEmptyCollection(nftType: Type<@FlovatarComponent.Collection>()), to: FlovatarComponent.CollectionStoragePath)
         }
-        if !account.capabilities.get<&FlovatarComponent.Collection>(FlovatarComponent.CollectionPublicPath).check() {
+        if !account.capabilities.get<&{FlovatarComponent.CollectionPublic}>(FlovatarComponent.CollectionPublicPath).check() {
             account.capabilities.unpublish(FlovatarComponent.CollectionPublicPath)
             account.capabilities.publish(
                 account.capabilities.storage.issue<&FlovatarComponent.Collection>(FlovatarComponent.CollectionStoragePath),

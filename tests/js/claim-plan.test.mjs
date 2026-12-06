@@ -112,6 +112,9 @@ test('claim transaction Cadence: argument order matches the planner output; the 
     assert.match(tx, /FlovatarInbox\.withdrawFlovatarComponent\(id: ids\[i\], address: owners\[i\]\)/);
     assert.match(tx, /limit: claimLimit\(limit\)/);
     assert.match(tx, /export async function claimFlobitsByIdsTx\(ids, owners, claimWallet, limit\)/);
+    // cap check = the type FlovatarInbox borrows; the concrete-type check let interface-published caps through (panic)
+    assert.match(tx, /if !account\.capabilities\.get<&\{FlovatarComponent\.CollectionPublic\}>\(FlovatarComponent\.CollectionPublicPath\)\.check\(\) \{/);
+    assert.doesNotMatch(tx, /capabilities\.get<&FlovatarComponent\.Collection>/);
     assert.match(legacy0(), /limit: 9999/);
     const legacy = fs.readFileSync(path.join(root, 'resources/js/flow/claim-flobits.tx.js'), 'utf8');
     assert.match(legacy, /count < UInt32\(20\)/);
