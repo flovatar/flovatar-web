@@ -59,3 +59,5 @@ Route::domain(SolFub::host())->group(function () {
         Route::post('drafts/{id}/done', [SolFubOperatorController::class, 'done'])->whereNumber('id');
     });
 });
+
+require __DIR__.'/solfub-tools.php';
