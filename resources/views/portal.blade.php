@@ -180,7 +180,7 @@
                             <div class="pt-face" x-show="face.on" x-cloak x-bind:data-face-sdk="face.sdk" x-on:pointerenter="faceWarm()" x-on:focusin="faceWarm()" x-on:touchstart.passive="faceWarm()">
 
                                 <div class="pt-face__pane" x-show="face.stage === 'idle'">
-                                    <p class="pt-p">No wallet needed. Make a Solana account for your Flovatars in a minute: your email, then Face ID.</p>
+                                    <p class="pt-p pt-face__intro">No wallet needed. Make a Solana account for your Flovatars in a minute: your email, then Face ID.</p>
                                     <button type="button" class="pt-facebtn" data-face="create" x-on:click="faceStart()" x-bind:disabled="!face.can || face.busy">
                                         <span class="pt-facebtn__tag">Easiest</span>
                                         {!! $faceIcon !!}

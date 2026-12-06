@@ -859,7 +859,7 @@ function portal() {
                 }
                 if (this.pay.short) {
                     this.add.error = res && res.short
-                        ? 'The tap gave as much test SOL as it can for one account. Send the rest to the address below, then check again.'
+                        ? 'The tap gave as much test SOL as it can for one account. Send the rest to your account address, then check again.'
                         : 'The test SOL is on its way but has not arrived yet. Check again in a moment.';
                 } else {
                     this.add.note = 'Test SOL added to your account.';
@@ -880,7 +880,7 @@ function portal() {
                 await this.checkSol();
                 if (this.pay.short) { this.add.note = 'A purchase can take a few minutes to arrive. This page checks again when you press the button below.'; }
             } catch (e) {
-                this.add.error = e && e.load ? faceMessage(e, 'load') : 'The payment window was closed. Try again, or send SOL to the address below.';
+                this.add.error = e && e.load ? faceMessage(e, 'load') : 'The payment window was closed. Try again, or send SOL to your account address.';
             } finally {
                 this.add.busy = false;
             }

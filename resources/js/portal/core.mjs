@@ -372,9 +372,9 @@ export function faceErrorMessage(error, stage) {
 /** POST /faucet refusal (error code of the service) -> a short sentence. */
 export function faucetErrorMessage(error) {
     const code = String((error && error.message) || '');
-    if (/already_served/.test(code)) { return 'This account already got test SOL in the last 24 hours. Send it devnet SOL from faucet.solana.com (paste the address below), then check again.'; }
-    if (/daily_limit/.test(code)) { return 'The test SOL for today has all been handed out. Get some from faucet.solana.com (paste the address below), then check again.'; }
-    if (/faucet_empty|faucet_disabled/.test(code)) { return 'The test SOL tap is empty right now. Get some from faucet.solana.com (paste the address below), then check again.'; }
+    if (/already_served/.test(code)) { return 'This account already got test SOL in the last 24 hours. Get more from faucet.solana.com (paste your account address there), then check again.'; }
+    if (/daily_limit/.test(code)) { return 'The test SOL for today has all been handed out. Get some from faucet.solana.com (paste your account address there), then check again.'; }
+    if (/faucet_empty|faucet_disabled/.test(code)) { return 'The test SOL tap is empty right now. Get some from faucet.solana.com (paste your account address there), then check again.'; }
     if (/job_not_payable|unknown job/.test(code)) { return 'This price is no longer valid. Go back to step 2 and continue again.'; }
     if (/rate limited/.test(code)) { return 'Too many tries. Wait a minute, then try again.'; }
     return 'The test SOL could not be sent right now. Try again in a moment.';
