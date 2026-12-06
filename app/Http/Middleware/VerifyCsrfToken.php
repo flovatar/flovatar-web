@@ -25,6 +25,10 @@ class VerifyCsrfToken extends Middleware
         'flobot/builder/search',
         // islands: re-read an island from the chain (no user state; the front end treats /api/* as CSRF-exempt)
         'api/islands/*/refresh',
+        // Asteroid Islands on Solana: read-only RPC proxy + broadcast of an already signed islands transaction (no session
+        // state; the signature is the authorisation; App\Services\SolanaIslands\TxGuard)
+        'islands/api/rpc',
+        'islands/api/send',
     ];
 
     /**

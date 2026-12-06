@@ -18,6 +18,8 @@
     <server name="QUEUE_CONNECTION" value="sync"/>
     <server name="SESSION_DRIVER" value="array"/>
     <server name="TELESCOPE_ENABLED" value="false"/>
+    <!-- Solana /islands off unless a test turns it on (tests/Feature/SolanaIslandsTest.php): a dev .env with it on must not change the Flow islands tests -->
+    <server name="SOLANA_ISLANDS" value="false"/>
   </php>
   <source>
     <include>
