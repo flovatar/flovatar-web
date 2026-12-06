@@ -54,6 +54,7 @@
                         </div></div>
                         <span class="connector"></span>
                     </div>
+                    @include('solfub.partials.assistant')
 
                     <div class="fub-shell_panel">
                         <div class="widget-frame">

@@ -23,6 +23,7 @@ import {WALLETS, extensionWallet, faceWallet} from './wallet.mjs';
 import {createDemo, createDemoWallet, DEMO_BUYER} from './mock.mjs';
 import {sha256, hex} from './sha256.mjs';
 import {b58encode} from '../portal/core.mjs';
+import {solfubAssistant} from './assistant/panel.mjs';
 
 const BOOT = window.SOLFUB || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -671,4 +672,5 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('solfubHome', solfubHome);
     window.Alpine.data('solfubStudio', solfubStudio);
     window.Alpine.data('solfubShow', solfubShow);
+    window.Alpine.data('solfubAssistant', (boot) => solfubAssistant(boot, {walletFor: walletById, chain: chainOf, mock: MOCK})); // docs/SOLFUB-ASSISTANT.md
 });
