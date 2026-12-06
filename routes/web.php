@@ -75,6 +75,12 @@ if (config('solana_islands.enabled') && config('solana_islands.host')) {
     Route::domain(config('solana_islands.host'))->group(__DIR__.'/solana-islands.php');
 }
 
+// FUB on Solana (config/solfub.php, docs/SOLANA-FUB.md): host-only (SOLANA_FUB_HOST), off by default. Registered before
+// the Flow FUB routes so that host gets the Solana /fub pages while every other host keeps the Flow ones unchanged.
+if (\App\Support\SolFub::active()) {
+    require __DIR__.'/solfub.php';
+}
+
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');

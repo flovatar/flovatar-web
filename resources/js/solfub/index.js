@@ -1,0 +1,676 @@
+/**
+ * FUB on Solana pages (resources/views/solfub/*, docs/SOLANA-FUB.md). Loaded BEFORE app.js on those pages only; it
+ * registers three Alpine components and uses app.js's Alpine.
+ *
+ *   solfubHome          /fub          FUBs on chain + the signed-in creator's drafts
+ *   solfubStudio(id)    /fub/studio   draft editor -> Commit (creator burns vouchers, binds an island) -> operator sync
+ *                                     -> Publish (creator checks the manifest rebuilt from the program's events against
+ *                                     the draft and signs it with the terms hash) -> manage
+ *   solfubShow(ref)     /fub/{id}     the F.U.N. builder: pick one item per layer, pay ĐUST, mint
+ *
+ * Every chain write is a plain v0 transaction without lookup tables, simulated read-only first, signed by the user's
+ * wallet (Face ID account, Phantom, Solflare, Backpack) and broadcast by this page to the site's cluster (devnet).
+ * `?mock=1` = demo: ./mock.mjs replaces the wallet, the chain and the site API; nothing is signed or sent.
+ */
+import {PublicKey} from '@solana/web3.js';
+import {Buffer} from 'buffer';
+import * as C from './client.mjs';
+import {createChain} from './chain.mjs';
+import {attachmentAccounts, readIslandLink} from './attachment.mjs';
+import {verifyPublish, publishBlockers, opLabel} from './plan.mjs';
+import {createApi} from './api.mjs';
+import {WALLETS, extensionWallet, faceWallet} from './wallet.mjs';
+import {createDemo, createDemoWallet, DEMO_BUYER} from './mock.mjs';
+import {sha256, hex} from './sha256.mjs';
+import {b58encode} from '../portal/core.mjs';
+import {solfubAssistant} from './assistant/panel.mjs';
+
+const BOOT = window.SOLFUB || {};
+const QUERY = new URLSearchParams(window.location.search);
+const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
+const SPEED = Number(QUERY.get('speed')) || 1;
+const DEC = BigInt(BOOT.dustDecimals || 8);
+let UNIT = 1n;
+for (let i = 0n; i < DEC; i++) { UNIT *= 10n; } // (no ** on BigInt: the build transpiles it to Math.pow)
+const STORE = MOCK ? 'flovatar.solfub.demo' : 'flovatar.solfub';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const enc = (s) => new TextEncoder().encode(s);
+
+let demo = null;
+const getDemo = () => (demo ||= createDemo({speed: SPEED}));
+const api = MOCK ? null : createApi();
+const backend = () => (MOCK ? getDemo().api : api);
+let realChain = null;
+const chainOf = () => (MOCK ? getDemo().chain : (realChain ||= createChain({rpc: BOOT.rpc, programId: BOOT.programId, cluster: BOOT.cluster})));
+
+// ------------------------------------------------------------------------------------------------ formatting
+export const fmtDust = (units) => {
+    const u = BigInt(units || 0);
+    const whole = u / UNIT, frac = u % UNIT;
+    const f = frac ? '.' + frac.toString().padStart(Number(DEC), '0').replace(/0+$/, '').slice(0, 4) : '';
+    return 'Đ' + whole.toLocaleString('en-US') + f;
+};
+const fmtBytes = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B');
+const short = (a) => (a ? String(a).slice(0, 4) + '…' + String(a).slice(-4) : '');
+const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
+function explorerTx(sig) {
+    if (!sig || /^demo/.test(sig)) { return null; }
+    const cl = BOOT.cluster === 'localnet' ? 'custom&customUrl=' + encodeURIComponent(BOOT.rpc) : BOOT.cluster;
+    return (BOOT.explorer || 'https://explorer.solana.com') + '/tx/' + sig + '?cluster=' + cl;
+}
+function explorerAddr(a) {
+    if (!a || MOCK) { return null; }
+    const cl = BOOT.cluster === 'localnet' ? 'custom&customUrl=' + encodeURIComponent(BOOT.rpc) : BOOT.cluster;
+    return (BOOT.explorer || 'https://explorer.solana.com') + '/address/' + a + '?cluster=' + cl;
+}
+const artUrl = (sha) => '/fub-content/sol/item/' + sha + '.svg';
+const composeUrl = (hashes) => '/fub-content/sol/compose.svg?h=' + hashes.join(',');
+function errText(e) {
+    const pe = C.programError(e && (e.logs || e.err || e.message || e));
+    if (pe) { return pe.text; }
+    const m = String((e && e.message) || e || 'Something went wrong');
+    if (/User rejected|rejected the request|cancell?ed|denied/i.test(m)) { return 'You cancelled in your wallet. Nothing was sent.'; }
+    if (/insufficient lamports|Attempt to debit an account but found no record of a prior credit|insufficient funds for (fee|rent)/i.test(m)) { return 'Not enough SOL in this wallet for the network fee and storage (rent). Add some devnet SOL and try again.'; }
+    if (/Blockhash not found|block height exceeded/i.test(m)) { return 'The transaction expired before it landed. Please try again.'; }
+    return m.length > 240 ? m.slice(0, 240) + '…' : m;
+}
+function store() { try { return JSON.parse(window.localStorage.getItem(STORE) || '{}') || {}; } catch (e) { return {}; } }
+function remember(patch) { try { window.localStorage.setItem(STORE, JSON.stringify({...store(), ...patch})); } catch (e) { /* private mode */ } }
+
+// ------------------------------------------------------------------------------------------------ wallet mixin
+const faceDef = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null;
+const walletInstances = {};
+function walletById(id) {
+    if (walletInstances[id]) { return walletInstances[id]; }
+    if (id === 'demo') { return (walletInstances.demo = createDemoWallet({speed: SPEED})); }
+    if (id === 'privy') { return (walletInstances.privy = faceWallet(faceDef, BOOT.cluster === 'localnet' ? 'devnet' : BOOT.cluster)); }
+    const def = WALLETS.find((w) => w.id === id);
+    return (walletInstances[id] = extensionWallet(def));
+}
+
+/** copy the mixin's property descriptors (getters stay getters) under the component's own keys */
+function withWallet(obj) {
+    const mix = Object.getOwnPropertyDescriptors(walletMixin());
+    for (const k of Object.keys(mix)) { if (!(k in obj)) { Object.defineProperty(obj, k, mix[k]); } }
+    return obj;
+}
+
+function walletMixin() {
+    return {
+        MOCK, BOOT, fmtDust, fmtBytes, short, pct, explorerTx, explorerAddr, artUrl,
+        wallet: null,          // {id, name, address}
+        signedIn: null,        // server session wallet (studio only)
+        walletOpen: false, walletBusy: '', walletError: '',
+        face: {can: !!faceDef || MOCK, stage: '', email: '', code: '', busy: ''},
+        get walletChoices() {
+            if (MOCK) { return [{id: 'demo', name: 'Demo wallet', available: true}]; }
+            return WALLETS.map((w) => ({id: w.id, name: w.name, available: !!w.provider(), site: w.site, deeplink: w.deeplink ? w.deeplink(window.location.href) : null}));
+        },
+        openWallets() { this.walletError = ''; this.walletOpen = true; },
+        async connectWith(id) {
+            this.walletError = '';
+            this.walletBusy = 'Connecting…';
+            try {
+                const w = walletById(id);
+                const address = await w.connect();
+                this.wallet = {id, name: w.name, address};
+                remember({wallet: id});
+                this.walletOpen = false;
+                if (w.onChange) { w.onChange((a) => { if (a && this.wallet && a !== this.wallet.address) { this.wallet = {...this.wallet, address: a}; this.onWalletChanged && this.onWalletChanged(); } }); }
+                this.onWalletChanged && this.onWalletChanged();
+            } catch (e) {
+                this.walletError = errText(e);
+            } finally {
+                this.walletBusy = '';
+            }
+        },
+        // Face ID account: email -> code typed here -> passkey -> Solana account (portal package)
+        async faceStart() { this.face.stage = 'email'; this.walletError = ''; try { await walletById('privy').load(); } catch (e) { this.walletError = 'The Face ID account is not available right now.'; } },
+        async faceSend() {
+            this.face.busy = 'Sending the code…';
+            try { await walletById('privy').sendCode(this.face.email.trim()); this.face.stage = 'code'; } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+        },
+        async faceVerify() {
+            this.face.busy = 'Checking…';
+            try {
+                const r = await walletById('privy').verifyCode(this.face.code.trim());
+                this.face.stage = r.hasPasskey ? '' : 'passkey';
+                if (r.hasPasskey) { await this.connectWith('privy'); }
+            } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+        },
+        async faceSavePasskey() {
+            this.face.busy = 'Waiting for Face ID…';
+            try { await walletById('privy').savePasskey(); this.face.stage = ''; await this.connectWith('privy'); } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+        },
+        async facePasskey() {
+            this.face.busy = 'Waiting for Face ID…';
+            try { await walletById('privy').signInWithPasskey(); await this.connectWith('privy'); } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+        },
+        async restoreWallet() {
+            const last = store().wallet;
+            if (MOCK) { return; }
+            if (last === 'privy' && faceDef) { try { const s = await walletById('privy').restore(); if (s && s.address) { await this.connectWith('privy'); } } catch (e) { /* stays signed out */ } return; }
+            const def = WALLETS.find((w) => w.id === last);
+            if (def && def.provider() && def.provider().isConnected) { await this.connectWith(last); }
+        },
+        async disconnectWallet() {
+            if (this.wallet) { await walletById(this.wallet.id).disconnect(); }
+            this.wallet = null;
+            remember({wallet: null});
+        },
+        /** read-only simulation first, then the wallet signs, then this page broadcasts */
+        async signAndSend(tx, what) {
+            const chain = chainOf();
+            const sim = await chain.simulate(tx);
+            if (sim.err) {
+                const pe = C.programError(sim.logs) || C.programError(sim.err);
+                const raw = JSON.stringify(sim.err);
+                if (/AccountNotFound|InsufficientFundsForRent|insufficient/i.test(raw + sim.logs.join(' '))) { throw new Error('Not enough SOL in this wallet for the network fee and storage (rent). Add some devnet SOL and try again.'); }
+                throw new Error(pe ? pe.text : (what + ' would fail on chain: ' + raw));
+            }
+            this.walletBusy = 'Confirm in your wallet…';
+            const wire = await walletById(this.wallet.id).signTransaction(tx);
+            this.walletBusy = 'Sending to Solana ' + (BOOT.cluster || '') + '…';
+            try { return await chain.sendSigned(wire); } finally { this.walletBusy = ''; }
+        },
+    };
+}
+
+// ------------------------------------------------------------------------------------------------ home
+function solfubHome() {
+    return withWallet({
+        loading: true, error: '', fubs: [], drafts: null, newName: '', config: null,
+        async init() {
+            try {
+                if (MOCK) {
+                    await seedPublishedDemo();
+                    this.fubs = [{id: 1, address: getDemo().db.chain.fub, name: 'Orbit Pets', status: 'open', tier: 'common', minted: getDemo().db.chain.f.minted, maxSupply: 300, items: 6, layers: 3}];
+                } else {
+                    this.config = await chainOf().config();
+                    this.fubs = await chainOf().listFubs();
+                }
+            } catch (e) { this.error = 'Could not read the FUB program on Solana ' + (BOOT.cluster || '') + ': ' + errText(e); }
+            this.loading = false;
+            if (!MOCK) {
+                try { const me = await api.me(); this.signedIn = me.wallet; if (me.wallet) { this.drafts = (await api.drafts()).drafts; } } catch (e) { /* signed out */ }
+            }
+        },
+        statusLabel: (s) => ({building: 'Under construction', open: 'Open', paused: 'Paused', closed: 'Closed'})[s] || s,
+    });
+}
+
+// ------------------------------------------------------------------------------------------------ studio
+function solfubStudio(draftId) {
+    return withWallet({
+        id: Number(draftId) || 0, lastSig: null, d: null, loading: false, error: '', notice: '', busy: '', tab: 'layers', drafts: [], newName: '',
+        newLayer: {name: '', required: true}, formOpen: false, form: {}, formFile: null, picks: {}, dlg: null,
+        assets: null, selVouchers: [], island: '', config: null,
+        check: null, terms: false, termsOk: false, poll: null, ops: [],
+
+        async init() {
+            this.termsOk = BOOT.terms && hex(sha256(enc(BOOT.terms.text))) === BOOT.terms.hash;
+            if (MOCK) {
+                await this.connectWith('demo');
+                return;
+            }
+            try { const me = await api.me(); this.signedIn = me.wallet; } catch (e) { this.signedIn = null; }
+            await this.restoreWallet();
+            if (this.signedIn) { await this.afterSignIn(); }
+        },
+        onWalletChanged() {
+            if (MOCK) { this.signedIn = this.wallet.address; this.afterSignIn(); return; }
+            if (this.signedIn && this.wallet && this.signedIn !== this.wallet.address) { this.signedIn = null; this.d = null; }
+        },
+        get needsSignIn() { return !MOCK && this.wallet && this.signedIn !== this.wallet.address; },
+        async signIn() {
+            this.error = '';
+            this.walletBusy = 'Sign the message in your wallet (free, no transaction)…';
+            try {
+                const c = await api.challenge(this.wallet.address);
+                const sig = await walletById(this.wallet.id).signMessage(enc(c.message));
+                await api.verify(this.wallet.address, b58encode(sig));
+                this.signedIn = this.wallet.address;
+                await this.afterSignIn();
+            } catch (e) { this.error = errText(e); } finally { this.walletBusy = ''; }
+        },
+        async signOut() { if (!MOCK) { await api.logout().catch(() => {}); } this.signedIn = null; this.d = null; await this.disconnectWallet(); },
+        async afterSignIn() {
+            if (this.id) { await this.load(); return; }
+            try { this.drafts = (await backend().drafts()).drafts; } catch (e) { this.error = errText(e); }
+        },
+        async createDraft() {
+            const name = (this.newName || '').trim() || 'My FUB';
+            await this.run('Creating your draft…', async () => {
+                const d = await backend().create(name);
+                if (MOCK) { this.id = d.id; this.setDraft(d); return; }
+                window.location.href = '/fub/studio/' + d.id;
+            });
+        },
+        async load() {
+            this.loading = true;
+            try { this.setDraft(await backend().show(this.id)); } catch (e) { this.error = errText(e); }
+            this.loading = false;
+        },
+        setDraft(d) {
+            this.d = d;
+            for (const l of d.layers) {
+                if (!d.items.some((i) => i.id === this.picks[l.key] && i.layer === l.key)) {
+                    const first = d.items.find((i) => i.layer === l.key);
+                    this.picks[l.key] = first ? first.id : null;
+                }
+            }
+            if (d.fub && (d.syncState === 'pending' || d.syncState === 'running')) { this.startPoll(); }
+        },
+        startPoll() {
+            if (this.poll || MOCK) { return; }
+            this.poll = setInterval(async () => {
+                try {
+                    const d = await backend().show(this.id);
+                    this.setDraft(d);
+                    if (d.syncState === 'idle' || d.syncState === 'error') { clearInterval(this.poll); this.poll = null; }
+                } catch (e) { /* keep polling */ }
+            }, 5000);
+        },
+        async run(label, fn) {
+            this.error = ''; this.notice = ''; this.busy = label;
+            try { return await fn(); } catch (e) { this.error = errText(e); return null; } finally { this.busy = ''; }
+        },
+        // ---- state
+        get committed() { return !!(this.d && this.d.fub); },
+        get published() { return !!(this.d && this.d.status === 'published'); },
+        get budget() { return this.d ? this.d.budget : {}; },
+        itemsOf(key) { return this.d ? this.d.items.filter((i) => i.layer === key) : []; },
+        itemImg(it) { return MOCK ? it.img : artUrl(it.sha256); },
+        get previewUrl() {
+            if (!this.d) { return ''; }
+            const hs = this.d.layers.map((l) => this.d.items.find((i) => i.id === this.picks[l.key])).filter(Boolean);
+            if (MOCK) { return hs.length ? hs[hs.length - 1].img : ''; }
+            return hs.length ? composeUrl(hs.map((i) => i.sha256)) : '';
+        },
+        get previewLayers() { return this.d ? this.d.layers.map((l) => this.d.items.find((i) => i.id === this.picks[l.key])).filter(Boolean) : []; },
+        pick(l, it) { this.picks[l.key] = this.picks[l.key] === it.id && !l.required ? null : it.id; },
+        shuffle() { for (const l of this.d.layers) { const xs = this.itemsOf(l.key); this.picks[l.key] = xs.length ? xs[Math.floor(Math.random() * xs.length)].id : null; } },
+        // ---- in-page confirm
+        ask(o) { return new Promise((resolve) => { this.dlg = {...o, resolve}; }); },
+        dlgClose(v) { const r = this.dlg && this.dlg.resolve; this.dlg = null; if (r) { r(v); } },
+        // ---- editing
+        async saveSettings(patch) { await this.run('Saving…', async () => this.setDraft(await backend().patch(this.id, patch))); },
+        async addLayer() {
+            if (!this.newLayer.name.trim()) { return; }
+            await this.run('Adding layer…', async () => { this.setDraft(await backend().addLayer(this.id, {name: this.newLayer.name.trim(), required: this.newLayer.required})); this.newLayer.name = ''; });
+        },
+        async moveLayer(i, dir) {
+            const keys = this.d.layers.map((l) => l.key);
+            const j = i + dir;
+            if (j < 0 || j >= keys.length) { return; }
+            [keys[i], keys[j]] = [keys[j], keys[i]];
+            await this.run('Reordering…', async () => this.setDraft(MOCK ? await backend().moveLayer(this.id, this.d.layers[i].key, dir) : await api.reorder(this.id, keys)));
+        },
+        async toggleRequired(l) { if (MOCK) { l.required = !l.required; return; } await this.run('Saving…', async () => this.setDraft(await api.updateLayer(this.id, l.key, {required: !l.required}))); },
+        async deleteLayer(l) {
+            if (!(await this.ask({title: 'Delete layer?', body: 'Delete “' + l.name + '” and its ' + this.itemsOf(l.key).length + ' item(s)?', ok: 'Delete', danger: true}))) { return; }
+            await this.run('Deleting…', async () => this.setDraft(await backend().deleteLayer(this.id, l.key)));
+        },
+        openItem(it, layerKey) {
+            this.formFile = null;
+            this.form = it ? {id: it.id, layer: it.layer, name: it.name, description: it.description, rarity: it.rarity, price: it.price, max_mint: it.maxMint || '', curve_bps: it.curveBps || 0,
+                price_cap: it.priceCap || '', large: it.large, supply: it.curveBps ? 'curve' : (it.maxMint ? 'capped' : 'unlimited')}
+                : {id: null, layer: layerKey, name: '', description: '', rarity: 'common', price: 5, max_mint: '', curve_bps: 0, price_cap: '', large: false, supply: 'unlimited'};
+            this.formOpen = true;
+        },
+        pickFile(ev) { this.formFile = ev.target.files && ev.target.files[0] ? ev.target.files[0] : null; },
+        async saveItem() {
+            const f = {...this.form};
+            if (f.supply === 'unlimited') { f.max_mint = 0; f.curve_bps = 0; f.price_cap = 0; }
+            if (f.supply === 'capped') { f.curve_bps = 0; f.price_cap = 0; }
+            if (!f.id && !this.formFile && !MOCK) { this.error = 'Pick an SVG file for the new item.'; return; }
+            await this.run('Saving item…', async () => { this.setDraft(await backend().saveItem(this.id, f, this.formFile)); this.formOpen = false; });
+        },
+        async deleteItem(it) {
+            if (!(await this.ask({title: 'Delete item?', body: 'Delete “' + it.name + '”?', ok: 'Delete', danger: true}))) { return; }
+            await this.run('Deleting…', async () => this.setDraft(await backend().deleteItem(this.id, it.id)));
+        },
+        // ---- commit
+        async openCommit() {
+            this.tab = 'commit';
+            if (this.assets || !this.wallet) { return; }
+            await this.run('Reading your vouchers and islands on Solana…', async () => {
+                this.config = await chainOf().config();
+                this.assets = await chainOf().walletAssets(this.wallet.address);
+                const free = this.assets.islands.find((i) => i.free);
+                this.island = free ? free.address : '';
+            });
+        },
+        toggleVoucher(a) {
+            const i = this.selVouchers.indexOf(a);
+            if (i >= 0) { this.selVouchers.splice(i, 1); } else if (this.selVouchers.length < C.LIMITS.maxVouchers) { this.selVouchers.push(a); }
+        },
+        get capacity() {
+            const vs = (this.assets ? this.assets.vouchers : []).filter((v) => this.selVouchers.includes(v.address));
+            const counts = [0, 1, 2].map((t) => vs.filter((v) => C.TIER.indexOf(v.rarity) === t).length);
+            const slots = counts.reduce((s, n, t) => s + n * C.LIMITS.slotsPerVoucher[t], 0);
+            const mints = counts.reduce((s, n, t) => s + n * C.LIMITS.mintsPerVoucher[t], 0);
+            const tier = slots < 125 ? 0 : slots < 625 ? 1 : 2;
+            return {slots, mints, tier: C.TIER[tier], layers: C.LIMITS.maxLayers[tier], txs: vs.length > C.LIMITS.commitVouchersPerTx ? 2 : 1};
+        },
+        async commit() {
+            const isl = this.assets.islands.find((i) => i.address === this.island);
+            if (!isl || !this.selVouchers.length) { return; }
+            const ok = await this.ask({title: 'Commit and burn?', body: 'Burn ' + this.selVouchers.length + ' voucher(s) and put your FUB building on ' + isl.name + '.',
+                warn: 'This is permanent: the vouchers are burned and the building stays on this island for good, even if you sell it. One FUB per island.', ok: 'Commit and burn', danger: true});
+            if (!ok) { return; }
+            await this.run('Committing…', async () => {
+                let fub, signature;
+                if (MOCK) {
+                    ({fub, signature} = await getDemo().chain.commit({creator: this.wallet.address, islandAddr: isl.address, voucherAddrs: this.selVouchers, name: this.d.name}));
+                } else {
+                    const cfg = this.config = await chainOf().config(true);
+                    if (cfg.paused & C.PAUSE.COMMIT) { throw new Error('Commits are paused on chain right now.'); }
+                    const requireLink = BOOT.cluster === 'devnet' || cfg.islandLayout.attachCpi;
+                    let attach;
+                    if (requireLink) {
+                        if (!cfg.islandLayout.attachCpi) { throw new Error('Permanent Island linking is not enabled. No vouchers were burned.'); }
+                        if (!cfg.operators.some(k => !k.equals(PublicKey.default))) { throw new Error('No draft operator is registered. No vouchers were burned.'); }
+                        const stateKey = C.islandStatePda(isl.address, cfg.islandProgram);
+                        const [ic, state] = await Promise.all([chainOf().islandsConfig(true), chainOf().conn.getAccountInfo(stateKey)]);
+                        attach = attachmentAccounts(BOOT.programId, cfg, ic, isl.address, state);
+                    }
+                    const txCfg = chainOf().txCfg(cfg);
+                    const first = this.selVouchers.slice(0, C.LIMITS.commitVouchersPerTx).map((a) => new PublicKey(a));
+                    const rest = this.selVouchers.slice(C.LIMITS.commitVouchersPerTx).map((a) => new PublicKey(a));
+                    const tx = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubCommitIx(txCfg, this.wallet.address, isl.address, isl.state, first, this.d.name, attach)], C.CU.commit(first.length));
+                    C.assertFits(tx);
+                    signature = await this.signAndSend(tx, 'The commit');
+                    fub = C.fubPda(isl.address, BOOT.programId).toBase58();
+                    if (requireLink) {
+                        this.lastSig = signature;
+                        const s = await chainOf().conn.getAccountInfo(C.islandStatePda(isl.address, cfg.islandProgram));
+                        const link = readIslandLink(cfg.islandProgram, isl.address, s);
+                        if (link.fub.toBase58() !== fub) { throw new Error('Commit submitted. Island link not verified yet; keep the signature and do not burn again.'); }
+                    }
+                    if (rest.length) {
+                        // Persist the successful permanent commit before a second, separately rejectable wallet prompt.
+                        this.setDraft(await backend().linkCommit(this.id, {fub, signature, island: isl.address}));
+                        this.busy = 'Absorbing the other ' + rest.length + ' voucher(s)…';
+                        const tx2 = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubAbsorbIx(txCfg, this.wallet.address, fub, rest)], C.CU.absorb(rest.length));
+                        C.assertFits(tx2);
+                        await this.signAndSend(tx2, 'The absorb');
+                    }
+                }
+                this.notice = 'Committed on chain. Your FUB building now stands on ' + isl.name + '.';
+                this.lastSig = signature;
+                let d = null;
+                for (let i = 0; i < 6 && !d; i++) {
+                    try { d = await backend().linkCommit(this.id, {fub, signature, island: isl.address}); } catch (e) { if (i === 5) { throw e; } await sleep(2500); }
+                }
+                this.setDraft(d);
+                this.tab = 'sync';
+                if (MOCK) { await this.requestSync(); }
+            });
+        },
+        // ---- operator sync
+        async requestSync() {
+            await this.run('Asking the operator to write your draft…', async () => {
+                if (MOCK) {
+                    this.ops = [];
+                    this.setDraft({...this.d, syncState: 'running'});
+                    this.setDraft(await getDemo().api.requestSync(this.id, (op) => { this.ops.unshift({label: opLabel(op), ok: true, signature: 'demo'}); }));
+                    return;
+                }
+                this.setDraft(await api.requestSync(this.id));
+                this.startPoll();
+            });
+            if (!MOCK) { try { this.config = this.config || await chainOf().config(); } catch (e) { /* shown elsewhere */ } }
+        },
+        get operatorCount() { return this.config ? (MOCK ? 1 : this.config.operators.length) : null; },
+        get syncLog() { return MOCK ? this.ops : (this.d ? this.d.log || [] : []); },
+        // ---- publish: rebuild the manifest from the program's events, compare with the draft, sign it with the terms hash
+        async preflight() {
+            this.tab = 'publish';
+            this.check = null;
+            await this.run('Checking your FUB on chain…', async () => {
+                const d = await backend().show(this.id);
+                this.setDraft(d);
+                const chain = chainOf();
+                const st = MOCK ? await chain.fub() : await chain.fub(d.fub);
+                if (!st) { throw new Error('The FUB account was not found on chain.'); }
+                const events = MOCK ? st.events : await chain.manifestEvents(d.fub);
+                const v = verifyPublish(d.operatorDoc, st, events);
+                const blockers = [...publishBlockers(st.f)];
+                if (d.syncState !== 'idle') { blockers.unshift('Your latest changes are not on chain yet (' + d.syncState + ').'); }
+                if (!this.termsOk) { blockers.push('The creator terms on this page do not match their hash. Reload the page.'); }
+                this.check = {...v, blockers, manifestOnChain: Buffer.from(st.f.manifest).toString('hex'), items: st.f.items, layers: st.f.layers.length,
+                    heaviest: C.heaviest(st.f), cap: C.composedCap(st.f), tier: st.f.tier,
+                    opsText: v.ops.map((o) => describe(o, d))};
+            });
+        },
+        get canPublish() { return this.check && this.check.ok && !this.check.blockers.length && this.terms && this.check.manifest === this.check.manifestOnChain; },
+        async publish() {
+            if (!this.canPublish) { return; }
+            const ok = await this.ask({title: 'Publish for good?', body: 'You sign manifest ' + this.check.manifest.slice(0, 16) + '… and the creator terms. Minting opens right after.',
+                warn: 'Publishing is final: published items, prices, supply rules and the layer order can never change.', ok: 'Sign and publish'});
+            if (!ok) { return; }
+            await this.run('Publishing…', async () => {
+                let signature;
+                if (MOCK) {
+                    ({signature} = await getDemo().chain.publish({expectedManifest: this.check.manifest}));
+                } else {
+                    const cfg = await chainOf().config(true);
+                    const tx = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(),
+                        [C.fubPublishIx(chainOf().txCfg(cfg), this.wallet.address, this.d.fub, Buffer.from(this.check.manifest, 'hex'), Buffer.from(BOOT.terms.hash, 'hex'))], C.CU.publish);
+                    C.assertFits(tx);
+                    signature = await this.signAndSend(tx, 'Publishing');
+                }
+                this.lastSig = signature;
+                let d = null;
+                for (let i = 0; i < 6 && !d; i++) {
+                    try { d = await backend().linkPublish(this.id, {signature}); } catch (e) { if (i === 5) { throw e; } await sleep(2500); }
+                }
+                this.setDraft(d);
+                this.notice = 'Published! Minting is open.';
+                this.tab = 'manage';
+            });
+        },
+        // ---- manage (creator powers that need only the creator's signature)
+        async creatorAction(kind) {
+            const labels = {pause: 'Pause minting', resume: 'Resume minting', close: 'Close for good'};
+            if (kind === 'close' && !(await this.ask({title: 'Close for good?', body: 'No more F.U.N.s can be minted, ever.', ok: 'Close', danger: true}))) { return; }
+            await this.run(labels[kind] + '…', async () => {
+                if (MOCK) { this.notice = labels[kind] + ' (demo).'; return; }
+                const cfg = await chainOf().config();
+                const ix = {pause: C.fubPauseIx, resume: C.fubResumeIx, close: C.fubCloseIx}[kind](chainOf().txCfg(cfg), this.wallet.address, this.d.fub);
+                const sig = await this.signAndSend(C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [ix]), labels[kind]);
+                this.lastSig = sig;
+                this.notice = labels[kind] + ': done.';
+            });
+        },
+        async commitAdditions() {
+            await this.run('Checking the new items on chain…', async () => {
+                const d = await backend().show(this.id);
+                const st = await chainOf().fub(d.fub);
+                if (!st.f.staged) { throw new Error('There are no new items on chain to make live.'); }
+                const v = verifyPublish(d.operatorDoc, st, await chainOf().manifestEvents(d.fub));
+                if (!v.ok) { throw new Error(v.problems.join(' ')); }
+                const chunks = [...new Set(st.records.map((r, i) => (r.state === 2 ? Math.floor(i / C.ITEMS_PER_CHUNK) : -1)).filter((c) => c >= 0))];
+                const cfg = await chainOf().config();
+                const tx = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubCommitAdditionsIx(chainOf().txCfg(cfg), this.wallet.address, d.fub, Buffer.from(v.pending, 'hex'), chunks)]);
+                C.assertFits(tx);
+                this.lastSig = await this.signAndSend(tx, 'Making the new items live');
+                this.setDraft(await api.linkAdditions(this.id));
+                this.notice = 'The new items are live.';
+            });
+        },
+    });
+}
+
+/** one manifest op in words for the publish review */
+function describe(o, d) {
+    const item = (id) => (d.operatorDoc.items.find((i) => Number(i.chainItemId) === Number(id)) || {}).name || ('item #' + id);
+    switch (o.op) {
+    case 'commit': return 'Commit: ' + o.vouchers + ' voucher(s), ' + o.slots + ' slots, ' + o.mintCap + ' mints, name “' + o.name + '”';
+    case 'island': return 'Island ' + short(o.island);
+    case 'absorb': return 'Absorb ' + o.added + ' voucher(s): ' + o.slots + ' slots';
+    case 'info': return 'Name “' + o.name + '” + description ' + o.infoHash.slice(0, 8) + '…';
+    case 'layers': return 'Layers: ' + o.layers.map((l) => l.key + (l.required ? '' : ' (optional)')).join(', ');
+    case 'options': return 'Royalty ' + o.royaltyBps / 100 + ' %, ' + (o.unique ? 'every F.U.N. unique' : 'repeats allowed') + ', max ' + o.maxSupply + ', licence ' + o.license;
+    case 'put': case 'replace': return (o.op === 'put' ? 'Item ' : 'Update ') + '#' + o.item + ' ' + item(o.item) + ': ' + fmtDust(o.price) + ', ' + fmtBytes(o.size) + ', art ' + o.sha256.slice(0, 8) + '…' + (o.pending ? ' (new, not live yet)' : '');
+    case 'remove': return 'Remove #' + o.item;
+    case 'royalty': return 'Royalty lowered to ' + o.royaltyBps / 100 + ' %';
+    default: return o.op;
+    }
+}
+
+/** ?mock=1 on /fub/<id> and /fub: a demo FUB that is already published */
+async function seedPublishedDemo() {
+    const dm = getDemo();
+    if (dm.db.chain) { return; }
+    const d = dm.seedDraft('Orbit Pets');
+    const isl = (await dm.chain.walletAssets()).islands[0];
+    const {fub, signature} = await dm.chain.commit({islandAddr: isl.address, voucherAddrs: [(await dm.chain.walletAssets()).vouchers[0].address], name: d.name});
+    await dm.api.linkCommit(d.id, {fub, signature});
+    await dm.api.requestSync(d.id);
+    await dm.chain.publish({expectedManifest: Buffer.from(dm.db.chain.f.manifest).toString('hex')});
+    await dm.api.linkPublish(d.id);
+}
+
+// ------------------------------------------------------------------------------------------------ builder + mint
+/** plain (non-reactive) copy of the FUB header for the template */
+function plainFub(f) {
+    return {id: Number(f.id), status: f.status, statusCode: f.statusCode, suspended: f.suspended, tier: f.tier, unique: f.unique, minted: f.minted, maxSupply: f.maxSupply,
+        royaltyBps: f.royaltyBps, creator: f.creator.toBase58(), payout: f.payout.toBase58(), layerCount: f.layerCount};
+}
+
+function solfubShow(ref) {
+    let raw = null; // chain state (Buffers, PublicKeys) stays outside Alpine's reactive proxies
+    return withWallet({
+        ref: String(ref), address: null, st: null, layers: [], meta: null, config: null, loading: true, error: '', notice: '', picks: {}, busy: '',
+        dust: null, lamports: null, minted: null, lastSig: null, payoutReady: true,
+        async init() {
+            await this.load();
+            if (MOCK) { await this.connectWith('demo'); } else { await this.restoreWallet(); }
+        },
+        async load() {
+            this.loading = true; this.error = '';
+            try {
+                if (MOCK) {
+                    await seedPublishedDemo();
+                    raw = await getDemo().chain.fub();
+                    this.address = raw.fub;
+                    const d = getDemo().db.drafts[0];
+                    this.meta = {known: true, name: d.name, description: d.description, layers: d.layers, items: Object.fromEntries(d.items.filter((i) => i.chainItemId !== null).map((i) => [String(i.chainItemId), {name: i.name, img: i.img}]))};
+                    this.config = await getDemo().chain.config();
+                } else {
+                    const chain = chainOf();
+                    this.config = await chain.config();
+                    this.address = /^[0-9]+$/.test(this.ref) ? await chain.fubAddressById(this.ref) : this.ref;
+                    if (!this.address) { throw new Error('There is no FUB #' + this.ref + ' on Solana ' + BOOT.cluster + ' yet.'); }
+                    raw = await chain.fub(this.address);
+                    if (!raw) { throw new Error('FUB not found on chain.'); }
+                    this.meta = await api.meta(this.address);
+                    this.payoutReady = (await chain.dustOf(raw.f.payout)).exists;
+                }
+                this.layers = this.buildLayers();
+                this.st = plainFub(raw.f);
+                for (const l of this.layers) {
+                    if (this.picks[l.key] === undefined || !l.items.some((i) => i.id === this.picks[l.key])) { this.picks[l.key] = l.required && l.items.length ? l.items[0].id : null; }
+                }
+            } catch (e) { this.error = errText(e); }
+            this.loading = false;
+        },
+        onWalletChanged() { this.refreshBalance(); },
+        async refreshBalance() {
+            if (!this.wallet) { return; }
+            if (MOCK) { this.dust = BigInt(getDemo().db.dust) * UNIT; this.lamports = 5e8; return; }
+            try {
+                const [d, l] = await Promise.all([chainOf().dustOf(this.wallet.address), chainOf().conn.getBalance(new PublicKey(this.wallet.address))]);
+                this.dust = d.amount; this.lamports = l;
+            } catch (e) { /* shown on mint */ }
+        },
+        get f() { return this.st; },
+        get name() { return (this.meta && this.meta.known && this.meta.name) || (this.f ? this.f.name : ''); },
+        buildLayers() {
+            const names = {};
+            ((this.meta && this.meta.layers) || []).forEach((l) => { names[l.key] = l.name; });
+            return raw.f.layers.map((l) => ({
+                key: l.key, name: names[l.key] || l.key, required: l.required, z: l.z,
+                items: raw.records.map((r, id) => ({r, id})).filter(({r}) => r.layer === l.slot && C.isLive(raw.f, r) && r.state !== 3).map(({r, id}) => {
+                    const m = (this.meta && this.meta.items && this.meta.items[String(id)]) || {};
+                    return {id, name: m.name || ('Item #' + id), price: r.price.toString(), minted: r.minted, cap: r.cap, soldOut: r.cap > 0 && r.minted >= r.cap,
+                        suspended: !!(r.flags & 4), ai: !!(r.flags & 2), sha: Buffer.from(r.sha256).toString('hex'), img: m.img || artUrl(Buffer.from(r.sha256).toString('hex'))};
+                }),
+            }));
+        },
+        pick(l, it) { if (it.soldOut || it.suspended) { return; } this.picks[l.key] = this.picks[l.key] === it.id && !l.required ? null : it.id; },
+        shuffle() { for (const l of this.layers) { const xs = l.items.filter((i) => !i.soldOut && !i.suspended); this.picks[l.key] = xs.length && (l.required || Math.random() < 0.7) ? xs[Math.floor(Math.random() * xs.length)].id : null; } },
+        get chosen() { return this.layers.map((l) => l.items.find((i) => i.id === this.picks[l.key])).filter(Boolean); },
+        get pickIds() { return this.chosen.map((i) => i.id); },
+        get quote() { return this.chosen.reduce((s, i) => s + BigInt(i.price), 0n); },
+        get previewUrl() {
+            if (!this.chosen.length) { return ''; }
+            if (MOCK) { return this.chosen[this.chosen.length - 1].img; }
+            return composeUrl(this.chosen.map((i) => i.sha));
+        },
+        get problems() {
+            const out = [];
+            if (!this.f) { return out; }
+            if (this.f.status === 'building') { out.push('This FUB is under construction: minting opens when its creator publishes it.'); }
+            if (this.f.status === 'paused') { out.push('Minting is paused by the creator.'); }
+            if (this.f.status === 'closed') { out.push('This FUB is closed: no more F.U.N.s.'); }
+            if (this.f.suspended) { out.push('This FUB is suspended.'); }
+            if (this.f.minted >= this.f.maxSupply && this.f.status !== 'building') { out.push('Sold out.'); }
+            if (this.config && (this.config.paused & C.PAUSE.MINT)) { out.push('Minting is paused on chain right now.'); }
+            if (!this.payoutReady) { out.push('The creator’s payout wallet has no ĐUST account yet, so mints are not possible right now.'); }
+            for (const l of this.layers) { if (l.required && !this.picks[l.key]) { out.push('Pick an item for “' + l.name + '”.'); } }
+            return out;
+        },
+        get balanceProblem() {
+            if (!this.wallet || this.dust === null) { return ''; }
+            if (this.dust < this.quote) { return 'You have ' + fmtDust(this.dust) + ': not enough ĐUST for ' + fmtDust(this.quote) + '.'; }
+            if (this.lamports !== null && this.lamports < 6000000) { return 'You need about 0.006 SOL for the network fee and the new F.U.N.’s storage.'; }
+            return '';
+        },
+        async mint() {
+            if (this.problems.length) { return; }
+            if (!this.wallet) { this.openWallets(); return; }
+            this.error = ''; this.notice = ''; this.busy = 'Preparing your F.U.N.…';
+            try {
+                await this.refreshBalance();
+                if (this.balanceProblem) { throw new Error(this.balanceProblem); }
+                const picks = this.pickIds;
+                const quote = this.quote;
+                let signature, serial;
+                if (MOCK) {
+                    ({signature, serial} = await getDemo().chain.mint({buyer: DEMO_BUYER, picks, maxPrice: quote}));
+                } else {
+                    const chain = chainOf();
+                    raw = await chain.fub(this.address); // fresh counters (serial, curve prices)
+                    this.layers = this.buildLayers();
+                    this.st = plainFub(raw.f);
+                    if (this.quote !== quote) { throw new Error('The price changed to ' + fmtDust(this.quote) + '. Check and mint again.'); }
+                    if (this.f.unique && await chain.conn.getAccountInfo(C.comboPda(this.address, picks, BOOT.programId))) { throw new Error('Someone already minted this exact combination. Change one item.'); }
+                    const cfg = await chain.config(true);
+                    const tx = C.buildV0NoAlt(this.wallet.address, await chain.blockhash(), [C.funMintIx(chain.txCfg(cfg), this.wallet.address, this.address, raw.f, picks, quote)], C.CU.mint(picks.length));
+                    C.assertFits(tx);
+                    serial = this.f.minted + 1;
+                    signature = await this.signAndSend(tx, 'The mint');
+                }
+                this.lastSig = signature;
+                this.minted = {serial, signature, asset: MOCK ? null : C.funPda(this.address, serial, BOOT.programId).toBase58(), price: quote, picks: this.chosen.map((i) => i.name)};
+                this.notice = 'F.U.N. #' + serial + ' is yours.';
+                await this.load();
+                await this.refreshBalance();
+            } catch (e) {
+                this.error = errText(e);
+            } finally {
+                this.busy = '';
+            }
+        },
+    });
+}
+
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('solfubHome', solfubHome);
+    window.Alpine.data('solfubStudio', solfubStudio);
+    window.Alpine.data('solfubShow', solfubShow);
+    window.Alpine.data('solfubAssistant', (boot) => solfubAssistant(boot, {walletFor: walletById, chain: chainOf, mock: MOCK})); // docs/SOLFUB-ASSISTANT.md
+});

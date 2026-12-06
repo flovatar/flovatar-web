@@ -117,6 +117,8 @@
     <link rel="stylesheet" href="/fx/{{ $fxCode }}.css?id={{ \App\Support\Stealth::assetVersion($fxCode.'.css') }}">
 @endforeach
 @endif
+    {{-- page scripts that must run before app.js starts Alpine (e.g. the Solana FUB pages register their components) --}}
+    @stack('head-scripts')
     <script src="{{ mix('js/app.js') }}" defer></script>
 @if(\App\Support\Stealth::adminEntry())
     {{-- account-menu "Admin panel" entry (signature login → /admin); stealth/admin requests only --}}

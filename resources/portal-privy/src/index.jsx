@@ -5,12 +5,13 @@
 // privy.jsx): email -> sendCode -> loginWithCode -> linkWithPasskey (Face ID) -> createWallet (Solana). Returning
 // users: loginWithPasskey. The email code is typed in OUR page; nothing opens in a popup.
 //
-// The page only ever asks this wallet to SIGN one thing: the SOL deposit of a crossing (signTransaction). It never sees
-// a key. Only the public App ID reaches the browser.
+// The portal only ever asks this wallet to SIGN one thing: the SOL deposit of a crossing (signTransaction). The FUB
+// pages on the same host (docs/SOLANA-FUB.md) also use signMessage (wallet sign-in) and signTransaction (commit,
+// publish, mint). The page never sees a key. Only the public App ID reaches the browser.
 import React, { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { PrivyProvider, usePrivy, useLoginWithEmail, useLoginWithPasskey, useLinkWithPasskey, useLogout } from "@privy-io/react-auth";
-import { useWallets, useCreateWallet, useSignTransaction, useExportWallet, useFundWallet } from "@privy-io/react-auth/solana";
+import { useWallets, useCreateWallet, useSignTransaction, useSignMessage, useExportWallet, useFundWallet } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
 
 const CHAINS = {
@@ -28,6 +29,7 @@ function Bridge({ bridge }) {
   const sol = useWallets();
   const { createWallet } = useCreateWallet();
   const { signTransaction } = useSignTransaction();
+  const { signMessage } = useSignMessage();
   const { exportWallet } = useExportWallet();
   const { fundWallet } = useFundWallet();
   const ref = useRef(bridge);
@@ -48,6 +50,7 @@ function Bridge({ bridge }) {
     linkWithPasskey: passkeyLink.linkWithPasskey,
     createWallet,
     signTransaction,
+    signMessage,
     exportWallet,
     fundWallet,
     logout,
@@ -174,6 +177,14 @@ export function createPrivyProvider(cfg) {
       const out = await bridge.api.signTransaction({ transaction: wire, wallet, chain: chain.id, options: { uiOptions: { showWalletUIs: false } } });
       if (out.signedTransaction.length === 64) throw Error("provider returned a bare signature instead of a signed transaction");
       return out.signedTransaction;
+    },
+    /** Signs a message (Uint8Array) with the embedded Solana wallet; returns the 64-byte ed25519 signature. Sends nothing. */
+    async signMessage(message) {
+      const addr = embeddedSolana(bridge.state.user)?.address;
+      const wallet = bridge.state.wallets?.find((w) => w.address === addr);
+      if (!wallet) throw Error("Privy Solana wallet not connected yet");
+      const out = await bridge.api.signMessage({ message, wallet, options: { uiOptions: { showWalletUIs: false } } });
+      return out.signature;
     },
     /** Privy's own export screen (the key is shown by Privy, never to this page). Resolves when it is closed. */
     async exportKey() {

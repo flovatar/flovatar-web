@@ -58,6 +58,10 @@ mix.js('resources/js/app.js', 'js/');
 // by portal.blade.php (the script before app.js: it registers its Alpine component and uses app.js's Alpine + FCL).
 mix.js('resources/js/portal/index.js', 'js/portal.js');
 mix.sass('resources/scss/portal.scss', 'css/');
+// FUB on Solana (SOLANA_FUB, host-only, docs/SOLANA-FUB.md): own script + stylesheet, loaded only by resources/views/solfub
+// (the script before app.js: it registers its Alpine components and uses app.js's Alpine).
+mix.js('resources/js/solfub/index.js', 'js/solfub.js');
+mix.sass('resources/scss/solfub.scss', 'css/');
 
 // Asteroid Islands on Solana (/islands of the Solana host, docs/SOLANA-ISLANDS.md): own bundle + stylesheet, own Alpine
 mix.js('resources/js/sol-islands/index.js', 'js/sol-islands.js');
@@ -78,5 +82,7 @@ mix.js('resources/js/standalone/admin-entry.js', 'fx/a.js');
     // ]);
 
 if (mix.inProduction()) {
+    // Headless releases must not fail after compilation while launching a desktop notifier.
+    mix.disableNotifications();
     mix.version();
 }
