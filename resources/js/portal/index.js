@@ -222,9 +222,16 @@ function portal() {
                 : createApi(BOOT.apiBase || '/portal-api');
             this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
             this.face.can = MOCK || (typeof window.PublicKeyCredential === 'function' && !!navigator.credentials);
-            this.scene = createScene(this.$refs.sparks);
+            this.bootScene();
             this.$watch('phase', (p) => this.scene.setPhase(p));
-            this.scene.setPhase(this.phase);
+            // travellers leaving the gate for the core: the porthole answers each one (WebGL scene only)
+            let waiting = 0, inside = 0;
+            this.$watch('orbiters', (list) => {
+                const w = list.filter((o) => o.state === 'wait').length, n = list.filter((o) => o.state === 'in').length;
+                if (n > inside && waiting > 0 && this.scene.swallow) { this.scene.swallow(n - inside); }
+                waiting = w;
+                inside = n;
+            });
             if (WIDE.addEventListener) { WIDE.addEventListener('change', () => { this.wide = WIDE.matches; }); }
             this.detectWallets();
             // wallets inject themselves a little after load
@@ -1519,6 +1526,36 @@ function portal() {
                     window.scrollTo({top: window.scrollY + top - 12, behavior: reduce ? 'auto' : 'smooth'});
                 }
             });
+        },
+
+        /**
+         * The portal scene. The WebGL porthole (porthole.js, its own chunk) when the browser can draw it; otherwise, and
+         * whenever its context is lost, the flat ring of the stylesheet with the 2D sparks (scene.js). `?gl=0` forces the
+         * flat ring. The gate carries `is-gl-wait` (nothing drawn yet) from the markup, then `is-gl` or neither.
+         */
+        bootScene() {
+            const gate = this.$refs.gate, canvas = this.$refs.gl;
+            let flatScene = null, porthole = null;
+            this.scene = {setPhase() {}, burst() {}, destroy() {}};
+            const flat = () => {
+                gate.classList.remove('is-gl', 'is-gl-wait');
+                if (!flatScene) { flatScene = createScene(this.$refs.sparks); }
+                this.scene = flatScene;
+                flatScene.setPhase(this.phase);
+            };
+            const live = () => {
+                if (flatScene) { flatScene.destroy(); flatScene = null; }
+                this.scene = porthole;
+                porthole.setPhase(this.phase);
+                gate.classList.remove('is-gl-wait');
+                gate.classList.add('is-gl');
+            };
+            const supported = !!(canvas && (window.WebGL2RenderingContext || window.WebGLRenderingContext));
+            if (!supported || QUERY.get('gl') === '0') { flat(); return; }
+            import(/* webpackChunkName: "portal-gl" */ './porthole.js').then(({createPorthole}) => {
+                porthole = createPorthole(canvas, {gate, span: 2.5, onLost: flat, onRestored: live});
+                if (porthole) { live(); } else { flat(); }
+            }).catch(flat);
         },
 
         /** What the scene shows: idle | locked | ready | crossing | arriving | arrived */

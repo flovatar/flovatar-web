@@ -99,7 +99,9 @@
         {{-- ============================================================ the portal (decorative) --}}
         <section class="pt-stage" aria-hidden="true" x-ref="stage">
             <div class="pt-stage__inner">
-                <div class="pt-gate">
+                {{-- is-gl-wait: the WebGL porthole (js/portal/porthole.js) is on its way; the script swaps it for is-gl, or
+                     removes it and the flat ring below shows (no WebGL, context lost, ?gl=0) --}}
+                <div class="pt-gate is-gl-wait" x-ref="gate">
                     <div class="pt-world pt-world--flow"><b>Flow</b><span>where they are</span></div>
                     <div class="pt-world pt-world--sol"><b>Solana</b><span>where they go</span></div>
                     <div class="pt-gate__glow"></div>
@@ -131,6 +133,7 @@
                     <div class="pt-gate__ring"></div>
                     <div class="pt-gate__ring pt-gate__ring--dash"></div>
                     <canvas class="pt-gate__sparks" x-ref="sparks"></canvas>
+                    <canvas class="pt-gate__gl" x-ref="gl"></canvas>
 
                     <div class="pt-orbit">
                         <template x-for="o in orbiters" x-bind:key="o.key">

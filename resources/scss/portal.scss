@@ -216,13 +216,17 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     }
 }
 
-.pt-hero { grid-area: hero; min-width: 0; }
-.pt-flow { grid-area: flow; min-width: 0; }
+// (above the stage: the porthole's light reaches past its column and must stay behind the text)
+.pt-hero { grid-area: hero; min-width: 0; position: relative; z-index: 1; }
+.pt-flow { grid-area: flow; min-width: 0; position: relative; z-index: 1; }
 
 .pt-stage {
     grid-area: stage;
     min-width: 0;
     container-type: inline-size;
+
+    // phone: the porthole's light may leave the stage upwards and downwards, never sideways
+    @media (max-width: #{$desk - 1px}) { overflow-x: clip; }
 
     @media (min-width: $desk) {
         position: sticky;
@@ -256,6 +260,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
 .pt-world {
     position: absolute;
+    z-index: 1;
     bottom: calc(100% + var(--gate) * .12);
     display: flex;
     flex-direction: column;
@@ -294,6 +299,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
             -webkit-backdrop-filter: blur(10px);
             backdrop-filter: blur(10px);
             border-bottom: 1.5px solid $line;
+            overflow: clip;
         }
         .pt-stage__inner {
             --gate: 84px;
@@ -403,6 +409,26 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     width: 160%;
     height: 160%;
     pointer-events: none;
+}
+
+// The WebGL porthole (resources/js/portal/porthole.js): one square canvas centred on the gate, 2.5 gate diameters wide
+// (`span` in index.js) so the halo, the lightning and the light it throws have room. While it is on (is-gl), or on its
+// way (is-gl-wait), the flat ring above is not drawn.
+.pt-gate__gl {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(var(--gate) * 2.5);
+    height: calc(var(--gate) * 2.5);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+}
+
+.pt-gate.is-gl .pt-gate__gl { opacity: 1; transition: opacity .5s ease; }
+
+.pt-gate.is-gl, .pt-gate.is-gl-wait {
+    .pt-gate__glow, .pt-gate__disc, .pt-gate__ring, .pt-gate__sparks { display: none; }
 }
 
 .pt-gate__more {
