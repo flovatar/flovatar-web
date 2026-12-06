@@ -62,6 +62,9 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     position: relative;
     min-height: 100vh;
     isolation: isolate;
+    // the porthole's canvas is wider than its column: its light stops at the edge of the page (clip, not hidden: the
+    // pinned stage stays sticky)
+    overflow-x: clip;
 
     a { color: inherit; }
     button { font: inherit; color: inherit; }
