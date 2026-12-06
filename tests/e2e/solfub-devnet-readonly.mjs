@@ -336,6 +336,13 @@ async function main() {
     check('window.SOLFUB: devnet, program id, localhost proxy RPC, no secrets', boot && boot.cluster === 'devnet' && boot.programId === PROGRAM_ID && boot.rpc === PROXY
         && !/key|token|secret/i.test(JSON.stringify({...boot, terms: undefined})), boot ? `cluster ${boot.cluster} rpc ${boot.rpc}` : 'missing');
 
+    // Manual review uses the same isolated database, host gate and read-only RPC. No test wallet is injected.
+    if (process.argv.slice(2).includes('--review')) {
+        if (failed || !HOST.endsWith('.localhost')) throw new Error('Review requires passing checks and a .localhost host');
+        log(`REVIEW READY  ${SITE}/fub/studio?mock=1 (demo); ${SITE}/fub (real reads only). Ctrl-C stops the review.`);
+        await new Promise(resolve => {process.once('SIGTERM',resolve); process.once('SIGHUP',resolve);});
+        proxy.close(); return;
+    }
     // 4) browser
     const {chromium, devices} = await loadPlaywright();
     const browser = await chromium.launch({headless: true, args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`]});

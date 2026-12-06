@@ -69,7 +69,7 @@ export async function startLocalnet({rpcPort = 18899, log = () => {}} = {}) {
     C.accountDisc('IslandConfig').copy(islandsCfg, 0);
     islandsCfg[8] = 1;
     keys.islandColl.publicKey.toBuffer().copy(islandsCfg, 135);
-    const istate = (asset) => { const d = Buffer.alloc(8 + 1 + 32 + 1 + 64 + 120); C.accountDisc('IslandState').copy(d, 0); d[8] = 1; asset.toBuffer().copy(d, 9); return d; };
+    const istate = (asset) => { const d = Buffer.alloc(332); C.accountDisc('IslandState').copy(d, 0); d[8] = 1; asset.toBuffer().copy(d, 9); return d; };
     const accounts = [
         accountJson(C.islandsConfigPda(FAKE_ISLANDS_ID), FAKE_ISLANDS_ID, islandsCfg),
         accountJson(C.islandStatePda(keys.island.publicKey, FAKE_ISLANDS_ID), FAKE_ISLANDS_ID, istate(keys.island.publicKey)),

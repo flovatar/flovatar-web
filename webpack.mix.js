@@ -78,5 +78,7 @@ mix.js('resources/js/standalone/admin-entry.js', 'fx/a.js');
     // ]);
 
 if (mix.inProduction()) {
+    // Headless releases must not fail after compilation while launching a desktop notifier.
+    mix.disableNotifications();
     mix.version();
 }
