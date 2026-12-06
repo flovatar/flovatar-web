@@ -13,6 +13,13 @@ export function buildDeposit({payer, relayer, reference, lamports, blockhash}) {
     return new VersionedTransaction(message);
 }
 
+/** Uint8Array -> base64 (the signed deposit of a Face ID account goes to the service's POST /send). */
+export function toBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+    return window.btoa(s);
+}
+
 /** Ask the wallet to sign and send it; returns the transaction signature (base58). */
 export async function signAndSend(provider, transaction) {
     if (!provider || typeof provider.signAndSendTransaction !== 'function') {

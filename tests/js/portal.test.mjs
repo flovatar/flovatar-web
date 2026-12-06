@@ -9,7 +9,9 @@ import {
     flovatarCard, flobitCard, planCrossing, syntheticFlobitId, normalizeJob, jobProgress, isLocked, explorerUrl, explorerTxUrl,
     mergeHistory, txErrorMessage, solErrorMessage, quoteErrorMessage, kindOf, MAX_ITEMS, JOB_STATES, STATE_LABEL,
 } from '../../resources/js/portal/core.mjs';
+import {SOL_TX_MARGIN, isEmail, faceErrorMessage, faucetErrorMessage} from '../../resources/js/portal/core.mjs';
 import {createMockApi, mockItems, mockTxId, MOCK_CONFIG, MOCK_TX_CODE, MOCK_RELAYER, DEMO_SOLANA_ADDRESS} from '../../resources/js/portal/mock.mjs';
+import {createMockPrivy, DEMO_FACE_ADDRESS} from '../../resources/js/portal/mock.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SYSTEM = '11111111111111111111111111111111';
@@ -65,8 +67,10 @@ test('amounts: FLOW units and SOL (never rounded down)', () => {
         assert.ok(Number(fmtSol(l)) * 1e9 >= l - 0.5, String(l));
     }
     assert.equal(solShortfall(1000000000, 23456789), 0);
-    assert.equal(solShortfall(23456789, 23456789), 10000, 'the wallet also needs its own transaction fee');
-    assert.equal(solShortfall(0, 100), 10100);
+    assert.equal(SOL_TX_MARGIN, 900000, 'its own fee (5,000) + the minimum a Solana account must keep (890,880)');
+    assert.equal(solShortfall(23456789, 23456789), 900000, 'the payer also needs its fee and must stay above the account minimum');
+    assert.equal(solShortfall(23456789 + 900000, 23456789), 0);
+    assert.equal(solShortfall(0, 100), 900100);
 });
 
 test('cards and the crossing plan', () => {
@@ -156,10 +160,36 @@ test('error sentences', () => {
     assert.match(quoteErrorMessage(new Error('x')), /right now/);
 });
 
+test('Face ID account: email check and error sentences', () => {
+    assert.equal(isEmail('luca@example.com'), true);
+    assert.equal(isEmail(' luca@example.com '), true);
+    for (const bad of ['', 'luca', 'luca@', 'luca@example', 'lu ca@example.com']) { assert.equal(isEmail(bad), false, bad); }
+    assert.match(faceErrorMessage(new Error('Invalid email and code combination'), 'code'), /not right/);
+    assert.match(faceErrorMessage(new Error('too_many_requests'), 'email'), /Too many/);
+    const closed = Object.assign(new Error('The operation either timed out or was not allowed.'), {name: 'NotAllowedError'});
+    assert.match(faceErrorMessage(closed, 'passkey'), /prompt was closed/);
+    assert.match(faceErrorMessage(closed, 'signin'), /start with your email/);
+    assert.match(faceErrorMessage(new Error('Origin not allowed'), 'email'), /not set up for this site/);
+    assert.match(faceErrorMessage(new Error('Failed to fetch dynamically imported module: https://x/js/portal-privy/index.js'), 'email'), /could not load/);
+    assert.match(faceErrorMessage(new Error('load'), 'load'), /could not load/);
+    assert.match(faceErrorMessage(new Error('Privy Solana wallet: timed out'), 'wallet'), /too long/);
+    assert.match(faceErrorMessage(new Error('boom'), 'wallet'), /could not open your Solana account/);
+    assert.match(faceErrorMessage(new Error('boom'), 'email'), /could not send the code/);
+    // no jargon in any of them
+    for (const stage of ['email', 'code', 'passkey', 'signin', 'wallet', 'load']) {
+        assert.equal(/privy|webauthn|sdk|credential/i.test(faceErrorMessage(new Error('x'), stage)), false, stage);
+    }
+    assert.match(faucetErrorMessage(new Error('already_served')), /last 24 hours/);
+    assert.match(faucetErrorMessage(new Error('daily_limit')), /today/);
+    assert.match(faucetErrorMessage(new Error('faucet_empty')), /empty right now/);
+    assert.match(faucetErrorMessage(new Error('job_not_payable')), /step 2/);
+    assert.match(faucetErrorMessage(new Error('x')), /Try again/);
+});
+
 test('demo config follows the service shape and carries the real transaction', () => {
     assert.deepEqual(Object.keys(MOCK_CONFIG), ['flow', 'solana', 'payment']);
     assert.deepEqual(Object.keys(MOCK_CONFIG.flow), ['network', 'accessNode', 'discovery', 'lockAccount', 'contracts', 'txCode', 'txCodeSha256', 'maxItems']);
-    assert.deepEqual(Object.keys(MOCK_CONFIG.solana), ['cluster', 'program', 'collections', 'explorer', 'relayer', 'rpcProxy']);
+    assert.deepEqual(Object.keys(MOCK_CONFIG.solana), ['cluster', 'program', 'collections', 'explorer', 'relayer', 'rpcProxy', 'send', 'faucet']);
     assert.deepEqual(Object.keys(MOCK_CONFIG.payment), ['txMarginLamports', 'refundFeeLamports', 'expiryHours']);
     assert.match(MOCK_TX_CODE, /transaction\(flovatarIds: \[UInt64\], flobitIds: \[UInt64\], solanaAddress: String, jobId: String\)/);
     assert.ok(MOCK_TX_CODE.includes(MOCK_CONFIG.flow.lockAccount));
@@ -266,13 +296,67 @@ test('demo service: locked but unpaid -> awaiting_payment -> pay to complete; fa
     assert.equal((await createMockApi({latency: 0, storage}).job(sq.job)).state, 'quoted', 'a reload finds the job again');
 });
 
+test('demo Face ID account: starts empty, the faucet gives exactly what the quote misses, the deposit spends it', async () => {
+    const d = demo();
+    const q = await ask(d);
+    const balance = async (a) => (await d.api.rpc({method: 'getBalance', params: [a, {commitment: 'confirmed'}]})).result.value;
+    assert.equal(await balance(DEMO_FACE_ADDRESS), 0, 'a new account holds nothing');
+    assert.equal(await balance(DEMO_SOLANA_ADDRESS), 2500000000, 'the demo wallet is funded');
+    assert.equal(solShortfall(await balance(DEMO_FACE_ADDRESS), q.lamports), q.lamports + SOL_TX_MARGIN);
+    const f = await d.api.faucet({address: DEMO_FACE_ADDRESS, job: q.job});
+    assert.equal(f.ok, true);
+    assert.equal(f.lamports, q.lamports + SOL_TX_MARGIN);
+    assert.equal(solShortfall(await balance(DEMO_FACE_ADDRESS), q.lamports), 0);
+    assert.equal((await d.api.faucet({address: DEMO_FACE_ADDRESS, job: q.job})).lamports, 0, 'nothing more when it is enough');
+    d.api.deposit(q.job, DEMO_FACE_ADDRESS);
+    assert.equal(await balance(DEMO_FACE_ADDRESS), SOL_TX_MARGIN - 5000);
+    await assert.rejects(d.api.faucet({address: DEMO_FACE_ADDRESS, job: 'nope'}), /unknown job/);
+    await assert.rejects(demo({nofaucet: true}).api.faucet({address: DEMO_FACE_ADDRESS, job: q.job}), /faucet_empty/);
+    await assert.rejects(d.api.send({transaction: 'AA=='}), /send_failed/, 'the demo never broadcasts');
+});
+
+test('demo Face ID provider: email -> code -> passkey -> account; session survives a reload; sign out', async () => {
+    const data = {};
+    const storage = {getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }};
+    const p = createMockPrivy({storage, latency: 0});
+    await p.init();
+    assert.equal(await p.restore(), null);
+    await assert.rejects(p.sendCode('fail@example.com'), /too_many/);
+    await p.sendCode('luca@example.com');
+    await assert.rejects(p.verifyCode('000000'), /Invalid/);
+    assert.deepEqual(await p.verifyCode('123456'), {hasPasskey: false, address: null});
+    await p.savePasskey();
+    const address = await p.ensureWallet();
+    assert.equal(address, DEMO_FACE_ADDRESS);
+    assert.equal(isSolanaAddress(address), true);
+    assert.deepEqual(p.session(), {userId: 'demo', email: 'luca@example.com', address, passkeys: 1});
+    // a reload: a new provider over the same storage
+    const again = createMockPrivy({storage, latency: 0});
+    assert.equal((await again.restore()).address, address);
+    await again.logout();
+    assert.equal(await createMockPrivy({storage, latency: 0}).restore(), null);
+    // returning holder: the passkey brings the same account back; the email code path skips the passkey step
+    const back = createMockPrivy({storage, latency: 0});
+    assert.equal((await back.signInWithPasskey()).email, 'luca@example.com');
+    assert.equal(await back.ensureWallet(), address);
+    await back.logout();
+    await back.sendCode('luca@example.com');
+    assert.deepEqual(await back.verifyCode('654321'), {hasPasskey: true, address});
+    await assert.rejects(back.signTransaction(new Uint8Array(1)), /never signs/);
+    assert.equal((await back.exportKey()).demo, true);
+});
+
 test('portal sources: no ** (Babel -> Math.pow breaks BigInt) and no signing call besides the one payment', () => {
     const dir = path.join(root, 'resources/js/portal');
     for (const f of fs.readdirSync(dir)) {
         const src = fs.readFileSync(path.join(dir, f), 'utf8');
         const code = src.replace(/`[\s\S]*?`/g, '``').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
         assert.equal(/\S\s*\*\*\s*\S/.test(code), false, f + ' uses **');
-        assert.equal(/signMessage|signTransaction\b|signAllTransactions|signAndSendAllTransactions|signUserMessage/.test(code), false, f + ' must not ask for other signatures');
+        assert.equal(/signMessage|signAllTransactions|signAndSendAllTransactions|signUserMessage/.test(code), false, f + ' must not ask for other signatures');
         if (f !== 'solana.js') { assert.equal(/signAndSendTransaction/.test(code), false, f); }
+        // the Face ID account signs exactly one thing, the same SOL deposit: one call in index.js (mock.mjs only refuses)
+        const signs = (code.match(/\.signTransaction\(/g) || []).length;
+        assert.equal(signs, f === 'index.js' ? 1 : 0, f + ' signTransaction calls');
+        if (f === 'index.js') { assert.match(code, /face\.signTransaction\(transaction\.serialize\(\)\)/); }
     }
 });

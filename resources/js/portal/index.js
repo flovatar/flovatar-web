@@ -6,8 +6,10 @@
  * the site's wallet readers (window.getCollectionsFlovatar / getCollectionsComponent, with their big-wallet fallback).
  *
  * Four steps:
- *  1 destination  connect a Solana wallet (Phantom / Solflare / Backpack): it pays the Solana costs and is where the
- *                 items land, unless the holder names another Solana address;
+ *  1 destination  the holder's Solana account. Default: "Create your Solana account with Face ID" = a Privy embedded
+ *                 wallet (email code typed here, then a passkey; resources/portal-privy, loaded only when used).
+ *                 Second choice, grouped under "I already have a Solana wallet": Phantom / Solflare / Backpack, with
+ *                 the optional other destination address. The account pays the Solana costs and receives the items;
  *  2 travellers   connect the Flow wallet, pick up to 20 Flovatars / loose Flobits;
  *  3 cross        (a) "Pay X SOL": ONE SOL transfer to the portal relayer (quote -> deposit -> fund), then
  *                 (b) "Send through the portal": ONE Flow transaction, the exact Cadence the service publishes;
@@ -18,10 +20,10 @@
 import {
     MAX_ITEMS, isSolanaAddress, solanaAddressProblem, isTxId, shortAddr, fmtFlow, fmtSol, solShortfall, flovatarCard, flobitCard,
     sortCards, planCrossing, normalizeJob, jobProgress, explorerUrl, explorerTxUrl, mergeHistory, STATE_LABEL, txErrorMessage,
-    solErrorMessage, quoteErrorMessage, kindOf, isLocked,
+    solErrorMessage, quoteErrorMessage, kindOf, isLocked, isEmail, faceErrorMessage, faucetErrorMessage, SOL_TX_MARGIN,
 } from './core.mjs';
-import {createMockApi, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS} from './mock.mjs';
-import {buildDeposit, signAndSend} from './solana';
+import {createMockApi, createMockPrivy, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS} from './mock.mjs';
+import {buildDeposit, signAndSend, toBase64} from './solana';
 import {createScene} from './scene.js';
 
 const BOOT = window.PORTAL || {};
@@ -32,6 +34,9 @@ const STORE_KEY = MOCK ? 'flovatar.portal.demo.v2' : 'flovatar.portal.v2';
 // travellers drawn around the ring: fewer on phones, where the portal is a small bar pinned to the top
 const WIDE = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : {matches: true};
 const JOB_ID = /^[A-Za-z0-9_-]{8,128}$/;
+// The Face ID account (Privy): public App ID + the URL of its own script, both from the site configuration. Without them
+// (or without the built script) the page offers the Solana wallets only.
+const PRIVY = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -83,6 +88,10 @@ function createApi(base) {
         // the service waits for the deposit to confirm on Solana (up to about a minute) before it answers
         fund: ({job, signature}) => call('/fund', {job, signature}, 90000),
         lock: ({txId}) => call('/lock', {txId}),
+        // devnet only: test SOL for an account that cannot pay its quote yet
+        faucet: ({address, job}) => call('/faucet', {address, job}, 45000),
+        // a Face ID account's signed deposit, broadcast by the service
+        send: ({transaction}) => call('/send', {transaction}, 45000),
         job: (id) => call('/job/' + encodeURIComponent(id)),
         history: ({flow, solana}) => call('/history?' + (flow ? 'flow=' + encodeURIComponent(flow) : 'solana=' + encodeURIComponent(solana))),
     };
@@ -110,6 +119,37 @@ async function solanaAddressOf(def, silent) {
     return address;
 }
 
+// The Face ID account provider (./mock.mjs in the demo, else the Privy script). It is loaded on first use and kept
+// outside the Alpine data (a reactive proxy around the SDK object would only get in its way).
+let faceProvider = null;
+let faceLoading = null;
+function loadFace(cluster) {
+    if (faceProvider) { return Promise.resolve(faceProvider); }
+    if (!faceLoading) {
+        faceLoading = (async () => {
+            let provider;
+            if (MOCK) {
+                provider = createMockPrivy({storage: storage(), speed: SPEED});
+            } else {
+                if (!PRIVY) { throw new Error('Face ID sign-in is not set up for this site'); }
+                // a plain browser import of the separately built script: webpack must leave it alone
+                const mod = await import(/* webpackIgnore: true */ PRIVY.chunk);
+                provider = mod.createPrivyProvider({appId: PRIVY.appId, clientId: PRIVY.clientId || '', cluster});
+            }
+            await provider.init();
+            faceProvider = provider;
+            return provider;
+        })();
+        faceLoading.catch(() => { faceLoading = null; });
+    }
+    return faceLoading;
+}
+/** An error of loadFace itself (script or SDK did not come up), as opposed to an error of a sign-in step. */
+async function faceReady(cluster) {
+    try { return await loadFace(cluster); } catch (e) { const err = new Error('load'); err.load = true; throw err; }
+}
+const faceMessage = (e, stage) => faceErrorMessage(e, e && e.load ? 'load' : stage);
+
 const NO_TX = () => ({id: '', status: 'idle', error: '', detail: ''});
 const NO_PAY = () => ({status: 'idle', job: '', reference: '', relayer: '', lamports: 0, signature: '', error: '', balance: null, short: 0});
 
@@ -128,9 +168,15 @@ function portal() {
         apiState: 'loading', // loading | ok | down
         apiError: '',
 
-        // 1 destination: the connected Solana wallet pays and receives, unless another address is named
+        // 1 destination: the Solana account pays and receives (a wallet may name another receiving address)
         wallets: SOL_WALLETS.map((w) => ({id: w.id, name: w.name, site: w.site, installed: false, busy: false, deeplink: ''})),
-        sol: {payer: '', wallet: '', other: '', useOther: false, otherError: '', error: ''},
+        sol: {payer: '', wallet: '', other: '', useOther: false, otherError: '', error: '', email: ''},
+        // the Face ID account (Privy). stage: idle | email | code | passkey | wallet | restoring | stuck
+        face: {on: MOCK || !!PRIVY, can: true, stage: 'idle', busy: false, signing: false, fresh: false, email: '', sent: '', code: '', error: '', note: '', exporting: false, sdk: ''},
+        walletsOpen: false,
+        // "Add SOL" of step 3 (a new Face ID account is empty)
+        add: {busy: false, error: '', note: ''},
+        copied: false,
 
         // 2 travellers
         flow: {addr: '', wallet: '', busy: false, error: '', balance: null},
@@ -166,9 +212,10 @@ function portal() {
 
         async start() {
             this.api = MOCK
-                ? createMockApi({storage: storage(), speed: SPEED, fail: QUERY.get('fail') === '1', broke: QUERY.get('broke') === '1', unpaid: QUERY.get('unpaid') === '1'})
+                ? createMockApi({storage: storage(), speed: SPEED, fail: QUERY.get('fail') === '1', broke: QUERY.get('broke') === '1', unpaid: QUERY.get('unpaid') === '1', nofaucet: QUERY.get('nofaucet') === '1'})
                 : createApi(BOOT.apiBase || '/portal-api');
             this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+            this.face.can = MOCK || (typeof window.PublicKeyCredential === 'function' && !!navigator.credentials);
             this.scene = createScene(this.$refs.sparks);
             this.$watch('phase', (p) => this.scene.setPhase(p));
             this.scene.setPhase(this.phase);
@@ -178,6 +225,9 @@ function portal() {
             [400, 1200, 2500].forEach((ms) => setTimeout(() => this.detectWallets(), ms));
 
             const saved = readStore();
+            // a wallet used here before (or this page opened inside a wallet app): show the wallets straight away
+            this.walletsOpen = !!(saved.sol && saved.sol.wallet && saved.sol.wallet !== 'privy') || !this.face.can;
+            setTimeout(() => { if (this.touch && this.anyWallet && !this.sol.payer) { this.walletsOpen = true; } }, 1300);
             if (saved.sol && saved.sol.other && isSolanaAddress(saved.sol.other)) {
                 this.sol.other = saved.sol.other;
                 this.sol.useOther = !!saved.sol.useOther;
@@ -275,6 +325,195 @@ function portal() {
             this.setPayer(DEMO_SOLANA_ADDRESS, 'demo');
         },
 
+        // ---- the Face ID account (Privy embedded wallet): email -> 6-digit code typed here -> passkey -> Solana account
+
+        get isFace() { return this.sol.wallet === 'privy'; },
+        /** The cluster the account signs for: the service's, or the site's network while the service is unreachable. */
+        get faceCluster() { return this.config ? this.cluster : (this.network === 'mainnet' ? 'mainnet-beta' : 'devnet'); },
+
+        /** Start loading the sign-in script as soon as the holder shows interest (hover / focus / first tap). */
+        faceWarm() {
+            if (!this.face.on || !this.face.can || this.face.sdk === 'ready' || this.face.sdk === 'loading') { return; }
+            this.face.sdk = 'loading';
+            loadFace(this.faceCluster).then(() => { this.face.sdk = 'ready'; }, () => { this.face.sdk = 'failed'; });
+        },
+
+        faceStart() {
+            if (!this.face.can) { return; }
+            this.face.error = '';
+            this.face.stage = 'email';
+            this.faceWarm();
+            this.$nextTick(() => this.$refs.faceEmail && this.$refs.faceEmail.focus());
+        },
+
+        faceBack() {
+            if (this.face.busy) { return; }
+            this.face.error = '';
+            this.face.code = '';
+            this.face.stage = 'idle';
+        },
+
+        async faceSendCode() {
+            if (this.face.busy) { return; }
+            const email = String(this.face.email || '').trim();
+            if (!isEmail(email)) { this.face.error = 'Type your email address.'; return; }
+            this.face.busy = true;
+            this.face.error = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                await provider.sendCode(email);
+                this.face.sent = email;
+                this.face.code = '';
+                this.face.stage = 'code';
+                this.$nextTick(() => this.$refs.faceCode && this.$refs.faceCode.focus());
+            } catch (e) {
+                this.face.error = faceMessage(e, 'email');
+            } finally {
+                this.face.busy = false;
+            }
+        },
+
+        async faceVerify() {
+            if (this.face.busy) { return; }
+            const code = String(this.face.code || '').replace(/\D/g, '');
+            if (code.length !== 6) { this.face.error = 'Type the 6 digits from the email.'; return; }
+            this.face.busy = true;
+            this.face.error = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                const res = await provider.verifyCode(code);
+                this.sol.email = this.face.sent;
+                // an account that already has its passkey (made on another device): straight to the Solana account
+                if (res && res.hasPasskey) { await this.faceFinish(); } else { this.face.stage = 'passkey'; }
+            } catch (e) {
+                this.face.error = faceMessage(e, 'code');
+            } finally {
+                this.face.busy = false;
+            }
+        },
+
+        /** "Save with Face ID": creates the passkey. Called straight from the click (browsers want a user gesture). */
+        async faceSave() {
+            if (this.face.busy) { return; }
+            this.face.busy = true;
+            this.face.error = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                await provider.savePasskey();
+                this.face.fresh = true;
+                await this.faceFinish();
+            } catch (e) {
+                this.face.error = faceMessage(e, 'passkey');
+            } finally {
+                this.face.busy = false;
+            }
+        },
+
+        /** Returning holder: "Sign in with your passkey". */
+        async faceSignIn() {
+            if (this.face.busy || !this.face.can) { return; }
+            this.face.busy = true;
+            this.face.signing = true;
+            this.face.error = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                const session = await provider.signInWithPasskey();
+                this.sol.email = (session && session.email) || '';
+                await this.faceFinish();
+            } catch (e) {
+                this.face.error = faceMessage(e, 'signin');
+            } finally {
+                this.face.busy = false;
+                this.face.signing = false;
+            }
+        },
+
+        /** Signed in: open (or create) the Solana account and make it the destination. */
+        async faceFinish(restoring) {
+            this.face.stage = restoring ? 'restoring' : 'wallet';
+            this.face.error = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                const address = await provider.ensureWallet();
+                if (!isSolanaAddress(address)) { throw new Error('no address'); }
+                const session = provider.session();
+                this.sol.email = (session && session.email) || this.sol.email;
+                this.sol.useOther = false;
+                this.setPayer(address, 'privy');
+                this.face.stage = 'idle';
+                this.face.code = '';
+                return true;
+            } catch (e) {
+                this.face.stage = 'stuck';
+                this.face.error = faceMessage(e, 'wallet');
+                return false;
+            }
+        },
+
+        /** After a reload: Privy keeps its own session; pick it up without asking anything. */
+        async faceRestore() {
+            if (!this.face.on) { return; }
+            this.face.stage = 'restoring';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                const session = await provider.restore();
+                if (!session) {
+                    this.face.stage = 'idle';
+                    if (!this.sol.payer) { writeStore({sol: null}); }
+                    return;
+                }
+                this.sol.email = session.email || '';
+                // the email was confirmed on an earlier visit but the passkey was never saved
+                if (!session.passkeys && !session.address) { this.face.stage = 'passkey'; return; }
+                if (await this.faceFinish(true)) { this.afterReconnect(); }
+            } catch (e) {
+                this.face.stage = 'idle';
+                this.face.error = e && e.load ? faceMessage(e, 'load') : 'We could not reopen your Solana account. Sign in again.';
+            }
+        },
+
+        /** Leave the Face ID account on this device (also the way out of a half-finished sign-up). */
+        async faceSignOut() {
+            try { const provider = await loadFace(this.faceCluster); await provider.logout(); } catch (e) { /* best effort */ }
+            this.face = {...this.face, stage: 'idle', busy: false, signing: false, fresh: false, code: '', error: '', note: ''};
+            this.sol.email = '';
+        },
+
+        /** Privy's own export screen: the holder copies the key into Phantom. The key never passes through this page. */
+        async exportAccount() {
+            if (this.face.exporting) { return; }
+            this.face.exporting = true;
+            this.face.note = '';
+            try {
+                const provider = await faceReady(this.faceCluster);
+                const res = await provider.exportKey();
+                if (res && res.demo) { this.face.note = 'Demo: here a secure window shows your secret key. In Phantom, choose Add account, then Import private key, and paste it.'; }
+            } catch (e) {
+                this.face.note = 'The export window could not open. Try again in a moment.';
+            } finally {
+                this.face.exporting = false;
+            }
+        },
+
+        async copyAddress(text) {
+            const value = String(text || this.sol.payer || '');
+            try {
+                await navigator.clipboard.writeText(value);
+            } catch (e) {
+                const el = document.createElement('textarea');
+                el.value = value;
+                el.setAttribute('readonly', '');
+                el.style.position = 'fixed';
+                el.style.opacity = '0';
+                document.body.appendChild(el);
+                el.select();
+                try { document.execCommand('copy'); } catch (err) { /* the address is on screen */ }
+                el.remove();
+            }
+            this.copied = true;
+            setTimeout(() => { this.copied = false; }, 1800);
+        },
+
         setPayer(address, wallet) {
             const changed = address !== this.sol.payer;
             this.sol.payer = address;
@@ -288,6 +527,7 @@ function portal() {
         /** After a reload: the wallet shares its address again without a prompt when the site is already trusted. */
         async reconnectSolana(saved) {
             if (!saved || !saved.wallet) { return; }
+            if (saved.wallet === 'privy') { await this.faceRestore(); return; }
             if (saved.wallet === 'demo') { if (MOCK) { this.setPayer(DEMO_SOLANA_ADDRESS, 'demo'); this.afterReconnect(); } return; }
             for (const ms of [0, 500, 1500]) {
                 if (ms) { await sleep(ms); }
@@ -321,6 +561,7 @@ function portal() {
 
         disconnectSolana() {
             if (this.locked) { return; }
+            if (this.isFace) { this.faceSignOut(); }
             const def = walletDef(this.sol.wallet);
             try { const p = def && def.provider(); if (p && p.disconnect) { p.disconnect(); } } catch (e) { /* best effort */ }
             this.sol.payer = '';
@@ -332,6 +573,7 @@ function portal() {
 
         get solWalletName() {
             if (this.sol.wallet === 'demo') { return 'Demo Solana wallet'; }
+            if (this.sol.wallet === 'privy') { return 'your Solana account'; }
             const w = walletDef(this.sol.wallet);
             return w ? w.name : 'Solana wallet';
         },
@@ -339,7 +581,8 @@ function portal() {
         /** Where the items land: the other address when one is named, else the connected wallet. */
         get destination() {
             if (this.crossing && this.step === 4) { return (this.job && this.job.solanaAddress) || this.crossing.sol || ''; }
-            if (this.sol.useOther && isSolanaAddress(this.sol.other)) { return String(this.sol.other).trim(); }
+            // a Face ID account always receives its own items; only a wallet can name another address
+            if (!this.isFace && this.sol.useOther && isSolanaAddress(this.sol.other)) { return String(this.sol.other).trim(); }
             return this.sol.payer;
         },
         get destinationIsOther() { return !!this.destination && this.destination !== this.sol.payer; },
@@ -353,6 +596,7 @@ function portal() {
 
         confirmDestination() {
             if (!this.sol.payer) { return; }
+            if (this.isFace) { this.sol.useOther = false; }
             if (this.sol.useOther) {
                 const value = String(this.sol.other || '').trim();
                 if (!value) {
@@ -547,6 +791,7 @@ function portal() {
             this.quoteToken++;
             this.pay = NO_PAY();
             this.agree = false;
+            this.add = {busy: false, error: '', note: ''};
         },
 
         async requestQuote() {
@@ -588,7 +833,59 @@ function portal() {
 
         get priceText() { return this.pay.lamports ? fmtSol(this.pay.lamports) : ''; },
         get solBalanceText() { return this.pay.balance === null ? '' : fmtSol(this.pay.balance); },
-        get needText() { return fmtSol((this.pay.lamports || (this.job && this.job.lamports) || 0) + 10000); },
+        get needText() { return fmtSol((this.pay.lamports || (this.job && this.job.lamports) || 0) + SOL_TX_MARGIN); },
+        get shortText() { return fmtSol(this.pay.short); },
+
+        // ---- "Add SOL" (a new Face ID account is empty)
+
+        /** Devnet: the portal service hands out the missing test SOL. */
+        get canFaucet() { return this.isTestSol && (this.mock || !!(this.config && this.config.solana && this.config.solana.faucet)); },
+        /** Mainnet: Privy's funding screen (card, Apple Pay, exchange transfer), switched on in the site configuration. */
+        get canFund() { return !this.isTestSol && this.isFace && !this.mock && !!(PRIVY && PRIVY.funding); },
+        get payJobId() { return this.pay.job || (this.needsPayment && this.job ? this.job.id : ''); },
+
+        async getTestSol() {
+            const job = this.payJobId;
+            const address = this.sol.payer;
+            if (this.add.busy || !job || !address) { return; }
+            this.add = {busy: true, error: '', note: ''};
+            try {
+                const res = await this.api.faucet({address, job});
+                // the test SOL lands within a few seconds
+                for (let i = 0; i < 16; i++) {
+                    await this.checkSol();
+                    if (!this.pay.short || address !== this.sol.payer) { break; }
+                    await sleep(1500 / SPEED);
+                }
+                if (this.pay.short) {
+                    this.add.error = res && res.short
+                        ? 'The tap gave as much test SOL as it can for one account. Send the rest to the address below, then check again.'
+                        : 'The test SOL is on its way but has not arrived yet. Check again in a moment.';
+                } else {
+                    this.add.note = 'Test SOL added to your account.';
+                }
+            } catch (e) {
+                this.add.error = faucetErrorMessage(e);
+            } finally {
+                this.add.busy = false;
+            }
+        },
+
+        async fundAccount() {
+            if (this.add.busy || !this.canFund) { return; }
+            this.add = {busy: true, error: '', note: ''};
+            try {
+                const provider = await faceReady(this.faceCluster);
+                await provider.fundWallet({address: this.sol.payer, amount: fmtSol(this.pay.short)});
+                await this.checkSol();
+                if (this.pay.short) { this.add.note = 'A purchase can take a few minutes to arrive. This page checks again when you press the button below.'; }
+            } catch (e) {
+                this.add.error = e && e.load ? faceMessage(e, 'load') : 'The payment window was closed. Try again, or send SOL to the address below.';
+            } finally {
+                this.add.busy = false;
+            }
+        },
+
         get paid() { return this.pay.status === 'paid'; },
         get canPay() {
             return this.pay.status === 'ready' && this.agree && !this.pay.short && !!this.sol.payer && !this.isDapper;
@@ -600,13 +897,22 @@ function portal() {
                 await sleep(1300 / SPEED);
                 return this.api.deposit(job, this.sol.payer);
             }
+            const face = this.isFace ? await faceReady(this.faceCluster).catch(() => null) : null;
             const def = walletDef(this.sol.wallet);
             const provider = def && def.provider();
-            if (!provider) { throw new Error('Your Solana wallet is not connected any more. Connect it again in step 1.'); }
+            if (this.isFace ? !(face && face.session()) : !provider) {
+                throw new Error(this.isFace ? 'Your Solana account is not signed in any more. Sign in again in step 1.' : 'Your Solana wallet is not connected any more. Connect it again in step 1.');
+            }
             const latest = await this.rpc('getLatestBlockhash', [{commitment: 'confirmed'}]);
             const blockhash = latest && latest.value ? latest.value.blockhash : latest && latest.blockhash;
             if (!blockhash) { throw new Error('Solana did not answer. Try again.'); }
-            return signAndSend(provider, buildDeposit({payer: this.sol.payer, relayer, reference, lamports, blockhash}));
+            const transaction = buildDeposit({payer: this.sol.payer, relayer, reference, lamports, blockhash});
+            if (!this.isFace) { return signAndSend(provider, transaction); }
+            // the Face ID account only signs (no prompt: pressing "Pay" was the confirmation); the service broadcasts it
+            const signed = await face.signTransaction(transaction.serialize());
+            const sent = await this.api.send({transaction: toBase64(signed)});
+            if (!sent || typeof sent.signature !== 'string' || !sent.signature) { throw new Error('The payment did not go through.'); }
+            return sent.signature;
         },
 
         /** Tell the service about the deposit; it checks it on Solana (which can take a few seconds to confirm). */
@@ -636,7 +942,7 @@ function portal() {
                 signature = await this.deposit(quote);
             } catch (e) {
                 this.pay.status = 'ready';
-                this.pay.error = /not connected|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName);
+                this.pay.error = /not connected|not signed in|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName);
                 return;
             }
             const plan = this.plan;
@@ -845,7 +1151,7 @@ function portal() {
             try {
                 signature = await this.deposit({job: job.id, reference: job.reference, relayer: job.relayer, lamports: job.lamports});
             } catch (e) {
-                this.pay = {...this.pay, status: 'idle', error: /not connected|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName)};
+                this.pay = {...this.pay, status: 'idle', error: /not connected|not signed in|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName)};
                 return;
             }
             this.pay = {...this.pay, status: 'confirming', signature};
@@ -946,6 +1252,8 @@ function portal() {
             return STATE_LABEL[this.jobState] || STATE_LABEL.verifying;
         },
         get arrived() { return !!this.job && this.job.state === 'done'; },
+        /** The items landed in the Face ID account that is signed in here (else: the wallet instructions). */
+        get arrivedInFace() { return this.isFace && !!this.sol.payer && this.destination === this.sol.payer; },
         get sentHere() { return !!(this.crossing && this.crossing.txId) || !!(this.job && this.job.txId); },
         /** A job that was priced (or paid) but whose Flow transaction never came. */
         get notSent() { return this.step === 4 && !!this.job && (this.job.state === 'quoted' || this.job.state === 'funded') && !this.sentHere; },

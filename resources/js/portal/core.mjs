@@ -114,8 +114,12 @@ export function fmtFlow(value) {
 // ---- SOL amounts (lamports, 9 decimals)
 
 export const LAMPORTS_PER_SOL = 1000000000;
-/** Left in the paying wallet for its own transaction fee (a plain transfer costs 5,000 lamports). */
-export const SOL_TX_MARGIN = 10000;
+/**
+ * What the paying account must hold on top of the deposit: its own transaction fee (5,000 lamports) and the minimum
+ * every Solana account keeps (890,880 lamports): Solana refuses a payment that would leave the payer below it. The
+ * portal service's test-SOL faucet uses the same margin.
+ */
+export const SOL_TX_MARGIN = 900000;
 
 /** Lamports -> short SOL amount, never rounded DOWN (a holder must not be told less than they pay): 4 to 6 decimals. */
 export function fmtSol(lamports) {
@@ -328,6 +332,52 @@ export function txErrorMessage(error) {
     if (/storage|capacity/i.test(raw)) { return 'Your Flow wallet needs a little more FLOW to pay for this transaction. Nothing moved.'; }
         if (/Could not borrow|missing|nil/i.test(raw)) { return 'One of the items is no longer in your wallet. Refresh your items and try again. Nothing moved.'; }
     return 'The transaction did not go through. Nothing moved.';
+}
+
+/** Loose email check (the provider does the real one). */
+export function isEmail(str) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(str || '').trim());
+}
+
+/**
+ * An error of the Face ID account (Privy sign-in) -> a short sentence.
+ * @param stage email | code | passkey | signin | wallet | load
+ */
+export function faceErrorMessage(error, stage) {
+    const raw = String((error && (error.message || error.name)) || error || '');
+    const name = String((error && error.name) || '');
+    if (stage === 'load' || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|SDK init/i.test(raw)) {
+        return 'Face ID sign-in could not load. Check your connection and try again, or use a Solana wallet.';
+    }
+    if (/origin|app ?id|invalid app|not allowed for this app/i.test(raw) && !/NotAllowedError/.test(name + raw)) {
+        return 'Face ID sign-in is not set up for this site yet. Use a Solana wallet for now.';
+    }
+    if (/too many|too_many|rate.?limit|429/i.test(raw)) { return 'Too many tries. Wait a minute, then try again.'; }
+    if (/NotAllowedError|timed out or was not allowed|not allowed|cancel|abort|closed/i.test(name + ' ' + raw)) {
+        return stage === 'signin'
+            ? 'No passkey was used. If you have not created your account on this device yet, start with your email.'
+            : 'The Face ID prompt was closed. Try again when you are ready.';
+    }
+    if (stage === 'code' && /invalid|incorrect|wrong|expired|credential|code/i.test(raw)) { return 'That code is not right, or it expired. Check the email and try again.'; }
+    if (/timed out|network|fetch/i.test(raw)) { return 'That took too long. Check your connection and try again.'; }
+    return {
+        email: 'We could not send the code. Check your email address and try again.',
+        code: 'We could not check the code. Try again.',
+        passkey: 'Face ID could not be saved on this device. Try again.',
+        signin: 'We could not sign you in with Face ID here. If you created your account on another device, start with your email.',
+        wallet: 'We could not open your Solana account. Try again.',
+    }[stage] || 'Something went wrong. Try again.';
+}
+
+/** POST /faucet refusal (error code of the service) -> a short sentence. */
+export function faucetErrorMessage(error) {
+    const code = String((error && error.message) || '');
+    if (/already_served/.test(code)) { return 'This account already got test SOL in the last 24 hours. Send it devnet SOL from faucet.solana.com (paste the address below), then check again.'; }
+    if (/daily_limit/.test(code)) { return 'The test SOL for today has all been handed out. Get some from faucet.solana.com (paste the address below), then check again.'; }
+    if (/faucet_empty|faucet_disabled/.test(code)) { return 'The test SOL tap is empty right now. Get some from faucet.solana.com (paste the address below), then check again.'; }
+    if (/job_not_payable|unknown job/.test(code)) { return 'This price is no longer valid. Go back to step 2 and continue again.'; }
+    if (/rate limited/.test(code)) { return 'Too many tries. Wait a minute, then try again.'; }
+    return 'The test SOL could not be sent right now. Try again in a moment.';
 }
 
 /** A Solana wallet error (connect / pay) -> a short sentence. */

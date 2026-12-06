@@ -655,6 +655,12 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 }
 
 .pt-hint { color: $yellow; font-size: 15px; }
+.pt-ok {
+    color: $sol2;
+    font-size: 15.5px;
+    font-weight: 700;
+    &::before { content: '\2713'; margin-right: 7px; }
+}
 
 .pt-link {
     display: inline;
@@ -726,6 +732,142 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
 // ---------------------------------------------------------------- step 1
 
+// A. the Face ID account (the default): one big button, then email -> code -> Face ID in the same box
+.pt-face { display: grid; gap: 14px; min-width: 0; }
+.pt-face__pane { display: grid; gap: 12px; min-width: 0; }
+.pt-face__alt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: $muted; font-size: 16px; .pt-link:disabled { opacity: .7; cursor: default; } }
+.pt-face__back { justify-self: start; font-size: 15px; }
+.pt-face__links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+.pt-faceicon { display: block; width: 100%; height: 100%; }
+
+.pt-facebtn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    min-height: 92px;
+    padding: 16px 18px 14px;
+    border: 2px solid $ink;
+    background: $cta;
+    color: $ink !important;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 6px 6px 0 0 $pink;
+    transition: transform .12s $snap, box-shadow .12s $snap;
+
+    > svg { flex: none; width: 54px; height: 54px; }
+    &:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 8px 8px 0 0 $pink; }
+    &:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 3px 3px 0 0 $pink; }
+    &:disabled { background: #322a63; border-color: #322a63; color: #9690c4 !important; box-shadow: none; cursor: not-allowed; .pt-facebtn__tag { display: none; } }
+
+    @media (max-width: 479px) { gap: 12px; padding: 16px 14px 14px; > svg { width: 44px; height: 44px; } }
+}
+.pt-facebtn__text {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+
+    b { font: 700 27px/1 $f-head; text-transform: uppercase; letter-spacing: .02em; @media (max-width: 479px) { font-size: 23px; } }
+    small { font: 400 15.5px/1.25 $f-body; opacity: .86; }
+}
+.pt-facebtn__tag {
+    position: absolute;
+    top: -11px;
+    right: 12px;
+    padding: 4px 9px 2px;
+    background: $pink;
+    color: #fff;
+    font: 400 13px/1 $f-label;
+    letter-spacing: .1em;
+}
+
+// email -> code -> Face ID
+.pt-dots {
+    display: flex;
+    gap: 6px;
+    counter-reset: dot;
+
+    li {
+        counter-increment: dot;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 0 7px;
+        border-bottom: 3px solid $line;
+        color: $muted;
+        font: 400 14px/1 $f-label;
+        letter-spacing: .08em;
+        white-space: nowrap;
+    }
+    li::before {
+        content: counter(dot);
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 1.5px solid currentColor;
+        font-size: 12px;
+        padding-top: 1px;
+    }
+    li.is-now { color: $cta; border-color: $cta; }
+    li.is-done { color: $sky; border-color: $sky; }
+    li.is-done::before { content: '\2713'; background: $sky; border-color: $sky; color: $ink; }
+}
+
+.pt-faceform { .pt-label b { color: $paper; font-family: $f-body; letter-spacing: 0; text-transform: none; word-break: break-all; } }
+
+// B. second choice: an existing wallet, folded away
+.pt-have {
+    border: 1.5px solid $line;
+    background: rgba($pit, .4);
+
+    &.is-open { border-color: $violet; }
+    &.is-only { border: 0; background: none; .pt-have__body { padding: 0; border: 0; } }
+}
+.pt-have__toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 14px;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    color: $peri !important;
+
+    &:hover { color: $paper !important; }
+}
+.pt-have__title { flex: 1; min-width: 0; font: 700 18px/1.1 $f-head; text-transform: uppercase; letter-spacing: .02em; }
+.pt-have__marks {
+    flex: none;
+    display: flex;
+
+    i {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        margin-left: -6px;
+        border-radius: 7px;
+        border: 1.5px solid $deep;
+        font: 400 13px/1 $f-label;
+        font-style: normal;
+        padding-top: 1px;
+        &.is-phantom { background: #AB9FF2; color: #2b1f6b; }
+        &.is-solflare { background: #FFEF46; color: #1b1b1b; }
+        &.is-backpack { background: #E33E3F; color: #fff; }
+    }
+    @media (max-width: 479px) { display: none; }
+}
+.pt-have__chev { flex: none; color: $muted; transition: transform .2s ease; .is-open & { transform: rotate(180deg); } }
+.pt-have__body { display: grid; gap: 12px; padding: 12px 14px 14px; border-top: 1.5px solid $line; }
+
 .pt-wallets { display: grid; gap: 10px; }
 
 .pt-wallet-slot {
@@ -773,6 +915,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     &.is-backpack { background: #E33E3F; }
     &.is-demo { background: $pink; }
     &.is-flow { background: $flow; color: $ink; }
+    &.is-privy { background: $cta; color: $ink; padding: 6px; width: 42px; height: 42px; }
 }
 
 .pt-wallet__name { flex: 1; min-width: 0; font: 700 20px/1 $f-head; text-transform: uppercase; letter-spacing: .02em; @media (max-width: 479px) { font-size: 18px; } }
@@ -788,6 +931,34 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     background: rgba($pit, .55);
 
     &--slim { border-color: $line; }
+    &--face { border-color: $cta; background: rgba($cta, .07); align-items: flex-start; .pt-link { margin-top: 2px; white-space: nowrap; } }
+
+    @media (max-width: 479px) { flex-wrap: wrap; .pt-id__text { flex-basis: calc(100% - 60px); } > .pt-link { margin-left: auto; } }
+}
+.pt-id__sub { font-size: 14px; color: $muted !important; word-break: break-all; }
+
+// short reassuring points (step 1 account card, arrival)
+.pt-ticks {
+    display: grid;
+    gap: 7px;
+
+    li {
+        position: relative;
+        padding-left: 28px;
+        color: $peri;
+        font-size: 16px;
+        b { color: $paper; }
+    }
+    li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 2px;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: $sol2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231A1E2D' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 64% no-repeat;
+    }
 }
 .pt-id__text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; b { font: 700 18px/1.1 $f-head; text-transform: uppercase; letter-spacing: .02em; } span { color: $peri; } }
 
@@ -807,6 +978,17 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
     &::placeholder { color: #8f95bb; font-family: $f-body; font-size: 16px; }
     &:focus { outline: 3px solid $sky; outline-offset: 0; border-color: $sky; }
+
+    // 16px+ so phones do not zoom into the field
+    &--text { font: 400 18px/1.2 $f-body; }
+    &--code {
+        font: 700 30px/1 $f-mono;
+        letter-spacing: .42em;
+        text-align: center;
+        padding-left: .42em;
+        min-height: 62px;
+        &::placeholder { font: 700 30px/1 $f-mono; letter-spacing: .42em; color: #4a4580; }
+    }
 }
 
 // ---------------------------------------------------------------- notes
@@ -1056,6 +1238,36 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     &.is-locked { opacity: .7; cursor: default; input { cursor: default; } }
 }
 
+// "Add SOL": the extra step of a new (empty) Face ID account, before paying
+.pt-addsol {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border: 2px solid $cta;
+    background: rgba($cta, .07);
+}
+.pt-addsol__head {
+    display: grid;
+    gap: 4px;
+    color: $peri;
+    font-size: 16px;
+
+    > b { color: $cta; font: 700 22px/1.05 $f-head; text-transform: uppercase; letter-spacing: .02em; }
+    span b { color: $paper; }
+}
+.pt-addr { display: grid; gap: 6px; }
+.pt-addr__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px 12px;
+    border: 1.5px solid $line;
+    background: $pit;
+
+    .pt-mono { flex: 1; min-width: 0; color: $peri; font-size: 13px; }
+    .pt-btn { flex: none; min-width: 76px; }
+}
+
 .pt-acts { display: grid; gap: 14px; }
 
 .pt-act {
@@ -1222,7 +1434,8 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
     h3 { font: 400 24px/1 $f-label; letter-spacing: .06em; color: $sol2; }
 }
-.pt-done__money { color: $peri; b { color: $paper; } span { display: block; } }
+.pt-done__money { color: $peri; b { color: $paper; } > span { display: block; } }
+.pt-done__where { display: grid; gap: 10px; }
 
 .pt-howto {
     counter-reset: howto;

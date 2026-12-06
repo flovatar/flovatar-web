@@ -23,6 +23,8 @@
         $arms[] = ['d' => $arm($i * (2 * M_PI / count($colors)), (2 * M_PI / count($colors)) * ($c === '#FCEB4F' ? 0.34 : ($c === '#91E3F9' ? 0.5 : 0.72))), 'fill' => $c];
     }
     $testnet = config('services.flow.network') !== 'mainnet';
+    // Face ID glyph (the corner brackets + face), used wherever the Face ID account is offered
+    $faceIcon = '<svg class="pt-faceicon" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a5 5 0 0 1 5-5h5M32 6h5a5 5 0 0 1 5 5v5M42 32v5a5 5 0 0 1-5 5h-5M16 42h-5a5 5 0 0 1-5-5v-5"/><path d="M17 19v4M31 19v4M24.5 19v8.5h-2.5M17 31.5c2 2.3 4.4 3.4 7 3.4s5-1.1 7-3.4"/></svg>';
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -173,44 +175,133 @@
                     </button>
                     <div class="pt-step__body" x-show="step === 1">
                         <div x-show="!sol.payer">
-                            <p class="pt-p">Connect the Solana wallet that will welcome your Flovatars. It also pays the small Solana cost of the trip, in SOL.</p>
-                            <p class="pt-small" x-show="touch && !anyWallet" x-cloak>On a phone, open this page inside your wallet app:</p>
-                            <div class="pt-wallets">
-                                <template x-for="w in wallets" x-bind:key="w.id">
-                                    <div class="pt-wallet-slot">
-                                        <button type="button" class="pt-wallet" x-show="!w.deeplink" x-bind:class="{'is-on': w.installed, 'is-busy': w.busy}" x-on:click="connectSolana(w.id)" x-bind:disabled="w.busy">
-                                            <span class="pt-wallet__mark" x-bind:class="'is-' + w.id" x-text="w.name.charAt(0)"></span>
-                                            <span class="pt-wallet__name" x-text="w.busy ? 'Opening…' : 'Connect ' + w.name"></span>
-                                            <span class="pt-wallet__state" x-text="w.installed ? 'Ready' : 'Not installed'"></span>
-                                        </button>
-                                        <a class="pt-wallet is-on" x-show="w.deeplink" x-bind:href="w.deeplink">
-                                            <span class="pt-wallet__mark" x-bind:class="'is-' + w.id" x-text="w.name.charAt(0)"></span>
-                                            <span class="pt-wallet__name" x-text="'Open in ' + w.name"></span>
-                                            <span class="pt-wallet__state">App</span>
-                                        </a>
-                                        <a class="pt-link pt-wallet__get" x-show="!w.installed && !w.deeplink" x-bind:href="w.site" target="_blank" rel="noopener" x-text="'Get ' + w.name"></a>
-                                    </div>
-                                </template>
+
+                            {{-- A. the default: a Solana account made right here, with Face ID (Privy embedded wallet) --}}
+                            <div class="pt-face" x-show="face.on" x-cloak x-bind:data-face-sdk="face.sdk" x-on:pointerenter="faceWarm()" x-on:focusin="faceWarm()" x-on:touchstart.passive="faceWarm()">
+
+                                <div class="pt-face__pane" x-show="face.stage === 'idle'">
+                                    <p class="pt-p">No wallet needed. Make a Solana account for your Flovatars in a minute: your email, then Face ID.</p>
+                                    <button type="button" class="pt-facebtn" data-face="create" x-on:click="faceStart()" x-bind:disabled="!face.can || face.busy">
+                                        <span class="pt-facebtn__tag">Easiest</span>
+                                        {!! $faceIcon !!}
+                                        <span class="pt-facebtn__text">
+                                            <b>Create your Solana account with Face ID</b>
+                                            <small>No app to install. No seed phrase. It is yours.</small>
+                                        </span>
+                                    </button>
+                                    <p class="pt-face__alt" x-show="face.can">
+                                        <span>Already made one?</span>
+                                        <button type="button" class="pt-link" data-face="signin" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with your passkey'"></button>
+                                    </p>
+                                    <p class="pt-small" x-show="!face.can" x-cloak>This browser cannot use Face ID or passkeys. Open this page in Safari or Chrome, or use a Solana wallet below.</p>
+                                </div>
+
+                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'email'" x-cloak x-on:submit.prevent="faceSendCode()" novalidate>
+                                    <ol class="pt-dots" aria-hidden="true"><li class="is-now">Email</li><li>Code</li><li>Face ID</li></ol>
+                                    <label class="pt-label" for="pt-email">Your email</label>
+                                    <input id="pt-email" class="pt-input pt-input--text" type="email" x-ref="faceEmail" x-model="face.email" x-on:input="face.error = ''"
+                                           placeholder="you@example.com" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">
+                                    <button type="submit" class="pt-btn pt-btn--wide" x-bind:disabled="face.busy" x-text="face.busy ? 'Sending…' : 'Send me a code'"></button>
+                                    <p class="pt-small">We email you a 6-digit code to check it is you. Your email is also how you get back in if you ever lose your device.</p>
+                                    <button type="button" class="pt-link pt-face__back" x-on:click="faceBack()">Back</button>
+                                </form>
+
+                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'code'" x-cloak x-on:submit.prevent="faceVerify()" novalidate>
+                                    <ol class="pt-dots" aria-hidden="true"><li class="is-done">Email</li><li class="is-now">Code</li><li>Face ID</li></ol>
+                                    <label class="pt-label" for="pt-code">The 6-digit code we sent to <b x-text="face.sent"></b></label>
+                                    <input id="pt-code" class="pt-input pt-input--code" type="text" x-ref="faceCode" x-model="face.code"
+                                           x-on:input="face.error = ''; if (String(face.code).replace(/\D/g, '').length === 6) { faceVerify() }"
+                                           placeholder="000000" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code">
+                                    <button type="submit" class="pt-btn pt-btn--wide" x-bind:disabled="face.busy" x-text="face.busy ? 'Checking…' : 'Continue'"></button>
+                                    <p class="pt-small pt-face__links">
+                                        <button type="button" class="pt-link" x-on:click="faceSendCode()" x-bind:disabled="face.busy">Send a new code</button>
+                                        <button type="button" class="pt-link" x-on:click="face.stage = 'email'; face.error = ''" x-bind:disabled="face.busy">Use another email</button>
+                                    </p>
+                                </form>
+
+                                <div class="pt-face__pane" x-show="face.stage === 'passkey'" x-cloak>
+                                    <ol class="pt-dots" aria-hidden="true"><li class="is-done">Email</li><li class="is-done">Code</li><li class="is-now">Face ID</li></ol>
+                                    <p class="pt-p"><b>Email confirmed.</b> Last step: lock your account with Face ID. Your device asks for your face, your fingerprint or its PIN.</p>
+                                    <button type="button" class="pt-facebtn" data-face="save" x-on:click="faceSave()" x-bind:disabled="face.busy">
+                                        {!! $faceIcon !!}
+                                        <span class="pt-facebtn__text">
+                                            <b x-text="face.busy ? 'Waiting for Face ID…' : 'Save with Face ID'"></b>
+                                            <small>This is your key from now on. No password to remember.</small>
+                                        </span>
+                                    </button>
+                                    <button type="button" class="pt-link pt-face__back" x-on:click="faceSignOut()" x-bind:disabled="face.busy">Cancel</button>
+                                </div>
+
+                                <div class="pt-loading" x-show="face.stage === 'wallet' || face.stage === 'restoring'" x-cloak>
+                                    <span class="pt-spin"></span> <span x-text="face.fresh ? 'Creating your Solana account…' : 'Opening your Solana account…'"></span>
+                                </div>
+
+                                <div class="pt-face__pane" x-show="face.stage === 'stuck'" x-cloak>
+                                    <button type="button" class="pt-btn pt-btn--wide" x-on:click="faceFinish()">Try again</button>
+                                    <button type="button" class="pt-link pt-face__back" x-on:click="faceSignOut()">Start over</button>
+                                </div>
+
+                                <p class="pt-error" x-show="face.error" x-cloak x-text="face.error" role="alert"></p>
                             </div>
-                            <button type="button" class="pt-btn pt-btn--ghost pt-btn--wide" x-show="mock" x-cloak x-on:click="useDemoSolana()">Use a demo Solana wallet</button>
-                            <p class="pt-error" x-show="sol.error" x-cloak x-text="sol.error" role="alert"></p>
-                            <p class="pt-small">Connecting only shares your address. The one thing your Solana wallet will be asked to approve is a single SOL payment in step 3.</p>
+
+                            {{-- B. second choice: an existing Solana wallet --}}
+                            <div class="pt-have" x-show="!face.on || face.stage === 'idle' || face.stage === 'email'" x-bind:class="{'is-open': walletsOpen || !face.on, 'is-only': !face.on}">
+                                <button type="button" class="pt-have__toggle" x-show="face.on" x-cloak x-on:click="walletsOpen = !walletsOpen" x-bind:aria-expanded="walletsOpen">
+                                    <span class="pt-have__title">I already have a Solana wallet</span>
+                                    <span class="pt-have__marks" aria-hidden="true"><i class="is-phantom">P</i><i class="is-solflare">S</i><i class="is-backpack">B</i></span>
+                                    <svg class="pt-have__chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                                </button>
+                                <div class="pt-have__body" x-show="walletsOpen || !face.on">
+                                    <p class="pt-p" x-show="!face.on">Connect the Solana wallet that will welcome your Flovatars. It also pays the small Solana cost of the trip, in SOL.</p>
+                                    <p class="pt-small" x-show="face.on" x-cloak>Connect Phantom, Solflare or Backpack. Your wallet welcomes your Flovatars and pays the small Solana cost of the trip, in SOL. You can also send them to another address.</p>
+                                    <p class="pt-small" x-show="touch && !anyWallet" x-cloak>On a phone, open this page inside your wallet app:</p>
+                                    <div class="pt-wallets">
+                                        <template x-for="w in wallets" x-bind:key="w.id">
+                                            <div class="pt-wallet-slot">
+                                                <button type="button" class="pt-wallet" x-show="!w.deeplink" x-bind:class="{'is-on': w.installed, 'is-busy': w.busy}" x-on:click="connectSolana(w.id)" x-bind:disabled="w.busy">
+                                                    <span class="pt-wallet__mark" x-bind:class="'is-' + w.id" x-text="w.name.charAt(0)"></span>
+                                                    <span class="pt-wallet__name" x-text="w.busy ? 'Opening…' : 'Connect ' + w.name"></span>
+                                                    <span class="pt-wallet__state" x-text="w.installed ? 'Ready' : 'Not installed'"></span>
+                                                </button>
+                                                <a class="pt-wallet is-on" x-show="w.deeplink" x-bind:href="w.deeplink">
+                                                    <span class="pt-wallet__mark" x-bind:class="'is-' + w.id" x-text="w.name.charAt(0)"></span>
+                                                    <span class="pt-wallet__name" x-text="'Open in ' + w.name"></span>
+                                                    <span class="pt-wallet__state">App</span>
+                                                </a>
+                                                <a class="pt-link pt-wallet__get" x-show="!w.installed && !w.deeplink" x-bind:href="w.site" target="_blank" rel="noopener" x-text="'Get ' + w.name"></a>
+                                            </div>
+                                        </template>
+                                    </div>
+                                    <button type="button" class="pt-btn pt-btn--ghost pt-btn--wide" x-show="mock" x-cloak x-on:click="useDemoSolana()">Use a demo Solana wallet</button>
+                                    <p class="pt-error" x-show="sol.error" x-cloak x-text="sol.error" role="alert"></p>
+                                    <p class="pt-small">Connecting only shares your address. The one thing your Solana wallet will be asked to approve is a single SOL payment in step 3.</p>
+                                </div>
+                            </div>
                         </div>
 
                         <div x-show="sol.payer" x-cloak>
-                            <div class="pt-id">
-                                <span class="pt-wallet__mark" x-bind:class="'is-' + sol.wallet" x-text="solWalletName.charAt(0)"></span>
+                            <div class="pt-id" x-bind:class="{'pt-id--face': isFace}">
+                                <span class="pt-wallet__mark is-privy" x-show="isFace">{!! $faceIcon !!}</span>
+                                <span class="pt-wallet__mark" x-show="!isFace" x-bind:class="'is-' + sol.wallet" x-text="solWalletName.charAt(0)"></span>
                                 <span class="pt-id__text">
-                                    <b x-text="solWalletName + ' connected'"></b>
+                                    <b x-text="isFace ? 'Your Solana account' : solWalletName + ' connected'"></b>
                                     <span class="pt-mono" x-text="sol.payer"></span>
+                                    <span class="pt-id__sub" x-show="isFace && sol.email" x-text="sol.email"></span>
                                 </span>
-                                <button type="button" class="pt-link" x-on:click="disconnectSolana()">Disconnect</button>
+                                <button type="button" class="pt-link" x-on:click="disconnectSolana()" x-text="isFace ? 'Sign out' : 'Disconnect'"></button>
                             </div>
-                            <p class="pt-p" x-show="!sol.useOther">Your Flovatars and Flobits will land in this wallet.</p>
 
-                            <button type="button" class="pt-link pt-other__toggle" x-on:click="toggleOther()" x-bind:aria-expanded="sol.useOther"
+                            <ul class="pt-ticks" x-show="isFace">
+                                <li><b>It is yours.</b> You get in with Face ID, or with a code sent to your email.</li>
+                                <li><b>Your Flovatars land here.</b> It also pays the small Solana cost of the trip.</li>
+                                <li><b>You are not locked in.</b> You can move it into Phantom later.</li>
+                            </ul>
+
+                            <p class="pt-p" x-show="!isFace && !sol.useOther">Your Flovatars and Flobits will land in this wallet.</p>
+
+                            <button type="button" class="pt-link pt-other__toggle" x-show="!isFace" x-on:click="toggleOther()" x-bind:aria-expanded="sol.useOther"
                                     x-text="sol.useOther ? 'Send them to this wallet instead' : 'Send them to a different Solana address'"></button>
-                            <div class="pt-other" x-show="sol.useOther" x-cloak>
+                            <div class="pt-other" x-show="sol.useOther && !isFace" x-cloak>
                                 <label class="pt-label" for="pt-other">Solana wallet address that receives your items</label>
                                 <input id="pt-other" class="pt-input pt-mono" type="text" x-ref="otherInput" x-model="sol.other" x-on:input="sol.otherError = ''" x-on:keydown.enter.prevent="confirmDestination()"
                                        placeholder="Paste a Solana wallet address" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -354,14 +445,14 @@
                                 <dt>Solana cost</dt>
                                 <dd>
                                     <span x-show="pay.status === 'quoting'"><span class="pt-spin pt-spin--s"></span> Working out the price…</span>
-                                    <span x-show="priceText"><b x-text="priceText + ' SOL'"></b>, paid by <span x-text="solWalletName"></span> <span class="pt-mono" x-text="short(sol.payer)"></span></span>
+                                    <span x-show="priceText"><b x-text="priceText + ' SOL'"></b>, <span x-text="isFace ? 'paid from' : 'paid by'"></span> <span x-text="solWalletName"></span> <span class="pt-mono" x-text="short(sol.payer)"></span></span>
                                     <span x-show="pay.status === 'error'" x-text="pay.error"></span>
                                     <button type="button" class="pt-link" x-show="pay.status === 'error'" x-on:click="requestQuote()">Try again</button>
                                 </dd>
                             </div>
                         </dl>
-                        <p class="pt-small" x-show="priceText">It pays for creating your items on Solana. Whatever is not used comes back to the paying wallet automatically.</p>
-                        <p class="pt-small" x-show="isTestSol && !mock && !paid" x-cloak>Test run on Solana <span x-text="cluster"></span>: switch your Solana wallet to <b x-text="cluster"></b> before you pay (Phantom: Settings, Developer settings, Testnet mode, Solana Devnet).</p>
+                        <p class="pt-small" x-show="priceText">It pays for creating your items on Solana. Whatever is not used comes back <span x-text="isFace ? 'to your account' : 'to the paying wallet'"></span> automatically.</p>
+                        <p class="pt-small" x-show="isTestSol && !mock && !paid && !isFace" x-cloak>Test run on Solana <span x-text="cluster"></span>: switch your Solana wallet to <b x-text="cluster"></b> before you pay (Phantom: Settings, Developer settings, Testnet mode, Solana Devnet).</p>
 
                         <div class="pt-oneway" role="note">
                             <b>One way. Forever.</b>
@@ -373,7 +464,28 @@
                             <span>I understand: this is one-way and permanent.</span>
                         </label>
 
-                        <div class="pt-note pt-note--warn" x-show="pay.short && !paid" x-cloak role="alert">
+                        {{-- a Face ID account is new, so it is empty: one clear "Add SOL" step before paying --}}
+                        <div class="pt-addsol" x-show="pay.short && !paid && isFace" x-cloak data-addsol>
+                            <div class="pt-addsol__head">
+                                <b>First, add SOL to your account</b>
+                                <span>Your new account holds <span x-text="solBalanceText || '0'"></span> SOL. This crossing needs <b x-text="needText + ' SOL'"></b>. What is not used stays in your account.</span>
+                            </div>
+                            <button type="button" class="pt-btn pt-btn--wide" x-show="canFaucet" x-on:click="getTestSol()" x-bind:disabled="add.busy" x-text="add.busy ? 'Sending test SOL…' : 'Get test SOL (free)'"></button>
+                            <p class="pt-small" x-show="canFaucet">This is a test run on Solana <span x-text="cluster"></span>: test SOL is free and worth nothing.</p>
+                            <button type="button" class="pt-btn pt-btn--wide" x-show="canFund" x-on:click="fundAccount()" x-bind:disabled="add.busy" x-text="add.busy ? 'Opening…' : 'Add SOL with card or Apple Pay'"></button>
+                            <div class="pt-addr">
+                                <span class="pt-small" x-text="isTestSol ? 'Or send ' + cluster + ' SOL to your account yourself:' : (canFund ? 'Or send SOL to your account from an exchange or another wallet:' : 'Send SOL to your account from an exchange or another wallet:')"></span>
+                                <span class="pt-addr__row">
+                                    <span class="pt-mono" x-text="sol.payer"></span>
+                                    <button type="button" class="pt-btn pt-btn--s pt-btn--ghost" x-on:click="copyAddress()" x-text="copied ? 'Copied' : 'Copy'"></button>
+                                </span>
+                            </div>
+                            <p class="pt-small" x-show="add.note" x-text="add.note" role="status"></p>
+                            <p class="pt-error" x-show="add.error" x-text="add.error" role="alert"></p>
+                            <span class="pt-note__actions"><button type="button" class="pt-link" x-on:click="checkSol()">I added SOL: check again</button></span>
+                        </div>
+
+                        <div class="pt-note pt-note--warn" x-show="pay.short && !paid && !isFace" x-cloak role="alert">
                             <b x-text="'Not enough SOL: you need ' + needText + ' SOL'"></b>
                             <span>Your paying wallet (<span x-text="solWalletName"></span>) holds <span x-text="solBalanceText"></span> SOL.
                                 <span x-show="isTestSol">This is Solana <span x-text="cluster"></span>: get free test SOL from <a class="pt-link" href="https://faucet.solana.com" target="_blank" rel="noopener">faucet.solana.com</a>.</span>
@@ -392,10 +504,12 @@
                                 <span class="pt-act__n">A</span>
                                 <div class="pt-act__main">
                                     <button type="button" class="pt-btn pt-btn--wide" x-show="!paid" x-on:click="payNow()" x-bind:disabled="!canPay">
-                                        <span x-show="pay.status === 'wallet'">Approve in your Solana wallet…</span>
+                                        <span x-show="pay.status === 'wallet'" x-text="isFace ? 'Paying…' : 'Approve in your Solana wallet…'"></span>
                                         <span x-show="pay.status === 'confirming'">Confirming your payment…</span>
                                         <span x-show="pay.status !== 'wallet' && pay.status !== 'confirming'" x-text="priceText ? 'Pay ' + priceText + ' SOL' : 'Pay the Solana cost'"></span>
                                     </button>
+                                    <p class="pt-ok" x-show="add.note && !paid && !pay.short && isFace" x-cloak x-text="add.note" role="status"></p>
+                                    <p class="pt-small" x-show="isFace && !paid && !pay.short && pay.status === 'ready'" x-cloak>Pressing the button pays straight from your account: there is no second prompt.</p>
                                     <p class="pt-act__done" x-show="paid" x-cloak>
                                         <span x-text="'Paid ' + priceText + ' SOL'"></span>
                                         <a class="pt-link" x-show="depositUrl" x-bind:href="depositUrl" target="_blank" rel="noopener">receipt</a>
@@ -427,9 +541,9 @@
                         </ol>
 
                         <div class="pt-code">
-                            <button type="button" class="pt-link" x-on:click="showCode = !showCode" x-bind:aria-expanded="showCode" x-text="showCode ? 'Hide the details' : 'What exactly will my wallets approve?'"></button>
+                            <button type="button" class="pt-link" x-on:click="showCode = !showCode" x-bind:aria-expanded="showCode" x-text="showCode ? 'Hide the details' : (isFace ? 'What exactly will I approve?' : 'What exactly will my wallets approve?')"></button>
                             <div x-show="showCode" x-cloak>
-                                <p class="pt-small"><b>A. Solana wallet:</b> one plain transfer of the amount above to the portal service <span class="pt-mono" x-show="pay.relayer" x-text="pay.relayer"></span>. It pays the Solana network for creating your items; the rest is refunded.</p>
+                                <p class="pt-small"><b x-text="isFace ? 'A. Your Solana account:' : 'A. Solana wallet:'"></b> one plain transfer of the amount above to the portal service <span class="pt-mono" x-show="pay.relayer" x-text="pay.relayer"></span>. It pays the Solana network for creating your items; the rest is refunded.</p>
                                 <p class="pt-small"><b>B. Flow wallet:</b> one transaction that moves the selected items into the portal's locked Flow account<span x-show="config && config.flow.lockAccount"> (<span class="pt-mono" x-text="config ? config.flow.lockAccount : ''"></span>)</span>, with your Solana address. Nobody holds a key to that account, so nothing can come back out.</p>
                                 <pre class="pt-pre" x-text="config ? config.flow.txCode : ''"></pre>
                                 <p class="pt-small pt-break" x-show="config && config.flow.txCodeSha256">SHA-256: <span class="pt-mono" x-text="config ? config.flow.txCodeSha256 : ''"></span></p>
@@ -461,7 +575,7 @@
                         <div class="pt-note pt-note--warn" x-show="needsPayment" x-cloak>
                             <b>One thing is missing: the Solana cost.</b>
                             <span>Your items are safe in the portal, but they are only created on Solana once the cost is paid. Unused SOL is refunded automatically.</span>
-                            <span x-show="!sol.payer">Connect your Solana wallet in step&nbsp;1 below, then come back here.</span>
+                            <span x-show="!sol.payer">Sign in to your Solana account or connect your Solana wallet to pay.</span>
                             <span x-show="pay.short" x-text="'Not enough SOL: you need ' + needText + ' SOL in your wallet (it holds ' + solBalanceText + ').'"></span>
                             <span class="pt-note__actions">
                                 <button type="button" class="pt-btn" x-show="sol.payer" x-on:click="payToComplete()" x-bind:disabled="!canComplete">
@@ -469,6 +583,8 @@
                                     <span x-show="pay.status === 'confirming'">Confirming your payment…</span>
                                     <span x-show="pay.status !== 'wallet' && pay.status !== 'confirming'" x-text="completePriceText ? 'Pay ' + completePriceText + ' SOL to complete' : 'Pay to complete'"></span>
                                 </button>
+                                <button type="button" class="pt-btn pt-btn--ghost" x-show="pay.short && isFace && canFaucet" x-on:click="getTestSol()" x-bind:disabled="add.busy" x-text="add.busy ? 'Sending test SOL…' : 'Get test SOL (free)'"></button>
+                                <button type="button" class="pt-btn pt-btn--ghost" x-show="!sol.payer && face.on && face.can" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with Face ID'"></button>
                                 <template x-for="w in wallets" x-bind:key="'c' + w.id">
                                     <button type="button" class="pt-btn pt-btn--ghost" x-show="!sol.payer && w.installed" x-on:click="connectSolana(w.id)" x-text="'Connect ' + w.name"></button>
                                 </template>
@@ -476,6 +592,9 @@
                                 <button type="button" class="pt-link" x-show="pay.short" x-on:click="checkSol()">Check again</button>
                             </span>
                             <span class="pt-error" x-show="pay.error" x-text="pay.error" role="alert"></span>
+                            <span class="pt-error" x-show="add.error" x-text="add.error" role="alert"></span>
+                            <span class="pt-error" x-show="face.error && !sol.payer" x-text="face.error" role="alert"></span>
+                            <span class="pt-small pt-break" x-show="pay.short && isFace">Your account: <span class="pt-mono" x-text="sol.payer"></span></span>
                         </div>
 
                         <div class="pt-note" x-show="notSent" x-cloak>
@@ -519,16 +638,29 @@
                         <div class="pt-done" x-show="arrived" x-cloak>
                             <p class="pt-done__money" x-show="costText">
                                 <span>The trip cost <b x-text="costText + ' SOL'"></b>.</span>
-                                <span x-show="refundText">We sent <b x-text="refundText + ' SOL'"></b> back to the paying wallet<a class="pt-link" x-show="refundUrl && !mock" x-bind:href="refundUrl" target="_blank" rel="noopener"> (refund receipt)</a>.</span>
+                                <span x-show="refundText">We sent <b x-text="refundText + ' SOL'"></b> back to <span x-text="arrivedInFace ? 'your account' : 'the paying wallet'"></span><a class="pt-link" x-show="refundUrl && !mock" x-bind:href="refundUrl" target="_blank" rel="noopener"> (refund receipt)</a>.</span>
                             </p>
-                            <h3>See them in Phantom</h3>
-                            <ol class="pt-howto">
-                                <li>Open Phantom and go to <b>Settings</b>.</li>
-                                <li>Choose <b>Developer settings</b> and switch on <b>Testnet mode</b>.</li>
-                                <li>Pick <b>Solana Devnet</b>.</li>
-                                <li>Open the <b>Collectibles</b> tab: your Flovatars are there.</li>
-                            </ol>
-                            <p class="pt-small">They arrived at <span class="pt-mono pt-break" x-text="destination"></span>.</p>
+                            <div class="pt-done__where" x-show="arrivedInFace" data-arrived="face">
+                                <h3>Where are my Flovatars?</h3>
+                                <p class="pt-p">Safe in your Solana account <span class="pt-mono pt-break" x-text="destination"></span>.</p>
+                                <ul class="pt-ticks">
+                                    <li><b>See them now.</b> Press "View on Solana" next to each traveller above.</li>
+                                    <li><b>Soon on flovatar.com.</b> Sign in there with the same email and Face ID to see and use them.</li>
+                                    <li><b>Prefer a wallet app?</b> You can move your account into Phantom whenever you like.
+                                        <button type="button" class="pt-link" x-on:click="exportAccount()" x-bind:disabled="face.exporting" x-text="face.exporting ? 'Opening…' : 'Export my account'"></button></li>
+                                </ul>
+                                <p class="pt-small" x-show="face.note" x-text="face.note" role="status"></p>
+                            </div>
+                            <div class="pt-done__where" x-show="!arrivedInFace" data-arrived="wallet">
+                                <h3>See them in Phantom</h3>
+                                <ol class="pt-howto">
+                                    <li>Open Phantom and go to <b>Settings</b>.</li>
+                                    <li>Choose <b>Developer settings</b> and switch on <b>Testnet mode</b>.</li>
+                                    <li>Pick <b>Solana Devnet</b>.</li>
+                                    <li>Open the <b>Collectibles</b> tab: your Flovatars are there.</li>
+                                </ol>
+                                <p class="pt-small">They arrived at <span class="pt-mono pt-break" x-text="destination"></span>.</p>
+                            </div>
                         </div>
 
                         <div class="pt-bar pt-bar--end">
@@ -545,10 +677,10 @@
             {{-- ============================================================ history --}}
             <section class="pt-history" id="crossings">
                 <h2>Your crossings</h2>
-                <p class="pt-small" x-show="!sol.payer && !flow.addr">Connect a wallet to see the crossings made with it.</p>
+                <p class="pt-small" x-show="!sol.payer && !flow.addr">Sign in or connect a wallet to see the crossings made with it.</p>
                 <p class="pt-small" x-show="(sol.payer || flow.addr) && historyState === 'loading'" x-cloak>Looking…</p>
                 <p class="pt-small" x-show="(sol.payer || flow.addr) && historyState === 'down'" x-cloak>The list cannot be loaded right now. <button type="button" class="pt-link" x-on:click="loadHistory()">Try again</button></p>
-                <p class="pt-small" x-show="(sol.payer || flow.addr) && historyState === 'ok' && !history.length" x-cloak>No crossings yet with these wallets.</p>
+                <p class="pt-small" x-show="(sol.payer || flow.addr) && historyState === 'ok' && !history.length" x-cloak>No crossings yet with these accounts.</p>
                 <ul class="pt-list pt-list--history" x-show="history.length" x-cloak>
                     <template x-for="h in history" x-bind:key="h.job">
                         <li class="pt-row">

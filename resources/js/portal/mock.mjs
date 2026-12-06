@@ -4,7 +4,7 @@
  * and the Flow transaction are made-up ids and the crossing advances with the clock (so a reload resumes it). Jobs live
  * in localStorage.
  */
-import {b58encode, kindOf, syntheticFlobitId} from './core.mjs';
+import {b58encode, kindOf, syntheticFlobitId, SOL_TX_MARGIN} from './core.mjs';
 
 // Copy of the portal's testnet transaction (v1.1), shown in the demo. The real page always uses the code the service
 // publishes in /portal-api/config.
@@ -104,6 +104,8 @@ export const MOCK_CONFIG = {
         explorer: 'https://explorer.solana.com',
         relayer: '',
         rpcProxy: true,
+        send: true,
+        faucet: {address: 'Demo111111111111111111111111111111111111114', maxLamports: 100000000},
     },
     payment: {txMarginLamports: 15000, refundFeeLamports: 5000, expiryHours: 24},
 };
@@ -134,6 +136,8 @@ const hex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '
 // made-up but well-formed Solana addresses (32 bytes)
 export const MOCK_RELAYER = b58encode(seededBytes('demo:relayer', 32));
 export const DEMO_SOLANA_ADDRESS = b58encode(seededBytes('demo:traveller', 32));
+// the demo "Solana account with Face ID": like a real new account, it starts with 0 SOL
+export const DEMO_FACE_ADDRESS = b58encode(seededBytes('demo:face', 32));
 
 export function mockTxId(seed) { return hex(seededBytes('tx:' + seed, 32)); }
 export function mockSignature(seed) { return b58encode(seededBytes('sig:' + seed, 64)); }
@@ -156,6 +160,7 @@ export function mockItems(plan) {
  * @param opts.fail     true = the last item of every crossing fails (demo of the failure state)
  * @param opts.broke    true = the demo Solana wallet holds almost no SOL (demo of "Not enough SOL")
  * @param opts.unpaid   true = the first deposit never arrives, so the crossing ends in awaiting_payment (demo of "Pay to complete")
+ * @param opts.nofaucet true = the test-SOL faucet is empty (demo of the faucet refusal)
  * @param opts.latency  ms every call waits (0 in tests)
  */
 export function createMockApi(opts = {}) {
@@ -179,6 +184,24 @@ export function createMockApi(opts = {}) {
     const fail = (message, status) => wait(null).then(() => { const e = new Error(message); e.status = status; throw e; });
     const clone = (v) => JSON.parse(JSON.stringify(v));
     const find = (jobs, id) => jobs[id] || Object.values(jobs).find((rec) => rec.txId === id) || null;
+
+    // SOL of the demo Face ID account (starts empty, filled by the faucet, spent by deposits); the demo wallet is rich
+    const SOL_KEY = 'flovatar.portal.mock.sol.v1';
+    let solMemory = {};
+    const loadSol = () => {
+        if (!storage) { return solMemory; }
+        try { return JSON.parse(storage.getItem(SOL_KEY) || '{}') || {}; } catch (e) { return {}; }
+    };
+    const saveSol = (sol) => {
+        solMemory = sol;
+        if (storage) { try { storage.setItem(SOL_KEY, JSON.stringify(sol)); } catch (e) { /* memory only */ } }
+    };
+    const balanceOf = (address) => {
+        const sol = loadSol();
+        if (sol[address] !== undefined) { return sol[address]; }
+        if (address === DEMO_FACE_ADDRESS) { return 0; }
+        return opts.broke ? 1200000 : 2500000000;
+    };
 
     function view(rec) {
         const items = rec.items.map((it) => ({...it, status: 'queued'}));
@@ -240,7 +263,11 @@ export function createMockApi(opts = {}) {
         /** The demo "wallet": pretends the payer sent the deposit and returns its signature. Not part of the service API. */
         deposit(jobId, payer) {
             const jobs = load();
-            if (jobs[jobId]) { jobs[jobId].payer = payer; save(jobs); }
+            if (jobs[jobId]) {
+                jobs[jobId].payer = payer; save(jobs);
+                const sol = loadSol();
+                if (sol[payer] !== undefined) { sol[payer] = Math.max(0, sol[payer] - jobs[jobId].lamports - 5000); saveSol(sol); }
+            }
             return mockSignature('deposit:' + jobId);
         },
 
@@ -276,11 +303,27 @@ export function createMockApi(opts = {}) {
         },
 
         /** Read-only JSON-RPC proxy: the two calls the page makes. */
-        rpc({method}) {
-            if (method === 'getBalance') { return wait({jsonrpc: '2.0', id: 1, result: {context: {slot: 1}, value: opts.broke ? 1200000 : 2500000000}}); }
+        rpc({method, params}) {
+            if (method === 'getBalance') { return wait({jsonrpc: '2.0', id: 1, result: {context: {slot: 1}, value: balanceOf(String((params && params[0]) || ''))}}); }
             if (method === 'getLatestBlockhash') { return wait({jsonrpc: '2.0', id: 1, result: {context: {slot: 1}, value: {blockhash: b58encode(seededBytes('bh:' + now(), 32)), lastValidBlockHeight: 1000}}}); }
             return wait({jsonrpc: '2.0', id: 1, error: {code: -32601, message: 'method not allowed'}});
         },
+
+        /** Devnet test SOL: brings the account up to what the job needs (the real service: once per address per 24 h). */
+        faucet({address, job}) {
+            if (opts.nofaucet) { return fail('faucet_empty', 503); }
+            const rec = find(load(), job);
+            if (!rec) { return fail('unknown job', 404); }
+            const have = balanceOf(address);
+            const give = Math.max(0, rec.lamports + SOL_TX_MARGIN - have);
+            const sol = loadSol();
+            sol[address] = have + give;
+            saveSol(sol);
+            return wait({ok: true, lamports: give, via: give ? 'faucet' : 'none', signature: give ? mockSignature('faucet:' + job) : undefined, balance: have, short: 0});
+        },
+
+        /** The real service broadcasts a signed deposit here; the demo never signs anything. */
+        send() { return fail('send_failed', 503); },
 
         fund({job, signature}) {
             const jobs = load();
@@ -331,3 +374,78 @@ export const DEMO_FLOBITS = [
     {id: '8', templateId: '8', name: 'Accessory', category: 'accessory', rarity: 'rare'},
     {id: '6', templateId: '6', name: 'Hat', category: 'hat', rarity: 'epic'},
 ];
+
+/**
+ * Demo stand-in for the Privy provider (resources/portal-privy): same methods, no network, nothing real. Any email and
+ * any 6-digit code work ("000000" = wrong code, an email containing "fail" = the code cannot be sent). The session is
+ * kept in localStorage like Privy keeps its own, so a reload stays signed in.
+ */
+export function createMockPrivy(opts = {}) {
+    const KEY = 'flovatar.portal.demo.face.v1';
+    const storage = opts.storage || null;
+    const speed = Math.max(0.1, Number(opts.speed) || 1);
+    const pause = opts.latency === 0 ? () => Promise.resolve() : (ms) => new Promise((resolve) => setTimeout(resolve, ms / speed));
+    let memory = null;
+    let pending = '';
+    const read = () => {
+        if (!storage) { return memory; }
+        try { return JSON.parse(storage.getItem(KEY) || 'null'); } catch (e) { return null; }
+    };
+    const write = (s) => {
+        memory = s;
+        if (storage) { try { storage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* memory only */ } }
+    };
+    const pub = (s) => (s && s.signedIn ? {userId: 'demo', email: s.email, address: s.address || null, passkeys: s.passkeys || 0} : null);
+    return {
+        id: 'privy',
+        isMock: true,
+        async init() { await pause(200); return true; },
+        async restore() { await pause(150); return pub(read()); },
+        async sendCode(email) {
+            await pause(600);
+            if (/fail/i.test(email)) { throw new Error('too_many_requests'); }
+            pending = String(email);
+        },
+        async verifyCode(code) {
+            await pause(600);
+            if (!pending) { throw new Error('no code was sent'); }
+            if (String(code) === '000000') { throw new Error('Invalid email and code combination'); }
+            const known = read();
+            const s = known && known.email === pending ? known : {email: pending, passkeys: 0, address: null};
+            s.signedIn = true;
+            write(s);
+            return {hasPasskey: s.passkeys > 0, address: s.address || null};
+        },
+        async savePasskey() {
+            await pause(900);
+            const s = read();
+            if (!s || !s.signedIn) { throw new Error('not signed in'); }
+            s.passkeys = (s.passkeys || 0) + 1;
+            write(s);
+        },
+        async signInWithPasskey() {
+            await pause(900);
+            const s = read() || {email: 'you@example.com', passkeys: 1, address: null};
+            s.passkeys = Math.max(1, s.passkeys || 0);
+            s.signedIn = true;
+            write(s);
+            return pub(s);
+        },
+        async ensureWallet() {
+            await pause(700);
+            const s = read();
+            if (!s || !s.signedIn) { throw new Error('not signed in'); }
+            s.address = DEMO_FACE_ADDRESS;
+            write(s);
+            return s.address;
+        },
+        session: () => pub(read()),
+        async signTransaction() { throw new Error('the demo never signs'); },
+        async exportKey() { await pause(200); return {opened: false, demo: true}; },
+        async fundWallet() { await pause(200); return {opened: false, demo: true}; },
+        async logout() {
+            const s = read();
+            if (s) { s.signedIn = false; write(s); }
+        },
+    };
+}
