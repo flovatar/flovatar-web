@@ -28,6 +28,9 @@ return [
     'cluster' => (string) env('SOLANA_MARKET_CLUSTER', 'devnet'),
     'trading' => (bool) env('SOLANA_MARKET_TRADING', true),
     'jupiter' => (bool) env('SOLANA_MARKET_JUPITER', false),
+    // origin of the Flow-side art (Flobit templates, Flobot / Collectible renders); '' = this site (the Solana host
+    // shares the testnet site/DB). Mainnet: https://flovatar.com
+    'art_host' => rtrim((string) env('SOLANA_MARKET_ART_HOST', ''), '/'),
 
     'program' => 'TCMPhJdwDryooaGtiocG1u3xcYbRpiJzb283XfCZsDp',
     'dust' => [

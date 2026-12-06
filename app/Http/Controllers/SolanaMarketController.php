@@ -71,6 +71,7 @@ class SolanaMarketController extends Controller
             'dustMint' => (string) config('solana_market.dust.mint'),
             'treasury' => (string) config('solana_market.treasury'),
             'trading' => (bool) config('solana_market.trading'),
+            'artHost' => (string) config('solana_market.art_host'),
             'explorer' => 'https://explorer.solana.com',
             'explorerSuffix' => $cluster === 'mainnet-beta' ? '' : '?cluster='.$cluster,
             'tensor' => $cluster === 'mainnet-beta' ? 'https://www.tensor.trade/item/' : null,

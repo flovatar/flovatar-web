@@ -1,0 +1,49 @@
+// Flovatar market on Solana (resources/views/sol-market/*, docs/SOLANA-MARKET.md): small sheet on top of
+// sol-islands.css (same Site v2 tokens, fonts and si-* components). Only sm-* rules here.
+$night: #180830; $pit: #0E041F; $deep: #1B0D49; $line: #34197A; $violet: #6657D3; $pink: #EF2AC1;
+$sky: #91E3F9; $yellow: #FCEB4F; $muted: #A9AFD2; $paper: #F5F5F5; $green: #52F618; $red: #F84F64;
+$f-giant: 'korolev-compressed', 'Staatliches', 'Arial Narrow', sans-serif;
+$f-label: 'Staatliches', 'korolev-compressed', 'Arial Narrow', sans-serif;
+$desk: 1024px;
+
+.sm-hero { padding-bottom: 18px; }
+.sm-floors { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.sm-floor {
+    display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 2px solid $line; background: rgba($deep, .7);
+    b { font: 700 22px/1 $f-giant; text-transform: uppercase; }
+    small { color: $muted; font: 400 13px/1.2 $f-label; letter-spacing: .04em; }
+    &.is-on, &:hover { border-color: $sky; }
+}
+.sm-filters { align-items: center; gap: 10px; }
+.sm-search { flex: 1 1 200px; min-width: 160px; }
+.sm-sort { flex: 0 0 auto; width: auto; }
+.sm-card { .si-card-meta b { font-size: 21px; } }
+.sm-art { aspect-ratio: 1 / 1; overflow: hidden; img { object-fit: contain; padding: 6px; &.is-template { transform: scale(1.3); padding: 0; } } }
+.sm-price { display: block; margin: 4px 0 2px; font: 700 20px/1 $f-label; letter-spacing: .03em; color: $yellow; &.is-sol { color: $sky; } }
+.sm-venue {
+    position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 999px; font: 400 12px/1.2 $f-label; letter-spacing: .05em;
+    background: rgba($pit, .8); border: 1px solid $line; color: $muted; &.is-flovatar { color: $yellow; border-color: rgba($yellow, .5); }
+}
+.sm-item-grid { display: grid; gap: 22px; @media (min-width: $desk) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.sm-item-art { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; overflow: hidden; img { max-height: 100%; object-fit: contain; &.is-template { transform: scale(1.3); } } }
+.sm-item-name { font-size: clamp(38px, 5vw, 64px); }
+.sm-big-price { font: 700 44px/1 $f-giant; margin: 0 0 10px; color: $yellow; }
+.sm-quote {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0 0 14px;
+    dt { color: $muted; } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+}
+.sm-amount { max-width: 200px; font-size: 22px; }
+.sm-traits {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0;
+    div { border: 1px solid $line; border-radius: 10px; padding: 8px 10px; background: rgba($deep, .6); }
+    dt { color: $muted; font: 400 12px/1.2 $f-label; letter-spacing: .05em; text-transform: uppercase; } dd { margin: 2px 0 0; }
+}
+.sm-table {
+    width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums;
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid $line; }
+    th { color: $muted; font: 400 13px/1 $f-label; letter-spacing: .05em; }
+    @media (max-width: 640px) { th:nth-child(4), td:nth-child(4) { display: none; } }
+}
+.sm-ev { font: 400 14px/1 $f-label; letter-spacing: .04em; &.is-buy { color: $green; } &.is-list { color: $yellow; } &.is-delist { color: $muted; } }
+.sm-jup-target { min-height: 560px; }
+.sm-foot { max-width: 760px; margin: 26px auto 10px; text-align: center; }

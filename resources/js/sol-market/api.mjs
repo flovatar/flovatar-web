@@ -41,20 +41,23 @@ export function createApi(base) {
     };
 }
 
+/** 10^n as BigInt without `**` (the site's Babel turns `**` into Math.pow, which throws on BigInt). */
+export function pow10(n) { let v = 1n; for (let i = 0; i < n; i++) { v *= 10n; } return v; }
+
 /** "1.5" -> 150000000n for 8 decimals; null when not a positive amount with at most `decimals` decimals. */
 export function parseAmount(text, decimals) {
     const s = String(text || '').trim().replace(',', '.');
     if (!/^\d+(\.\d+)?$/.test(s)) { return null; }
     const [i, f = ''] = s.split('.');
     if (f.length > decimals) { return null; }
-    const v = BigInt(i) * 10n ** BigInt(decimals) + BigInt((f + '0'.repeat(decimals)).slice(0, decimals) || '0');
+    const v = BigInt(i) * pow10(decimals) + BigInt((f + '0'.repeat(decimals)).slice(0, decimals) || '0');
     return v > 0n ? v : null;
 }
 
 /** 160500000n, 8 -> "1.605" (no trailing zeros, thousands separators on the integer part when `group`). */
 export function formatAmount(v, decimals, group = false) {
     const n = BigInt(v);
-    const base = 10n ** BigInt(decimals);
+    const base = pow10(decimals);
     const i = n / base;
     let f = (n % base).toString().padStart(decimals, '0').replace(/0+$/, '');
     const is = group ? i.toLocaleString('en-US') : i.toString();

@@ -29,6 +29,9 @@ class VerifyCsrfToken extends Middleware
         // state; the signature is the authorisation; App\Services\SolanaIslands\TxGuard)
         'islands/api/rpc',
         'islands/api/send',
+        // Solana market (read-only RPC allowlist + guarded broadcast of a signed TCMP transaction; no session state)
+        'market/api/rpc',
+        'market/api/send',
     ];
 
     /**

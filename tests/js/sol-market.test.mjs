@@ -89,6 +89,13 @@ test('amount parsing / formatting for ĐUST (8 decimals) and SOL (9)', () => {
     assert.equal(formatAmount(2_000_000n, 9), '0.002');
 });
 
+test('no `**` in the market sources (the site Babel turns it into Math.pow, which throws on BigInt)', () => {
+    for (const f of ['api.mjs', 'tcmp.mjs', 'index.js']) {
+        const src = fs.readFileSync(path.join(root, 'resources/js/sol-market', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+        assert.ok(!/\*\*/.test(src), f);
+    }
+});
+
 test('error text for the usual refusals', () => {
     assert.match(T.marketErrorMessage({InstructionError: [0, {Custom: 1}]}, ['Program log: Error: insufficient funds']), /Not enough balance/);
     assert.match(T.marketErrorMessage(null, ['Program log: AnchorError ... Error Code: PriceMismatch.']), /price changed/);
