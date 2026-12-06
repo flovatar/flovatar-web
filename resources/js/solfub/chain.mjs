@@ -36,8 +36,8 @@ export function createChain(opts) {
             cfgCache = C.decodeConfig(a.data);
             return cfgCache;
         },
-        async islandsConfig() {
-            if (islandsCache) { return islandsCache; }
+        async islandsConfig(force = false) {
+            if (islandsCache && !force) { return islandsCache; }
             const cfg = await chain.config();
             const a = await conn.getAccountInfo(C.islandsConfigPda(cfg.islandProgram));
             islandsCache = a && a.owner.equals(cfg.islandProgram) ? C.decodeIslandsConfig(a.data) : null;

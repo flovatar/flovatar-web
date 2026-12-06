@@ -16,6 +16,7 @@ import {PublicKey} from '@solana/web3.js';
 import {Buffer} from 'buffer';
 import * as C from './client.mjs';
 import {createChain} from './chain.mjs';
+import {attachmentAccounts, readIslandLink} from './attachment.mjs';
 import {verifyPublish, publishBlockers, opLabel} from './plan.mjs';
 import {createApi} from './api.mjs';
 import {WALLETS, extensionWallet, faceWallet} from './wallet.mjs';
@@ -364,15 +365,31 @@ function solfubStudio(draftId) {
                 } else {
                     const cfg = this.config = await chainOf().config(true);
                     if (cfg.paused & C.PAUSE.COMMIT) { throw new Error('Commits are paused on chain right now.'); }
-                    if (cfg.islandLayout.attachCpi) { throw new Error('This cluster puts the building on the island in the same transaction (islands attach). This page does not build that transaction yet.'); }
+                    const requireLink = BOOT.cluster === 'devnet' || cfg.islandLayout.attachCpi;
+                    let attach;
+                    if (requireLink) {
+                        if (!cfg.islandLayout.attachCpi) { throw new Error('Permanent Island linking is not enabled. No vouchers were burned.'); }
+                        if (!cfg.operators.some(k => !k.equals(PublicKey.default))) { throw new Error('No draft operator is registered. No vouchers were burned.'); }
+                        const stateKey = C.islandStatePda(isl.address, cfg.islandProgram);
+                        const [ic, state] = await Promise.all([chainOf().islandsConfig(true), chainOf().conn.getAccountInfo(stateKey)]);
+                        attach = attachmentAccounts(BOOT.programId, cfg, ic, isl.address, state);
+                    }
                     const txCfg = chainOf().txCfg(cfg);
                     const first = this.selVouchers.slice(0, C.LIMITS.commitVouchersPerTx).map((a) => new PublicKey(a));
                     const rest = this.selVouchers.slice(C.LIMITS.commitVouchersPerTx).map((a) => new PublicKey(a));
-                    const tx = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubCommitIx(txCfg, this.wallet.address, isl.address, isl.state, first, this.d.name)], C.CU.commit(first.length));
+                    const tx = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubCommitIx(txCfg, this.wallet.address, isl.address, isl.state, first, this.d.name, attach)], C.CU.commit(first.length));
                     C.assertFits(tx);
                     signature = await this.signAndSend(tx, 'The commit');
                     fub = C.fubPda(isl.address, BOOT.programId).toBase58();
+                    if (requireLink) {
+                        this.lastSig = signature;
+                        const s = await chainOf().conn.getAccountInfo(C.islandStatePda(isl.address, cfg.islandProgram));
+                        const link = readIslandLink(cfg.islandProgram, isl.address, s);
+                        if (link.fub.toBase58() !== fub) { throw new Error('Commit submitted. Island link not verified yet; keep the signature and do not burn again.'); }
+                    }
                     if (rest.length) {
+                        // Persist the successful permanent commit before a second, separately rejectable wallet prompt.
+                        this.setDraft(await backend().linkCommit(this.id, {fub, signature, island: isl.address}));
                         this.busy = 'Absorbing the other ' + rest.length + ' voucher(s)…';
                         const tx2 = C.buildV0NoAlt(this.wallet.address, await chainOf().blockhash(), [C.fubAbsorbIx(txCfg, this.wallet.address, fub, rest)], C.CU.absorb(rest.length));
                         C.assertFits(tx2);
