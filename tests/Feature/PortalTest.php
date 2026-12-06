@@ -56,6 +56,10 @@ class PortalTest extends TestCase
         $response->assertOk();
         $response->assertSee('x-data="portal"', false);
         $response->assertSee('x-ref="sparks"', false);
+        // the WebGL porthole canvas, and the flat ring it falls back to
+        $response->assertSee('x-ref="gl"', false);
+        $response->assertSee('class="pt-gate is-gl-wait"', false);
+        $response->assertSee('pt-swirl', false);
         $response->assertSee('"apiBase":"\/portal-api"', false);
         $response->assertSee('"network":"testnet"', false);
         // four numbered steps, the two actions of the crossing, the one-way warning

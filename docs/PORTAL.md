@@ -25,18 +25,20 @@ After changing them: `php artisan config:cache && php artisan route:cache`, relo
 | File | What |
 |---|---|
 | `app/Http/Controllers/PortalController.php` | renders the static page (no data, no session, edge-cacheable) |
-| `resources/views/portal.blade.php` | the page: its own document (no site navigation), 4 steps + the portal scene; the swirl is drawn by a small PHP loop |
+| `resources/views/portal.blade.php` | the page: its own document (no site navigation), 4 steps + the portal scene (the WebGL canvas, and the flat ring it falls back to: a swirl drawn by a small PHP loop) |
 | `resources/js/portal/index.js` | Alpine component `portal`: state machine of the 4 steps, API client, resume after reload |
 | `resources/js/portal/core.mjs` | pure helpers (base58 / Solana address check, amounts, plan, job normalising, messages); unit-tested |
 | `resources/js/portal/solana.js` | the ONE thing the Solana wallet signs: the SOL deposit (`@solana/web3.js`) |
 | `resources/js/portal/mock.mjs` | demo service (`?mock=1`), same answers as the real API, + the demo Face ID provider (`createMockPrivy`) |
 | `resources/portal-privy/` | the Face ID account: Privy's headless hooks in a hidden React root behind a small provider object (`src/index.jsx`). **Its own npm package** (Privy + React 19 + Vite, same versions as the wallet lab tested on real devices), so React/Privy never enter the site's dependencies |
 | `bin/portal-privy.mjs` | `npm run portal:privy`: installs that package when its lockfile changed and builds it to `public/js/portal-privy/` (`index.js`, `c/*`, `manifest.json`); skips when nothing changed |
-| `resources/js/portal/scene.js` | sparks canvas of the portal (decorative; off under `prefers-reduced-motion`) |
+| `resources/js/portal/porthole.js` | the portal scene in WebGL (decorative): black core with its rim light, wavy cyan + magenta rings, lightning, sparks, the light it throws around. Raw WebGL, no library, **its own chunk** (`js/portal-gl.js`), see "The portal scene" below |
+| `resources/js/portal/scene.js` | the fallback's sparks canvas (2D; off under `prefers-reduced-motion`) |
 | `resources/scss/portal.scss` | the page's own stylesheet (brand tokens = Site v2 tokens; only fonts the site already ships) |
 | `tests/js/portal.test.mjs`, `tests/Feature/PortalTest.php` | unit + route/markup tests |
 
-Bundles: `js/portal.js` and `css/portal.css` (Mix), plus the Face ID account script `js/portal-privy/index.js` (+ ~50
+Bundles: `js/portal.js` and `css/portal.css` (Mix) and the scene chunk `js/portal-gl.js` (a dynamic `import()` in
+`portal.js`, about 10 KB gzipped, fetched right after the page starts), plus the Face ID account script `js/portal-privy/index.js` (+ ~50
 lazy files, about 0.7 MB gzipped in total) which is **not** part of `npm run production` and is **never loaded with the
 page**: `portal.js` imports it (`import()` of the URL in `window.PORTAL.privy.chunk`) the first time the holder points at
 the Face ID button, or at load when a Face ID session was used here before. A site that serves the Portal with
@@ -97,6 +99,44 @@ back selected once the same Flow wallet is connected), sealing, arrival.
 
 If the service is down the page says so, keeps steps 1–2 usable, retries by itself and links to the demo.
 
+## The portal scene
+
+One square `<canvas class="pt-gate__gl">` centred on the gate, 2.5 gate diameters wide so the halo, the lightning and the
+light it throws have room (`span` in `index.js` = the factor in `portal.scss`). `portal.js` imports `porthole.js` when the
+page starts; the gate carries `is-gl-wait` from the markup (nothing drawn yet), then `is-gl` (porthole on) or neither
+(the flat ring of the stylesheet + the 2D sparks). The flat ring comes back when the browser has no WebGL, when the
+context is lost (and the porthole returns when it is restored), and with `?gl=0`.
+
+What is drawn (three draw calls a frame: sparks, one full-canvas quad, lightning): a black core with a lilac rim light on
+its upper left; six wavy rings, cyan and magenta in turn, the inner one closed and the others two tapered arcs each, the
+inner ones turning faster; the border's light (a soft magenta halo, a hot band, wisps that follow the suction, thin cyan
+filaments, long rays); pink-white lightning out of the ring field; sparks on spiral paths; a faint grid and stars bent
+towards the hole, visible only where its light falls. Palette: magenta `#C92BD6`, cyan `#3FF2E4`, rim `#F39BFF`, lightning
+`#FBD9FF`, core black. Red never appears.
+
+The page state sets the parameters (`PHASES` in `porthole.js`, eased from one to the next):
+
+| Page state (`phase`) | Porthole |
+|---|---|
+| `idle` (waiting for a destination) | calm: half open (0.55), slow, no lightning, a few sparks |
+| `locked` (destination chosen) | opening (0.8), first lightning, light suction |
+| `ready` (travellers picked) | open (1), suction, lightning |
+| `crossing` (the Flow transaction is out) | dilated (1.2), fast, full suction and lightning; each traveller reaching the core gives a pulse and a short shake of the gate |
+| `arriving` (items being created on Solana) | spits (suction −1, turning the other way); each arrival is a puff of sparks out of the core |
+| `arrived` | calm again |
+
+On a phone, from step 2 on, the gate is the small ring of the pinned bar: three rings, less lightning and light
+(`mini`, when the gate is under 120 px).
+
+Rules it keeps: lightning changes on one 7.5 Hz clock (never 8 changes a second) and nothing strobes; under
+`prefers-reduced-motion` it is one still picture per state (no lightning, sparks, pulse or shake); it stops drawing while
+the tab is hidden or the gate is off screen; the canvas resolution is capped (1.5 device pixels per CSS pixel, 2 for the
+small phone canvases), and when frames are slow it tries a lighter picture and keeps it only if that made them faster.
+No `console` calls in this chunk (the site's Node polyfills would be bundled with it).
+
+QA: `Alpine.$data(document.querySelector('.pt')).scene.qa` has `freeze(sec)` (hold a frame), `set({open, suck, …})`,
+`level(n)`, `bench(n)` (ms per frame, GPU included), `info()`, `lose(ms)` (lose the context, restore it after `ms`).
+
 ## Demo mode (`?mock=1`)
 
 Runs the whole flow in the browser against `mock.mjs`: nothing is signed, paid or sent, and the Privy script is never
@@ -105,7 +145,8 @@ loaded. The Face ID button drives a fake provider: any email, any 6-digit code (
 and the fake faucet show). Under "I already have a Solana wallet": "Use a demo Solana wallet" (funded); step 2: "Use a
 demo Flow wallet" (reads the testnet test account from chain, canned items if that fails). Options for QA:
 `&speed=4` (faster), `&broke=1` (demo wallet without SOL), `&unpaid=1` (crossing ends in `awaiting_payment` → Pay to
-complete), `&fail=1` (an item fails → `needs_review`), `&nofaucet=1` (the test faucet is empty). Demo jobs live in `localStorage` (`flovatar.portal.mock.jobs.v2`).
+complete), `&fail=1` (an item fails → `needs_review`), `&nofaucet=1` (the test faucet is empty), `&gl=0` (the flat ring instead of
+the WebGL porthole; works without `mock` too). Demo jobs live in `localStorage` (`flovatar.portal.mock.jobs.v2`).
 
 ## QA without real wallets
 
