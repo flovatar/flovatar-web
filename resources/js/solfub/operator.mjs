@@ -96,6 +96,8 @@ export async function runOperator({chain, signer, doc, send = false, maxOps = 50
         const ixs = opInstructions(txCfg, signer.publicKey, state.fub, op) || itemInstruction(txCfg, signer.publicKey, state, op);
         const tx = C.buildV0NoAlt(signer.publicKey, await chain.blockhash(), ixs);
         C.assertFits(tx);
+        const preflight = await chain.simulate(tx);
+        if (preflight.err) { throw new Error('Unsigned operator simulation failed at ' + opLabel(op) + '; nothing signed for this operation'); }
         signer.sign(tx);
         let signature;
         try {

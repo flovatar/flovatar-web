@@ -19,7 +19,7 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const D = 10n ** 8n;
 
 test('localnet: commit -> operator sync -> publish -> mint (real program)', {skip: !on && 'set SOLFUB_LOCALNET=1', timeout: 1200000}, async (t) => {
-    const L = await startLocalnet({log: (m) => t.diagnostic(m)});
+    const L = await startLocalnet({rpcPort: Number(process.env.SOLFUB_TEST_PORT || 18899), log: (m) => t.diagnostic(m)});
     try {
         const {keys, program} = L;
         const chain = createChain({connection: L.conn, programId: program, cluster: 'localnet'});

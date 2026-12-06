@@ -86,7 +86,7 @@ Responses: `Cache-Control: no-store, private`. Validation errors: 422 `{message,
 1. Web (this site) `.env`, next to the Solana FUB settings: `SOLANA_FUB_CLUSTER=devnet` and
    `FUB_TOOL_TOKEN=<random, >= 32 chars, different from SOLANA_FUB_OPERATOR_TOKEN>` (e.g. `openssl rand -hex 32`).
    Run `php artisan migrate` (creates `sol_fub_tool_grants`).
-2. Desiglicious `.env`: `FUB_TOOL_URL=https://<SOLANA_FUB_HOST>/api/solfub-tools` and the same `FUB_TOOL_TOKEN`.
+2. Desiglicious `.env`: `SOLANA_FUB_TOOL_URL=https://<SOLANA_FUB_HOST>/api/solfub-tools` and `SOLANA_FUB_TOOL_TOKEN` equal to this web host's `FUB_TOOL_TOKEN`. Preserve the existing Flow `FUB_TOOL_URL` and `FUB_TOOL_TOKEN`; the authenticated user's chain selects the endpoint.
 3. The creator signs in at `https://<SOLANA_FUB_HOST>/fub/studio`, opens a sketch draft, clicks **Design assistant access**
    then **Allow access**, and copies the grant (or clicks **Open in Desiglicious**).
 4. In Desiglicious (signed in with the same Solana wallet) they paste the draft id and grant; Desiglicious calls
