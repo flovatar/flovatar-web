@@ -48,6 +48,9 @@ test('manifest chain: genesis and every op recompute, describeOp decodes every o
     assert.throws(() => bad.feed({op: 1, pending: false, payload: h(V.ops[0].payload.replace(/.$/, '0')), hash: h(V.ops[0].hash)}), /does not recompute/);
     // payload builders reproduce the vector payloads
     assert.equal(C.opPayload.commit(2, [1, 1, 0], 150, 3000, 'Space Snacks').toString('hex'), V.ops[0].payload);
+    assert.deepEqual(C.describeOp(1, h(V.ops[0].payload)), {op: 'commit', vouchers: 2, counts: [1, 1, 0], slots: 150, mintCap: 3000, name: 'Space Snacks'});
+    assert.equal(C.describeOp(2, h(V.ops[1].payload)).island, V.island);
+    assert.equal(C.describeOp(4, h(V.ops[2].payload)).name, 'Vector FUB \u00b7 \u00fc');
     assert.equal(C.opPayload.island(ISLAND).toString('hex'), V.ops[1].payload);
     const layers = C.describeOp(5, h(V.ops[3].payload));
     assert.deepEqual(layers.layers.map((l) => l.key), ['bg', 'body', 'hat']);

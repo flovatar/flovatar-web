@@ -115,7 +115,7 @@ export function describeOp(op, payload) {
     const p = Buffer.from(payload);
     const str = (o) => { const n = p[o]; return [p.subarray(o + 1, o + 1 + n).toString('utf8'), o + 1 + n]; };
     switch (op) {
-    case OP.COMMIT: { const [name] = str(11); return {op: 'commit', vouchers: p[0], counts: [p[1], p[2], p[3]], slots: p.readUInt32LE(4), mintCap: p.readUInt32LE(8), name}; }
+    case OP.COMMIT: { const [name] = str(12); return {op: 'commit', vouchers: p[0], counts: [p[1], p[2], p[3]], slots: p.readUInt32LE(4), mintCap: p.readUInt32LE(8), name}; }
     case OP.ISLAND: return {op: 'island', island: new PublicKey(p.subarray(0, 32)).toBase58()};
     case OP.ABSORB: return {op: 'absorb', added: p[0], counts: [p[1], p[2], p[3]], slots: p.readUInt32LE(4), mintCap: p.readUInt32LE(8)};
     case OP.INFO: { const [name, o] = str(0); return {op: 'info', name, infoHash: hex(p.subarray(o, o + 32))}; }

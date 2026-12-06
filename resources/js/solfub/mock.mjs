@@ -73,8 +73,8 @@ export function createDemo({speed = 1, storage = null, program = 'DemoFub1111111
         layers: d.layers.map((l) => ({key: l.key, required: l.required})),
         namesHash: shaHex(JSON.stringify({v: 1, layers: d.layers.map((l) => ({key: l.key, name: l.name}))})),
         options: {royaltyBps: Math.round((d.settings.royalty || 0) * 10000), unique: d.settings.unique !== false, maxSupply: d.settings.max_supply || 0, license: d.settings.license || 'holder-commercial'},
-        items: d.items.map((i) => ({draftId: i.id, layer: i.layer, name: i.name, size: i.size, sha256: i.sha256, price: String(BigInt(Math.round(i.price)) * 10n ** 8n),
-            ceiling: String(BigInt(Math.round(i.priceCap || i.price)) * 10n ** 8n), curveBps: Math.round((i.increase || 0) * 10000), cap: i.maxMint || 0, large: !!i.large,
+        items: d.items.map((i) => ({draftId: i.id, layer: i.layer, name: i.name, size: i.size, sha256: i.sha256, price: String(BigInt(Math.round(i.price)) * 100000000n),
+            ceiling: String(BigInt(Math.round(i.priceCap || i.price)) * 100000000n), curveBps: Math.round((i.increase || 0) * 10000), cap: i.maxMint || 0, large: !!i.large,
             aiAssisted: false, metaHash: shaHex(JSON.stringify({v: 1, name: i.name, description: i.description || '', rarity: i.rarity})), chainItemId: i.chainItemId ?? null,
             syncedMetaHash: i.syncedMetaHash ?? null})),
         synced: d.synced || {},
@@ -194,8 +194,8 @@ export function createDemo({speed = 1, storage = null, program = 'DemoFub1111111
             let price = 0n;
             picks.forEach((id) => { price += db.chain.records[id].price; });
             if (price > BigInt(maxPrice)) { throw new Error('PriceAboveMax'); }
-            if (Number(price / 10n ** 8n) > db.dust) { throw new Error('Not enough ĐUST'); }
-            db.dust -= Number(price / 10n ** 8n);
+            if (Number(price / 100000000n) > db.dust) { throw new Error('Not enough ĐUST'); }
+            db.dust -= Number(price / 100000000n);
             db.chain = {...db.chain, f: {...f, minted: f.minted + 1}, records: db.chain.records.map((r, i) => (picks.includes(i) ? {...r, minted: r.minted + 1} : r))};
             return {signature: sig(), serial: f.minted + 1};
         },

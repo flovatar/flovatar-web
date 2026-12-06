@@ -28,7 +28,8 @@ const QUERY = new URLSearchParams(window.location.search);
 const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
 const SPEED = Number(QUERY.get('speed')) || 1;
 const DEC = BigInt(BOOT.dustDecimals || 8);
-const UNIT = 10n ** DEC;
+let UNIT = 1n;
+for (let i = 0n; i < DEC; i++) { UNIT *= 10n; } // (no ** on BigInt: the build transpiles it to Math.pow)
 const STORE = MOCK ? 'flovatar.solfub.demo' : 'flovatar.solfub';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const enc = (s) => new TextEncoder().encode(s);
