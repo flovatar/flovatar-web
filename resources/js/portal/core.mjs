@@ -142,11 +142,50 @@ export function solShortfall(balance, lamports) {
 
 // ---- items
 
-/** Service item kind (1 | 2 | 'flovatar' | 'flobit' | ...) -> 'flovatar' | 'flobit'. */
+/** Service item kind (1..8 or a name) -> page kind. Portal v2 (docs/PORTAL-V2.md): every crossable kind. */
+const KIND_BY_NUM = {1: 'flovatar', 2: 'flobit', 3: 'flobot', 4: 'collectible', 5: 'pack', 6: 'dust', 7: 'island', 8: 'fub'};
+export const KIND_LABEL = {
+    flovatar: ['Flovatar', 'Flovatars'], flobit: ['Flobit', 'Flobits'], flobot: ['Flobot', 'Flobots'],
+    collectible: ['Stardust Collectible', 'Stardust Collectibles'], pack: ['Sealed pack', 'Sealed packs'], dust: ['ĐUST', 'ĐUST'],
+    island: ['Island voucher', 'Island vouchers'], fub: ['FUB voucher', 'FUB vouchers'],
+};
 export function kindOf(kind) {
     const k = String(kind).toLowerCase();
-    if (k === '1' || k === 'flovatar') { return 'flovatar'; }
-    return 'flobit';
+    if (KIND_BY_NUM[k]) { return KIND_BY_NUM[k]; }
+    return KIND_LABEL[k] ? k : 'flobit';
+}
+export const kindNumber = (name) => Number(Object.keys(KIND_BY_NUM).find((n) => KIND_BY_NUM[n] === name) || 2);
+/** `n` items of a kind -> '3 Flobots' / '1 Flobot'. */
+export function kindCount(kind, n) {
+    const l = KIND_LABEL[kind] || KIND_LABEL.flobit;
+    return n + ' ' + (n === 1 ? l[0] : l[1]);
+}
+
+/** TerraKit voucher (a FlovatarComponent of a voucher template) -> 'island' | 'fub' | null. `vouchers` = /config kinds.vouchers. */
+export function voucherKind(templateId, vouchers) {
+    const t = String(templateId);
+    if (vouchers && (vouchers.island || []).map(String).indexOf(t) >= 0) { return 'island'; }
+    if (vouchers && (vouchers.fub || []).map(String).indexOf(t) >= 0) { return 'fub'; }
+    return null;
+}
+
+/** Flobot of the service's holdings answer -> card. */
+export function flobotCard(b) {
+    const id = String(b.id);
+    const rarity = RARITY_.indexOf(String(b.rarity || '').toLowerCase()) >= 0 ? String(b.rarity).toLowerCase() : 'common';
+    return {kind: 'flobot', id, name: 'Flobot #' + id, sub: (rarity.charAt(0).toUpperCase() + rarity.slice(1)) + ' · mint ' + (b.mint || '?'), rarity, image: '', background: b.background ? String(b.background) : null};
+}
+/** Stardust Collectible of the holdings answer -> card. */
+export function collectibleCard(c) {
+    const id = String(c.id);
+    const name = String(c.name || '').trim();
+    return {kind: 'collectible', id, name: name || 'Collectible #' + id, sub: 'Series ' + (c.series || '?') + ' · mint ' + (c.mint || '?'), rarity: 'common', image: ''};
+}
+/** Sealed pack of the holdings answer -> card (`known` = the portal has its contents and can carry it). */
+export function packCard(p) {
+    const id = String(p.id);
+    const known = !!p.name;
+    return {kind: 'pack', id, name: (p.name || 'Pack') + ' #' + id, sub: known ? (p.items + ' Flobits inside, opened on Solana') : 'Cannot cross yet', rarity: 'common', image: '', known};
 }
 
 export const SLOTS = [
@@ -157,6 +196,7 @@ export const SLOTS = [
 ];
 
 const RARITY = ['common', 'rare', 'epic', 'legendary'];
+const RARITY_ = RARITY;
 
 /** One Flovatar of the chain read (Flovatar.FlovatarData) -> the card the page shows. */
 export function flovatarCard(f, imageBase = '') {
@@ -201,17 +241,48 @@ export function sortCards(cards) {
  * `count` = signed items (Flovatars + loose Flobits): the 20-per-crossing limit uses it. Equipped Flobits travel
  * inside their Flovatar: not counted, not signed, but each becomes its own item on Solana (`total`).
  */
-export function planCrossing(flovatars, flobits, picked) {
+export function planCrossing(flovatars, flobits, picked, more) {
     const pf = new Set((picked && picked.flovatars || []).map(String));
     const pb = new Set((picked && picked.flobits || []).map(String));
     const fl = sortCards(flovatars.filter((f) => pf.has(f.id)));
     const fb = sortCards(flobits.filter((b) => pb.has(b.id)));
     const riders = fl.reduce((n, f) => n + f.equipped.length, 0);
-    return {
-        flovatars: fl, flobits: fb,
-        flovatarIds: fl.map((f) => f.id), flobitIds: fb.map((b) => b.id),
-        count: fl.length + fb.length, riders, total: fl.length + fb.length + riders,
+    // portal v2: Flobots, collectibles, sealed packs (cards from the service's /holdings) and an ĐUST amount
+    const m = more || {};
+    const pick = (list, key) => {
+        const want = new Set((picked && picked[key] || []).map(String));
+        return sortCards((list || []).filter((c) => want.has(c.id)));
     };
+    const bots = pick(m.flobots, 'flobots'), cols = pick(m.collectibles, 'collectibles'), packs = pick(m.packs, 'packs');
+    const dustUnits = picked && picked.dust ? toUnits(picked.dust) : null;
+    const dust = dustUnits && dustUnits > 0n ? toUFix64(dustUnits) : '';
+    const count = fl.length + fb.length + bots.length + cols.length + packs.length;
+    const byKind = {};
+    const add = (k, n) => { if (n) { byKind[k] = (byKind[k] || 0) + n; } };
+    add('flovatar', fl.length);
+    fb.forEach((b) => add(b.voucher || 'flobit', 1));
+    add('flobit', riders);
+    add('flobot', bots.length); add('collectible', cols.length); add('pack', packs.length);
+    return {
+        flovatars: fl, flobits: fb, flobots: bots, collectibles: cols, packs,
+        flovatarIds: fl.map((f) => f.id), flobitIds: fb.map((b) => b.id),
+        flobotIds: bots.map((c) => c.id), collectibleIds: cols.map((c) => c.id), packIds: packs.map((c) => c.id),
+        dust, byKind,
+        v2: !!(bots.length || cols.length || packs.length || dust),
+        count, riders, total: count + riders,
+        // the crossing carries something even with 0 items when ĐUST is sent alone
+        empty: count === 0 && !dust,
+    };
+}
+
+/**
+ * Why "Add SOL" asks for more than "Pay" (holders saw 0.0287 vs 0.0278): the paying account must keep Solana's
+ * rent-exempt minimum (~0.00089 SOL, every account) plus its own network fee after paying. That extra never leaves
+ * the account. -> {pay, need, keep} as SOL strings.
+ */
+export function solNeedBreakdown(lamports) {
+    const pay = Math.round(Number(lamports) || 0);
+    return {pay: fmtSol(pay), need: fmtSol(pay + SOL_TX_MARGIN), keep: fmtSol(SOL_TX_MARGIN)};
 }
 
 /** Synthetic id of an equipped Flobit whose Flow id is not known (PORTAL-SPEC §1): 2^62 + flovatarId * 64 + slot. */
@@ -238,9 +309,10 @@ export function normalizeJob(raw, id) {
         const flowId = String(it.flowId);
         return {
             key: kind + ':' + flowId + ':' + i, kind, flowId,
-            name: it.name || (kind === 'flovatar' ? 'Flovatar #' + flowId : (it.slot ? String(it.slot).charAt(0).toUpperCase() + String(it.slot).slice(1) : 'Flobit')),
+            name: it.name || (kind === 'flovatar' ? 'Flovatar #' + flowId : (it.slot ? String(it.slot).charAt(0).toUpperCase() + String(it.slot).slice(1) : (kind === 'dust' ? 'ĐUST' : (kind === 'flobit' ? 'Flobit' : KIND_LABEL[kind][0] + ' #' + flowId)))),
             image: it.image || '',
             equippedIn: it.equippedIn === null || it.equippedIn === undefined ? null : String(it.equippedIn),
+            hostKind: Number(it.hostKind) || 1,
             status: ['queued', 'minting', 'done', 'failed'].indexOf(it.status) >= 0 ? it.status : 'queued',
             asset: it.asset || '', sig: it.sig || '', error: it.error || '',
         };
@@ -320,6 +392,9 @@ export const STATE_LABEL = {
 export function quoteErrorMessage(error) {
     const code = String((error && error.message) || '');
     if (/not_owned/.test(code)) { return 'One of these items is no longer in your Flow wallet. Go back to step 2 and pick again.'; }
+    if (/kind_not_open/.test(code)) { return 'Some of these items cannot cross yet on this test portal (their Solana side opens with the next update). Leave them out for now.'; }
+    if (/pack_unknown|unknown_pack/.test(code)) { return 'The portal does not know what is inside one of these packs yet, so it cannot carry it. Leave it out for now.'; }
+    if (/dust/.test(code)) { return 'That ĐUST amount is not possible: it must be more than 0, at most your balance, with up to 8 decimals.'; }
     if (/bad_item_count/.test(code)) { return 'That is too many (or too few) items for one crossing. Go back to step 2 and pick again.'; }
     if (/duplicate_ids/.test(code)) { return 'An item was picked twice. Go back to step 2 and pick again.'; }
     return 'The portal could not price this crossing right now.';
@@ -372,7 +447,7 @@ export function faceErrorMessage(error, stage) {
 /** POST /faucet refusal (error code of the service) -> a short sentence. */
 export function faucetErrorMessage(error) {
     const code = String((error && error.message) || '');
-    if (/already_served/.test(code)) { return 'This account already got test SOL in the last 24 hours. Get more from faucet.solana.com (paste your account address there), then check again.'; }
+    if (/already_served/.test(code)) { return 'This account already got test SOL 3 times in the last 24 hours (the daily limit). Get more from faucet.solana.com (paste your account address there), then check again.'; }
     if (/daily_limit/.test(code)) { return 'The test SOL for today has all been handed out. Get some from faucet.solana.com (paste your account address there), then check again.'; }
     if (/faucet_empty|faucet_disabled/.test(code)) { return 'The test SOL tap is empty right now. Get some from faucet.solana.com (paste your account address there), then check again.'; }
     if (/job_not_payable|unknown job/.test(code)) { return 'This price is no longer valid. Go back to step 2 and continue again.'; }

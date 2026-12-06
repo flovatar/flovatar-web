@@ -187,8 +187,10 @@ test('Face ID account: email check and error sentences', () => {
 });
 
 test('demo config follows the service shape and carries the real transaction', () => {
-    assert.deepEqual(Object.keys(MOCK_CONFIG), ['flow', 'solana', 'payment']);
-    assert.deepEqual(Object.keys(MOCK_CONFIG.flow), ['network', 'accessNode', 'discovery', 'lockAccount', 'contracts', 'txCode', 'txCodeSha256', 'maxItems']);
+    assert.deepEqual(Object.keys(MOCK_CONFIG), ['flow', 'kinds', 'solana', 'payment']);
+    assert.deepEqual(Object.keys(MOCK_CONFIG.flow), ['network', 'accessNode', 'discovery', 'lockAccount', 'contracts', 'txCode', 'txCodeSha256', 'maxItems', 'lockAccountV2', 'txCodeV2', 'txCodeV2Sha256']);
+    assert.deepEqual(MOCK_CONFIG.kinds.sponsored, [7, 8]);
+    assert.equal(MOCK_CONFIG.solana.faucet.perAddressPerDay, 3);
     assert.deepEqual(Object.keys(MOCK_CONFIG.solana), ['cluster', 'program', 'collections', 'explorer', 'relayer', 'rpcProxy', 'send', 'faucet']);
     assert.deepEqual(Object.keys(MOCK_CONFIG.payment), ['txMarginLamports', 'refundFeeLamports', 'expiryHours']);
     assert.match(MOCK_TX_CODE, /transaction\(flovatarIds: \[UInt64\], flobitIds: \[UInt64\], solanaAddress: String, jobId: String\)/);
@@ -215,7 +217,8 @@ test('demo service: quote -> deposit -> fund -> lock -> minting -> refund -> don
     assert.equal(cfg.solana.relayer, MOCK_RELAYER);
 
     const q = await ask(d);
-    assert.deepEqual(Object.keys(q), ['job', 'reference', 'relayer', 'lamports', 'items']);
+    assert.deepEqual(Object.keys(q), ['job', 'reference', 'relayer', 'lamports', 'sponsored', 'items']);
+    assert.equal(q.sponsored, false);
     assert.match(q.job, /^[0-9a-f]{32}$/, 'job id = 32 lowercase hex chars');
     assert.equal(isSolanaAddress(q.reference) && isSolanaAddress(q.relayer), true);
     assert.equal(q.items, 4, 'equipped Flobits are priced too');
@@ -359,4 +362,68 @@ test('portal sources: no ** (Babel -> Math.pow breaks BigInt) and no signing cal
         assert.equal(signs, f === 'index.js' ? 1 : 0, f + ' signTransaction calls');
         if (f === 'index.js') { assert.match(code, /face\.signTransaction\(transaction\.serialize\(\)\)/); }
     }
+});
+
+// ---- portal v2 (docs/PORTAL-V2.md): every kind, ĐUST, sponsored vouchers, Add-vs-Pay wording
+import {voucherKind, flobotCard, collectibleCard, packCard, kindCount, kindNumber, solNeedBreakdown} from '../../resources/js/portal/core.mjs';
+import {DEMO_HOLDINGS} from '../../resources/js/portal/mock.mjs';
+
+test('v2: kinds, voucher templates and counts', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(kindOf), ['flovatar', 'flobit', 'flobot', 'collectible', 'pack', 'dust', 'island', 'fub']);
+    assert.equal(kindNumber('pack'), 5);
+    const v = MOCK_CONFIG.kinds.vouchers;
+    assert.deepEqual(['69', '70', '71', '72', '73', '74', '4'].map((t) => voucherKind(t, v)), ['island', 'island', 'island', 'fub', 'fub', 'fub', null]);
+    assert.equal(kindCount('flobot', 1), '1 Flobot');
+    assert.equal(kindCount('collectible', 2), '2 Stardust Collectibles');
+    assert.equal(kindCount('island', 3), '3 Island vouchers');
+});
+
+test('v2: planCrossing carries Flobots, collectibles, known packs and an exact ĐUST amount', () => {
+    const fl = flovatarCard({id: '1', name: '', metadata: {}, accessoryId: '8', hatId: null, eyeglassesId: null, backgroundId: null});
+    const fb = [flobitCard({id: '72103', templateId: '69', name: 'Land', category: 'terrakit', rarity: 'common'}), flobitCard({id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'})];
+    fb[0].voucher = voucherKind('69', MOCK_CONFIG.kinds.vouchers);
+    const more = {flobots: DEMO_HOLDINGS.flobots.map(flobotCard), collectibles: DEMO_HOLDINGS.collectibles.map(collectibleCard), packs: DEMO_HOLDINGS.packs.map(packCard)};
+    const p = planCrossing([fl], fb, {flovatars: ['1'], flobits: ['72103', '18'], flobots: ['2', '1'], collectibles: ['1'], packs: ['16356'], dust: '25.5'}, more);
+    assert.deepEqual([p.flobotIds, p.collectibleIds, p.packIds], [['1', '2'], ['1'], ['16356']], 'sorted by id');
+    assert.equal(p.dust, '25.50000000', 'UFix64 string, no float rounding');
+    assert.equal(p.count, 7);
+    assert.equal(p.riders, 1);
+    assert.deepEqual(p.byKind, {flovatar: 1, island: 1, flobit: 2, flobot: 2, collectible: 1, pack: 1});
+    assert.equal(p.v2, true);
+    const dustOnly = planCrossing([], [], {dust: '0.00000001'}, more);
+    assert.deepEqual([dustOnly.count, dustOnly.empty, dustOnly.dust], [0, false, '0.00000001'], 'ĐUST can cross alone');
+    assert.equal(planCrossing([], [], {dust: '0'}, more).empty, true);
+    assert.equal(planCrossing([], [], {flovatars: []}).v2, false, 'v1 picks stay v1');
+    assert.equal(packCard({id: '9'}).known, false, 'a pack without a manifest cannot cross');
+});
+
+test('v2: Add SOL vs Pay — the difference is what the account must keep (rent-exempt minimum + fee)', () => {
+    const b = solNeedBreakdown(27800000);
+    assert.deepEqual(b, {pay: '0.0278', need: '0.0287', keep: '0.0009'});
+    assert.equal(SOL_TX_MARGIN, 900000);
+});
+
+test('v2: demo quote of TerraKit vouchers only is sponsored (nothing to pay) and completes without a refund', async () => {
+    let clock = 1764900000000;
+    const api = createMockApi({latency: 0, now: () => clock});
+    const fb = flobitCard({id: '72103', templateId: '69', name: 'Land', category: 'terrakit', rarity: 'common'});
+    fb.voucher = 'island';
+    const plan = planCrossing([], [fb], {flobits: ['72103']});
+    const q = await api.quote({flowAddress: '0x27407eda8e2bb47c', solanaAddress: TOKEN, flovatarIds: [], flobitIds: ['72103'], plan});
+    assert.deepEqual([q.lamports, q.sponsored], [0, true]);
+    let job = await api.job(q.job);
+    assert.deepEqual([job.state, job.pay, job.sponsored], ['funded', undefined, true]);
+    const txId = mockTxId(q.job);
+    api.register(txId, q.job);
+    await api.lock({txId});
+    clock += 60000;
+    job = await api.job(q.job);
+    assert.deepEqual([job.state, job.items[0].kind, job.refund], ['done', 7, 0]);
+});
+
+test('v2: faucet refusal names the 3-per-day limit; v2 quote errors read plainly', () => {
+    assert.match(faucetErrorMessage(new Error('already_served')), /3 times in the last 24 hours/);
+    assert.match(quoteErrorMessage(new Error('kind_not_open')), /cannot cross yet/);
+    assert.match(quoteErrorMessage(new Error('pack_unknown')), /inside one of these packs/);
+    assert.match(quoteErrorMessage(new Error('bad_dust_amount')), /ĐUST amount/);
 });

@@ -96,7 +96,12 @@ export const MOCK_CONFIG = {
         txCode: MOCK_TX_CODE,
         txCodeSha256: '9826affc1e71c961a0c51d263079e93a6ba817982e933126e7da1470f71383d4',
         maxItems: 20,
+        // portal v2: migrate_v2.cdc into the second locked account (the demo shows the v1 code body; never sent)
+        lockAccountV2: '0xdbcd56331b70b96f',
+        txCodeV2: MOCK_TX_CODE.replace(/0x3faaefee0a8ab9b0/g, '0xdbcd56331b70b96f'),
+        txCodeV2Sha256: '72516461df21244e41b61ab69427d204b72ee04cec461a9dc61b303c5b59956b',
     },
+    kinds: {mintable: [1, 2, 3, 4, 5, 6, 7, 8], level: 'v3', vouchers: {island: ['69', '70', '71'], fub: ['72', '73', '74']}, sponsored: [7, 8], maxDust: '1000000.00000000', dustDecimals: 8},
     solana: {
         cluster: 'devnet',
         program: 'Demo111111111111111111111111111111111111111',
@@ -105,7 +110,7 @@ export const MOCK_CONFIG = {
         relayer: '',
         rpcProxy: true,
         send: true,
-        faucet: {address: 'Demo111111111111111111111111111111111111114', maxLamports: 100000000},
+        faucet: {address: 'Demo111111111111111111111111111111111111114', maxLamports: 100000000, perAddressPerDay: 3},
     },
     payment: {txMarginLamports: 15000, refundFeeLamports: 5000, expiryHours: 24},
 };
@@ -149,7 +154,11 @@ export function mockItems(plan) {
     plan.flovatars.forEach((f) => f.equipped.forEach((e) => items.push({
         kind: 2, flowId: syntheticFlobitId(f.id, e.index), name: e.slot + ' of ' + f.name, image: e.image, equippedIn: f.id,
     })));
-    plan.flobits.forEach((b) => items.push({kind: 2, flowId: b.id, name: b.name, image: b.image}));
+    plan.flobits.forEach((b) => items.push({kind: b.voucher === 'island' ? 7 : (b.voucher === 'fub' ? 8 : 2), flowId: b.id, name: b.name, image: b.image}));
+    (plan.flobots || []).forEach((b) => items.push({kind: 3, flowId: b.id, name: b.name, image: ''}));
+    (plan.collectibles || []).forEach((b) => items.push({kind: 4, flowId: b.id, name: b.name, image: ''}));
+    (plan.packs || []).forEach((b) => items.push({kind: 5, flowId: b.id, name: b.name, image: ''}));
+    if (plan.dust) { items.push({kind: 6, flowId: 'dust', name: plan.dust.replace(/\.?0+$/, '') + ' ĐUST', image: ''}); }
     return items;
 }
 
@@ -210,16 +219,17 @@ export function createMockApi(opts = {}) {
             sender: rec.sender, solanaAddress: rec.solanaAddress, lamports: rec.lamports, items,
         };
         const payable = {relayer: MOCK_RELAYER, reference: rec.reference, lamports: rec.lamports};
-        if (rec.deposited) { out.deposited = rec.deposited; out.depositSig = rec.depositSig; out.state = 'funded'; }
+        const funded = !!rec.deposited || !!rec.sponsored;
+        if (funded) { out.deposited = rec.deposited; out.depositSig = rec.depositSig; out.state = 'funded'; if (rec.sponsored) { out.sponsored = true; } }
         if (!rec.lockedAt) {
-            if (!rec.deposited) { out.pay = payable; }
+            if (!funded) { out.pay = payable; }
             return out;
         }
         out.txId = rec.txId;
         const t = (now() - rec.lockedAt) * speed;
         // the service sees the Flow transaction once it is sealed and verified; until then the job stays as it was
         if (t < T_SEAL + T_VERIFY) { return out; }
-        if (!rec.deposited) {
+        if (!funded) {
             // locked on Flow, never paid: the holder can pay to complete
             out.state = 'awaiting_payment'; out.pay = payable;
             return out;
@@ -250,7 +260,7 @@ export function createMockApi(opts = {}) {
                 out.state = 'needs_review'; out.review = 'Demo: one item could not be created.';
             } else {
                 out.spent = Math.round(rec.lamports * 0.88);
-                out.refund = rec.deposited - out.spent - MOCK_CONFIG.payment.refundFeeLamports;
+                out.refund = rec.sponsored ? 0 : rec.deposited - out.spent - MOCK_CONFIG.payment.refundFeeLamports;
                 if (mt >= end + T_REFUND) { out.state = 'done'; out.refundSig = mockSignature('refund:' + rec.job); } else { out.state = 'refunding'; }
             }
         }
@@ -285,7 +295,7 @@ export function createMockApi(opts = {}) {
         },
 
         quote({flowAddress, solanaAddress, flovatarIds, flobitIds, plan}) {
-            if (!flovatarIds.length && !flobitIds.length) { return fail('bad_item_count', 400); }
+            if (!flovatarIds.length && !flobitIds.length && !(plan && (plan.count || plan.dust))) { return fail('bad_item_count', 400); }
             const jobs = load();
             const id = hex(seededBytes('job:' + flowAddress + ':' + now() + ':' + (serial++), 16));
             // `plan` (names and images) is a demo extra: the real service reads the items from Flow
@@ -295,11 +305,15 @@ export function createMockApi(opts = {}) {
             ];
             const rec = {
                 job: id, created: now(), sender: flowAddress, solanaAddress, items, fail: !!opts.fail,
-                reference: b58encode(seededBytes('ref:' + id, 32)), lamports: COST_FLAT + COST_ITEM * items.length,
+                reference: b58encode(seededBytes('ref:' + id, 32)), lamports: 0,
             };
+            // TerraKit vouchers (7/8) are sponsored by the project; everything else is paid by the holder
+            const paidItems = items.filter((it) => it.kind !== 7 && it.kind !== 8).length;
+            rec.lamports = paidItems ? COST_FLAT + COST_ITEM * paidItems : 0;
+            if (!rec.lamports) { rec.deposited = 0; rec.sponsored = true; rec.fundedAt = now(); }
             jobs[id] = rec;
             save(jobs);
-            return wait({job: id, reference: rec.reference, relayer: MOCK_RELAYER, lamports: rec.lamports, items: items.length});
+            return wait({job: id, reference: rec.reference, relayer: MOCK_RELAYER, lamports: rec.lamports, sponsored: !rec.lamports, items: items.length});
         },
 
         /** Read-only JSON-RPC proxy: the two calls the page makes. */
@@ -369,7 +383,17 @@ export const DEMO_FLOW_ADDRESS = '0x27407eda8e2bb47c';
 export const DEMO_FLOVATARS = [
     {id: '1', name: '', metadata: {rareCount: '0', epicCount: '0', legendaryCount: '0'}, accessoryId: null, hatId: null, eyeglassesId: null, backgroundId: null},
 ];
+/** Demo answer of GET /holdings/:flow (portal v2 kinds). */
+export const DEMO_HOLDINGS = {
+    counts: {flobots: 2, collectibles: 1, packs: 2},
+    flobots: [{id: '1', series: '2', rarity: 'common', mint: '1', background: null}, {id: '2', series: '2', rarity: 'rare', mint: '2', background: '72094'}],
+    collectibles: [{id: '1', series: '1', mint: '1', name: 'Portal Test Likee'}],
+    packs: [{id: '16355', name: 'TerraKit Pack', items: 3}, {id: '16356', name: 'Genesis Standard Pack', items: 4}],
+    dust: '1000.00000000',
+};
 export const DEMO_FLOBITS = [
+    {id: '72103', templateId: '69', name: 'Asteroid land', category: 'terrakit', rarity: 'common'},
+    {id: '72104', templateId: '72', name: 'FUB', category: 'terrakit', rarity: 'common'},
     {id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'},
     {id: '8', templateId: '8', name: 'Accessory', category: 'accessory', rarity: 'rare'},
     {id: '6', templateId: '6', name: 'Hat', category: 'hat', rarity: 'epic'},

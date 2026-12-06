@@ -21,8 +21,9 @@ import {
     MAX_ITEMS, isSolanaAddress, solanaAddressProblem, isTxId, shortAddr, fmtFlow, fmtSol, solShortfall, flovatarCard, flobitCard,
     sortCards, planCrossing, normalizeJob, jobProgress, explorerUrl, explorerTxUrl, mergeHistory, STATE_LABEL, txErrorMessage,
     solErrorMessage, quoteErrorMessage, kindOf, isLocked, isEmail, faceErrorMessage, faucetErrorMessage, SOL_TX_MARGIN,
+    voucherKind, flobotCard, collectibleCard, packCard, kindCount, KIND_LABEL, solNeedBreakdown, toUnits, toUFix64,
 } from './core.mjs';
-import {createMockApi, createMockPrivy, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS} from './mock.mjs';
+import {createMockApi, createMockPrivy, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS, DEMO_HOLDINGS} from './mock.mjs';
 import {buildDeposit, signAndSend, toBase64} from './solana';
 import {createScene} from './scene.js';
 
@@ -83,7 +84,12 @@ function createApi(base) {
     return {
         isMock: false,
         config: () => call('/config'),
-        quote: ({flowAddress, solanaAddress, flovatarIds, flobitIds}) => call('/quote', {flowAddress, solanaAddress, flovatarIds, flobitIds}),
+        // portal v2: Flobots, collectibles, sealed packs and an ĐUST amount ride along (absent = v1 body)
+        quote: ({flowAddress, solanaAddress, flovatarIds, flobitIds, flobotIds, collectibleIds, packIds, dustAmount}) => call('/quote', {
+            flowAddress, solanaAddress, flovatarIds, flobitIds,
+            ...(flobotIds ? {flobotIds, collectibleIds, packIds} : {}), ...(dustAmount ? {dustAmount} : {}),
+        }),
+        holdings: (flow) => call('/holdings/' + encodeURIComponent(flow)),
         rpc: ({method, params}) => call('/rpc', {jsonrpc: '2.0', id: 1, method, params: params || []}),
         // the service waits for the deposit to confirm on Solana (up to about a minute) before it answers
         fund: ({job, signature}) => call('/fund', {job, signature}, 90000),
@@ -180,8 +186,8 @@ function portal() {
 
         // 2 travellers
         flow: {addr: '', wallet: '', busy: false, error: '', balance: null},
-        items: {loading: false, loaded: false, error: '', flovatars: [], flobits: []},
-        picked: {flovatars: [], flobits: []},
+        items: {loading: false, loaded: false, error: '', flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: '', more: 'idle', counts: null},
+        picked: {flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: ''},
         tab: 'flovatars',
         limitHint: false,
         loadToken: 0,
@@ -695,9 +701,11 @@ function portal() {
                 if (name === 'collections-flovatar-loaded') { got.flovatars = c.flovatars || []; }
                 if (name === 'collections-component-loaded') { got.flobits = c.components || []; }
             };
+            const more = this.loadHoldings(addr, token);
             try {
                 await Promise.all([window.getCollectionsFlovatar(addr), window.getCollectionsComponent(addr)]);
             } catch (e) { /* reported below */ }
+            await more;
             this.readBalance(addr);
             if (token !== this.loadToken) { return; }
             if ((!got.flovatars || !got.flobits) && this.flow.wallet === 'demo') {
@@ -712,14 +720,90 @@ function portal() {
             }
             const base = BOOT.imageBase || '';
             this.items.flovatars = sortCards(got.flovatars.map((f) => flovatarCard(f, base)));
-            this.items.flobits = sortCards(got.flobits.map((c) => flobitCard(c, base)));
+            const vouchers = this.config && this.config.kinds ? this.config.kinds.vouchers : null;
+            this.items.flobits = sortCards(got.flobits.map((c) => {
+                const card = flobitCard(c, base);
+                card.voucher = voucherKind(card.templateId, vouchers);
+                if (card.voucher) { card.category = KIND_LABEL[card.voucher][0] + ' (sponsored)'; }
+                return card;
+            }));
             this.items.loaded = true;
             const fl = new Set(this.items.flovatars.map((f) => f.id));
             const fb = new Set(this.items.flobits.map((b) => b.id));
             // a paid crossing waiting to be sent (after a reload): its travellers come back selected
             const want = this.restore && this.restore.flow === addr ? this.restore : this.picked;
-            this.picked = {flovatars: (want.flovatars || []).filter((id) => fl.has(id)), flobits: (want.flobits || []).filter((id) => fb.has(id))};
-            this.tab = this.items.flovatars.length || !this.items.flobits.length ? 'flovatars' : 'flobits';
+            const has = (list) => new Set(list.map((c) => c.id));
+            const [bo, co, pk] = [has(this.items.flobots), has(this.items.collectibles), has(this.items.packs)];
+            this.picked = {
+                flovatars: (want.flovatars || []).filter((id) => fl.has(id)), flobits: (want.flobits || []).filter((id) => fb.has(id)),
+                flobots: (want.flobots || []).filter((id) => bo.has(id)), collectibles: (want.collectibles || []).filter((id) => co.has(id)),
+                packs: (want.packs || []).filter((id) => pk.has(id)), dust: want.dust || '',
+            };
+            this.tab = this.tabs.find((t) => t.count > 0)?.key || 'flovatars';
+        },
+
+        /** Portal v2 kinds (Flobots, Stardust Collectibles, sealed packs, ĐUST balance) from the service's Flow read. */
+        async loadHoldings(addr, token) {
+            this.items.more = 'loading';
+            let h = null;
+            try {
+                h = this.mock || this.flow.wallet === 'demo' ? DEMO_HOLDINGS : await this.api.holdings(addr);
+            } catch (e) {
+                if (token === this.loadToken) { this.items.more = 'error'; }
+                return;
+            }
+            if (token !== this.loadToken || !h) { return; }
+            this.items.flobots = sortCards((h.flobots || []).map(flobotCard));
+            this.items.collectibles = sortCards((h.collectibles || []).map(collectibleCard));
+            this.items.packs = sortCards((h.packs || []).map((p) => packCard(typeof p === 'object' ? p : {id: p})));
+            this.items.dust = h.dust ? String(h.dust) : '';
+            this.items.counts = h.counts || null;
+            this.items.more = 'ok';
+        },
+
+        /** Kinds the Solana side can take today (/config kinds.mintable; v1 service = Flovatars + Flobits). */
+        kindOpen(kind) {
+            const k = this.config && this.config.kinds;
+            if (!k || !k.mintable) { return kind === 'flovatar' || kind === 'flobit'; }
+            const n = {flovatar: 1, flobit: 2, flobot: 3, collectible: 4, pack: 5, dust: 6, island: 7, fub: 8}[kind];
+            return k.mintable.map(Number).indexOf(n) >= 0;
+        },
+        get v2() { return !!(this.config && this.config.flow && this.config.flow.txCodeV2); },
+        get tabs() {
+            const i = this.items;
+            const vouchers = i.flobits.filter((b) => b.voucher).length;
+            const t = [
+                {key: 'flovatars', label: 'Flovatars', count: i.flovatars.length},
+                {key: 'flobits', label: 'Flobits', count: i.flobits.length, note: vouchers ? vouchers + ' TerraKit voucher' + (vouchers === 1 ? '' : 's') : ''},
+            ];
+            if (this.v2) {
+                t.push({key: 'flobots', label: 'Flobots', count: i.flobots.length, open: this.kindOpen('flobot')});
+                t.push({key: 'collectibles', label: 'Collectibles', count: i.collectibles.length, open: this.kindOpen('collectible')});
+                t.push({key: 'packs', label: 'Packs', count: i.packs.length, open: this.kindOpen('pack')});
+                t.push({key: 'dust', label: 'ĐUST', count: i.dust && Number(i.dust) > 0 ? Number(i.dust) : 0, dust: true, open: this.kindOpen('dust')});
+            }
+            return t;
+        },
+        get tabOpen() { const t = this.tabs.find((x) => x.key === this.tab); return !t || t.open !== false; },
+        get dustText() { return this.items.dust ? fmtFlow(this.items.dust) : '0'; },
+        get dustPickedText() { return this.plan.dust ? fmtFlow(this.plan.dust) : ''; },
+        /** '' | why the typed ĐUST amount cannot cross */
+        get dustProblem() {
+            const v = String(this.picked.dust || '').trim();
+            if (!v) { return ''; }
+            const u = toUnits(v);
+            if (u === null || !/^\d+(\.\d{1,8})?$/.test(v)) { return 'Type a plain number with up to 8 decimals, like 25.5.'; }
+            const have = toUnits(this.items.dust || '0') || 0n;
+            if (u > have) { return 'That is more than this wallet holds (' + this.dustText + ' ĐUST).'; }
+            if (u > 100000000000000n) { return 'At most 1,000,000 ĐUST per crossing.'; }
+            return '';
+        },
+        setDustMax() { if (!this.locked) { this.picked.dust = this.items.dust ? fmtFlow(this.items.dust) : ''; this.resetPay(); } },
+        get planLines() {
+            const p = this.plan;
+            const lines = Object.keys(p.byKind).map((k) => kindCount(k, p.byKind[k]));
+            if (p.dust) { lines.push(fmtFlow(p.dust) + ' ĐUST'); }
+            return lines;
         },
 
         async readBalance(addr) {
@@ -757,7 +841,8 @@ function portal() {
         pickAll() {
             if (this.locked) { return; }
             const kind = this.tab;
-            const cards = this.items[kind];
+            if (kind === 'dust' || !this.tabOpen) { return; }
+            const cards = this.items[kind].filter((c) => c.known !== false);
             for (let i = 0; i < cards.length && this.plan.count < this.maxItems; i++) {
                 if (this.picked[kind].indexOf(cards[i].id) < 0) { this.picked[kind].push(cards[i].id); }
             }
@@ -767,16 +852,21 @@ function portal() {
 
         clearPicks() {
             if (this.locked) { return; }
-            this.picked = {flovatars: [], flobits: []};
+            this.picked = {flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: ''};
             this.limitHint = false;
             this.resetPay();
         },
 
-        get plan() { return planCrossing(this.items.flovatars, this.items.flobits, this.picked); },
+        get plan() {
+            const i = this.items;
+            const packs = i.packs.filter((p) => p.known !== false);
+            const dust = this.dustProblem ? '' : this.picked.dust;
+            return planCrossing(i.flovatars, i.flobits, {...this.picked, dust}, {flobots: i.flobots, collectibles: i.collectibles, packs});
+        },
         get maxItems() { return (this.config && Number(this.config.flow.maxItems)) || MAX_ITEMS; },
 
         toSummary() {
-            if (!this.plan.count || !this.sol.payer) { return; }
+            if (this.plan.empty || !this.sol.payer) { return; }
             this.tx = NO_TX();
             this.step = 3;
             this.focusStep(3);
@@ -787,7 +877,9 @@ function portal() {
 
         /** Forget an unpaid quote (the travellers or the addresses changed). A paid job is never dropped here. */
         resetPay() {
-            if (['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0) { return; }
+            const sponsoredUnsent = this.pay.sponsored && this.tx.status !== 'wallet' && this.tx.status !== 'pending' && !(this.crossing && this.crossing.txId);
+            if (['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0 && !sponsoredUnsent) { return; }
+            if (sponsoredUnsent) { this.crossing = null; writeStore({crossing: null}); }
             this.quoteToken++;
             this.pay = NO_PAY();
             this.agree = false;
@@ -796,17 +888,26 @@ function portal() {
 
         async requestQuote() {
             const plan = this.plan;
-            if (!plan.count || !this.flow.addr || !this.destination) { return; }
+            if (plan.empty || !this.flow.addr || !this.destination) { return; }
             const token = ++this.quoteToken;
             this.pay = {...NO_PAY(), status: 'quoting'};
             try {
                 const q = await this.api.quote({
                     flowAddress: this.flow.addr, solanaAddress: this.destination, flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds,
+                    ...(this.v2 ? {flobotIds: plan.flobotIds, collectibleIds: plan.collectibleIds, packIds: plan.packIds, dustAmount: plan.dust || undefined} : {}),
                     ...(this.mock ? {plan} : {}),
                 });
                 if (token !== this.quoteToken) { return; }
-                if (!q || !q.job || !q.reference || !q.relayer || !(Number(q.lamports) > 0)) { throw new Error('The portal service sent an incomplete price.'); }
-                this.pay = {...NO_PAY(), status: 'ready', job: String(q.job), reference: q.reference, relayer: q.relayer, lamports: Number(q.lamports)};
+                const sponsored = !!(q && q.sponsored && Number(q.lamports) === 0);
+                if (!q || !q.job || !q.reference || !q.relayer || !(Number(q.lamports) > 0 || sponsored)) { throw new Error('The portal service sent an incomplete price.'); }
+                this.pay = {...NO_PAY(), status: 'ready', job: String(q.job), reference: q.reference, relayer: q.relayer, lamports: Number(q.lamports), lines: q.lines || null};
+                if (sponsored) {
+                    // TerraKit vouchers only: the project pays the Solana side, nothing to deposit (the job is funded already)
+                    this.pay = {...this.pay, status: 'paid', sponsored: true};
+                    this.crossing = this.newCrossing(this.pay, '', true);
+                    writeStore({crossing: this.crossing});
+                    return;
+                }
                 this.checkSol();
             } catch (e) {
                 if (token !== this.quoteToken) { return; }
@@ -834,6 +935,8 @@ function portal() {
         get priceText() { return this.pay.lamports ? fmtSol(this.pay.lamports) : ''; },
         get solBalanceText() { return this.pay.balance === null ? '' : fmtSol(this.pay.balance); },
         get needText() { return fmtSol((this.pay.lamports || (this.job && this.job.lamports) || 0) + SOL_TX_MARGIN); },
+        /** 'Pay 0.0278' vs 'needs 0.0287': the difference stays in the paying account (rent-exempt minimum + fee). */
+        get keepText() { return solNeedBreakdown(this.pay.lamports || (this.job && this.job.lamports) || 0).keep; },
         get shortText() { return fmtSol(this.pay.short); },
 
         // ---- "Add SOL" (a new Face ID account is empty)
@@ -945,15 +1048,22 @@ function portal() {
                 this.pay.error = /not connected|not signed in|did not answer|cannot send/i.test(String(e && e.message)) ? e.message : solErrorMessage(e, this.solWalletName);
                 return;
             }
-            const plan = this.plan;
             this.pay.signature = signature;
             this.pay.status = 'confirming';
-            this.crossing = {
-                job: quote.job, txId: '', flow: this.flow.addr, sol: this.destination, payer: this.sol.payer, lamports: quote.lamports, signature,
-                paid: false, travellers: this.snapshot(), flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds, created: Date.now(), mock: this.mock,
-            };
+            this.crossing = this.newCrossing(quote, signature, false);
             writeStore({crossing: this.crossing});
             await this.settleDeposit();
+        },
+
+        /** What is priced, paid and then sent (the Flow transaction's arguments are taken from here, never re-read). */
+        newCrossing(quote, signature, paid) {
+            const plan = this.plan;
+            return {
+                job: quote.job, txId: '', flow: this.flow.addr, sol: this.destination, payer: this.sol.payer, lamports: quote.lamports, signature,
+                paid, sponsored: !!quote.sponsored, travellers: this.snapshot(), flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds,
+                flobotIds: plan.flobotIds, collectibleIds: plan.collectibleIds, packIds: plan.packIds, dust: plan.dust || '',
+                v2: this.v2, created: Date.now(), mock: this.mock,
+            };
         },
 
         async settleDeposit() {
@@ -979,19 +1089,25 @@ function portal() {
         // ------------------------------------------------------------------ step 3 (b): send through the portal
 
         get canSend() {
-            return this.paid && !!this.config && !!this.crossing && this.plan.count > 0 && !!this.flow.addr && !this.isDapper
+            return this.paid && (!this.pay.sponsored || this.agree) && !!this.config && !!this.crossing && !this.plan.empty && !!this.flow.addr && !this.isDapper
                 && this.flow.addr === this.crossing.flow && this.tx.status !== 'wallet' && this.tx.status !== 'pending';
         },
         get wrongFlowWallet() { return this.paid && !!this.crossing && !!this.flow.addr && this.flow.addr !== this.crossing.flow; },
         get locked() {
-            return ['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0 || this.tx.status === 'wallet' || this.tx.status === 'pending' || this.step === 4;
+            // a sponsored quote (TerraKit vouchers only) holds no money: picks and the checkbox stay open until it is sent
+            const sponsoredOpen = this.pay.sponsored && this.pay.status === 'paid' && !(this.crossing && this.crossing.txId);
+            return (['wallet', 'confirming', 'paid'].indexOf(this.pay.status) >= 0 && !sponsoredOpen) || this.tx.status === 'wallet' || this.tx.status === 'pending' || this.step === 4;
         },
 
         snapshot() {
             const p = this.plan;
             return [
                 ...p.flovatars.map((f) => ({kind: 'flovatar', id: f.id, name: f.name, image: f.image, riders: f.equipped.map((e) => ({name: e.slot, image: e.image}))})),
-                ...p.flobits.map((b) => ({kind: 'flobit', id: b.id, name: b.name, image: b.image, riders: []})),
+                ...p.flobits.map((b) => ({kind: b.voucher || 'flobit', id: b.id, name: b.name, image: b.image, riders: []})),
+                ...p.flobots.map((b) => ({kind: 'flobot', id: b.id, name: b.name, image: '', riders: []})),
+                ...p.collectibles.map((b) => ({kind: 'collectible', id: b.id, name: b.name, image: '', riders: []})),
+                ...p.packs.map((b) => ({kind: 'pack', id: b.id, name: b.name, image: '', riders: []})),
+                ...(p.dust ? [{kind: 'dust', id: 'dust', name: fmtFlow(p.dust) + ' ĐUST', image: '', riders: []}] : []),
             ];
         },
 
@@ -1013,14 +1129,25 @@ function portal() {
                     // same switch as resources/js/flow/fcl-tx.js: an external signer session (wallet QA bridge) takes the
                     // transaction instead of the FCL wallet; never set on this page otherwise
                     const mutate = window.extSession && window.extSession.active && typeof window.extMutate === 'function' ? window.extMutate : fcl.mutate;
+                    // portal v2 (docs/PORTAL-V2.md): migrate_v2.cdc into the second locked account, every kind + ĐUST
+                    const v2 = !!(c.v2 && this.config.flow.txCodeV2);
                     txId = await mutate({
-                        cadence: this.config.flow.txCode,
-                        args: (arg, t) => [
+                        cadence: v2 ? this.config.flow.txCodeV2 : this.config.flow.txCode,
+                        args: (arg, t) => (v2 ? [
+                            arg(flovatarIds, t.Array(t.UInt64)),
+                            arg(flobitIds, t.Array(t.UInt64)),
+                            arg(c.flobotIds || [], t.Array(t.UInt64)),
+                            arg(c.collectibleIds || [], t.Array(t.UInt64)),
+                            arg(c.packIds || [], t.Array(t.UInt64)),
+                            arg(c.dust ? toUFix64(toUnits(c.dust)) : '0.00000000', t.UFix64),
+                            arg(c.sol, t.String),
+                            arg(c.job, t.String),
+                        ] : [
                             arg(flovatarIds, t.Array(t.UInt64)),
                             arg(flobitIds, t.Array(t.UInt64)),
                             arg(c.sol, t.String),
                             arg(c.job, t.String),
-                        ],
+                        ]),
                         proposer: fcl.authz,
                         payer: fcl.authz,
                         authorizations: [fcl.authz],
@@ -1179,8 +1306,11 @@ function portal() {
             }
             // paid (or payment sent) but not yet sent through the portal: back to step 3 with the same travellers
             this.checkResumed(c);
-            this.restore = {flow: c.flow, flovatars: c.flovatarIds || [], flobits: c.flobitIds || []};
-            this.picked = {flovatars: this.restore.flovatars.slice(), flobits: this.restore.flobits.slice()};
+            this.restore = {flow: c.flow, flovatars: c.flovatarIds || [], flobits: c.flobitIds || [], flobots: c.flobotIds || [], collectibles: c.collectibleIds || [], packs: c.packIds || [], dust: c.dust || ''};
+            this.picked = {
+                flovatars: this.restore.flovatars.slice(), flobits: this.restore.flobits.slice(), flobots: this.restore.flobots.slice(),
+                collectibles: this.restore.collectibles.slice(), packs: this.restore.packs.slice(), dust: this.restore.dust,
+            };
             this.pay = {...NO_PAY(), status: c.paid ? 'paid' : 'confirming', job: c.job, lamports: c.lamports || 0, signature: c.signature || ''};
             this.agree = true;
             this.step = 3;
@@ -1283,20 +1413,26 @@ function portal() {
                 const row = (it, rider) => ({
                     key: it.key, kind: it.kind, name: it.name, image: it.image, rider, status: it.status, error: it.error,
                     link: it.asset ? explorerUrl(this.config && this.config.solana, it.asset) : '',
-                    sub: rider ? 'Travels with Flovatar #' + it.equippedIn : (it.kind === 'flovatar' ? 'Flovatar #' + it.flowId : 'Flobit #' + it.flowId),
+                    sub: rider ? 'Travels with ' + (it.hostKind === 3 ? 'Flobot #' : 'Flovatar #') + it.equippedIn : (it.kind === 'dust' ? 'ĐUST, released on Solana' : KIND_LABEL[it.kind][0] + ' #' + it.flowId),
                 });
                 const riders = items.filter((it) => it.equippedIn !== null);
                 const used = new Set();
+                const hosts = {flovatar: 1, flobot: 3};
                 items.filter((it) => it.equippedIn === null && it.kind === 'flovatar').forEach((f) => {
                     rows.push(row(f, false));
-                    riders.filter((r) => r.equippedIn === f.flowId).forEach((r) => { used.add(r.key); rows.push(row(r, true)); });
+                    riders.filter((r) => r.hostKind === 1 && r.equippedIn === f.flowId).forEach((r) => { used.add(r.key); rows.push(row(r, true)); });
+                });
+                const loose = items.filter((it) => it.equippedIn === null && it.kind !== 'flovatar');
+                loose.filter((b) => b.kind === 'flobot').forEach((b) => {
+                    rows.push(row(b, false));
+                    riders.filter((r) => r.hostKind === hosts.flobot && r.equippedIn === b.flowId).forEach((r) => { used.add(r.key); rows.push(row(r, true)); });
                 });
                 riders.filter((r) => !used.has(r.key)).forEach((r) => rows.push(row(r, true)));
-                items.filter((it) => it.equippedIn === null && it.kind !== 'flovatar').forEach((b) => rows.push(row(b, false)));
+                loose.filter((b) => b.kind !== 'flobot').forEach((b) => rows.push(row(b, false)));
                 return rows;
             }
             ((this.crossing && this.crossing.travellers) || []).forEach((t) => {
-                rows.push({key: t.kind + ':' + t.id, kind: t.kind, name: t.name, image: t.image, rider: false, status: 'queued', error: '', link: '', sub: (t.kind === 'flovatar' ? 'Flovatar #' : 'Flobit #') + t.id});
+                rows.push({key: t.kind + ':' + t.id, kind: t.kind, name: t.name, image: t.image, rider: false, status: 'queued', error: '', link: '', sub: t.kind === 'dust' ? 'ĐUST' : (KIND_LABEL[t.kind] || KIND_LABEL.flobit)[0] + ' #' + t.id});
                 (t.riders || []).forEach((r, i) => rows.push({key: t.kind + ':' + t.id + ':r' + i, kind: 'flobit', name: r.name, image: r.image, rider: true, status: 'queued', error: '', link: '', sub: 'Travels with Flovatar #' + t.id}));
             });
             return rows;

@@ -92,7 +92,8 @@
         <div class="pt-hero">
             <p class="pt-kicker">The Meta Highway · Flow to Solana</p>
             <h1 class="pt-title">Step through the portal</h1>
-            <p class="pt-lede">A new porthole has opened on the Meta Highway. Take your Flovatars and Flobits through it, from Flow to their new home on Solana. It is a one-way trip.</p>
+            <p class="pt-lede">A new porthole has opened on the Meta Highway. Take your Flovatars, Flobits, Flobots, Stardust Collectibles, sealed packs and ĐUST through it, from Flow to their new home on Solana. It is one-way for now.</p>
+            <p class="pt-scam" role="note"><b>Stay safe:</b> this page is the only portal, at solana.flovatar.com. Flovatar will never DM you, ask for your seed phrase or private key, or ask you to send items or SOL to a person.</p>
         </div>
 
         {{-- ============================================================ the portal (decorative) --}}
@@ -320,7 +321,7 @@
                         <span class="pt-step__num"><span>2</span></span>
                         <span class="pt-step__text">
                             <span class="pt-step__title">Step into the portal</span>
-                            <span class="pt-step__sum" x-show="step > 2 && plan.count" x-cloak x-text="plan.count + (plan.count === 1 ? ' traveller' : ' travellers') + (plan.riders ? ' + ' + plan.riders + ' equipped' : '')"></span>
+                            <span class="pt-step__sum" x-show="step > 2 && !plan.empty" x-cloak x-text="planLines.join(', ')"></span>
                         </span>
                         <span class="pt-step__edit" x-show="step > 2 && canGoto(2)" x-cloak>Change</span>
                     </button>
@@ -357,23 +358,22 @@
                                 <span class="pt-note__actions"><button type="button" class="pt-link" x-on:click="loadItems()">Try again</button></span>
                             </div>
 
-                            <div class="pt-empty" x-show="items.loaded && !items.flovatars.length && !items.flobits.length" x-cloak>
-                                <b>No Flovatars or Flobits in this wallet.</b>
+                            <div class="pt-empty" x-show="items.loaded && !tabs.some((t) => t.count > 0)" x-cloak>
+                                <b>Nothing to carry in this wallet.</b>
                                 <span>Items listed for sale stay in the marketplace: remove the listing first. Or switch to another wallet.</span>
                             </div>
 
-                            <div x-show="items.loaded && (items.flovatars.length || items.flobits.length) && !isDapper" x-cloak>
-                                <p class="pt-p">Pick who travels: up to <b x-text="maxItems"></b> per crossing. Flobits worn by a Flovatar travel with it.</p>
+                            <div x-show="items.loaded && tabs.some((t) => t.count > 0) && !isDapper" x-cloak>
+                                <p class="pt-p">Pick who travels: up to <b x-text="maxItems"></b> items per crossing, plus any amount of ĐUST. Flobits worn by a Flovatar travel with it. TerraKit Island and FUB vouchers cross for free: Flovatar pays their Solana cost.</p>
 
                                 <div class="pt-tabs" role="tablist">
-                                    <button type="button" role="tab" class="pt-tab" x-bind:class="{'is-on': tab === 'flovatars'}" x-bind:aria-selected="tab === 'flovatars'" x-on:click="tab = 'flovatars'">
-                                        Flovatars <span x-text="items.flovatars.length"></span>
-                                    </button>
-                                    <button type="button" role="tab" class="pt-tab" x-bind:class="{'is-on': tab === 'flobits'}" x-bind:aria-selected="tab === 'flobits'" x-on:click="tab = 'flobits'">
-                                        Flobits <span x-text="items.flobits.length"></span>
-                                    </button>
+                                    <template x-for="t in tabs" x-bind:key="t.key">
+                                        <button type="button" role="tab" class="pt-tab" x-bind:class="{'is-on': tab === t.key, 'is-closed': t.open === false}" x-bind:aria-selected="tab === t.key" x-on:click="tab = t.key" x-bind:data-tab="t.key">
+                                            <span class="pt-tab__label" x-text="t.label"></span> <span x-text="t.dust ? (t.count ? dustText : '0') : t.count"></span>
+                                        </button>
+                                    </template>
                                     <span class="pt-tabs__tools">
-                                        <button type="button" class="pt-link" x-on:click="pickAll()">Select all</button>
+                                        <button type="button" class="pt-link" x-show="tab !== 'dust' && tabOpen" x-on:click="pickAll()">Select all</button>
                                         <button type="button" class="pt-link" x-show="plan.count" x-on:click="clearPicks()">Clear</button>
                                     </span>
                                 </div>
@@ -408,12 +408,42 @@
                                     <p class="pt-grid__empty" x-show="!items.flobits.length">No loose Flobits in this wallet.</p>
                                 </div>
 
+                                <p class="pt-note" x-show="!tabOpen" x-cloak role="status">These cannot cross on this test portal yet: their Solana side opens with the next program update. They stay safely in your Flow wallet until then.</p>
+                                <p class="pt-small" x-show="tab === 'flobits' && tabs[1].note" x-cloak x-text="tabs[1].note + ' here (marked sponsored): they become Island / FUB vouchers on Solana.'"></p>
+
+                                <div class="pt-grid pt-grid--small" x-show="tab === 'flobots' || tab === 'collectibles' || tab === 'packs'" x-cloak>
+                                    <template x-for="b in (tab === 'flobots' ? items.flobots : (tab === 'collectibles' ? items.collectibles : (tab === 'packs' ? items.packs : [])))" x-bind:key="tab + b.id">
+                                        <button type="button" class="pt-card pt-card--flobit pt-card--text" x-bind:class="[isPicked(tab, b.id) ? 'is-picked' : '', b.known === false || !tabOpen ? 'is-off' : '']" x-bind:aria-pressed="isPicked(tab, b.id)" x-bind:disabled="b.known === false || !tabOpen" x-on:click="toggle(tab, b.id)">
+                                            <span class="pt-card__art pt-card__art--kind" x-text="tab === 'flobots' ? 'BOT' : (tab === 'collectibles' ? 'ĐC' : 'PACK')"></span>
+                                            <span class="pt-card__name" x-text="b.name"></span>
+                                            <span class="pt-card__sub" x-text="b.sub"></span>
+                                            <span class="pt-card__tick" aria-hidden="true"></span>
+                                        </button>
+                                    </template>
+                                    <p class="pt-grid__empty" x-show="tab === 'flobots' && !items.flobots.length">No Flobots in this wallet.</p>
+                                    <p class="pt-grid__empty" x-show="tab === 'collectibles' && !items.collectibles.length">No Stardust Collectibles in this wallet.</p>
+                                    <p class="pt-grid__empty" x-show="tab === 'packs' && !items.packs.length">No sealed packs in this wallet.</p>
+                                    <p class="pt-small" x-show="tab === 'packs' && items.packs.length">A sealed pack crosses sealed; you open it on Solana and its Flobits appear there.</p>
+                                    <p class="pt-note" x-show="items.more === 'error'">We could not read your Flobots, collectibles and packs right now. <button type="button" class="pt-link" x-on:click="loadItems()">Try again</button></p>
+                                </div>
+
+                                <div class="pt-dust" x-show="tab === 'dust'" x-cloak>
+                                    <label class="pt-label" for="pt-dust-amount">How much ĐUST crosses</label>
+                                    <div class="pt-dust__row">
+                                        <input id="pt-dust-amount" class="pt-input" type="text" inputmode="decimal" autocomplete="off" placeholder="0.0" x-model.trim="picked.dust" x-on:input="resetPay()" x-bind:disabled="locked || !tabOpen" data-dust>
+                                        <span class="pt-dust__unit">ĐUST</span>
+                                        <button type="button" class="pt-btn pt-btn--s pt-btn--ghost" x-on:click="setDustMax()" x-bind:disabled="locked || !tabOpen">Max</button>
+                                    </div>
+                                    <p class="pt-small">This wallet holds <b x-text="dustText"></b> ĐUST. The exact amount arrives on Solana (8 decimals, no rounding), released from the portal's ĐUST reserve. ĐUST does not count toward the <span x-text="maxItems"></span>-item limit.</p>
+                                    <p class="pt-error" x-show="dustProblem" x-text="dustProblem" role="alert"></p>
+                                </div>
+
                                 <p class="pt-hint" x-show="limitHint" x-cloak role="status"><b x-text="maxItems"></b> is the limit for one crossing. You can cross again right after.</p>
 
                                 <div class="pt-bar">
-                                    <span class="pt-bar__count"><b x-text="plan.count"></b> / <span x-text="maxItems"></span> selected</span>
-                                    <button type="button" class="pt-btn" x-on:click="toSummary()" x-bind:disabled="!plan.count"
-                                            x-text="plan.count ? 'Continue with ' + plan.count + (plan.count === 1 ? ' traveller' : ' travellers') : 'Pick at least one'"></button>
+                                    <span class="pt-bar__count"><b x-text="plan.count"></b> / <span x-text="maxItems"></span> selected<span x-show="plan.dust" x-text="' + ' + dustPickedText + ' ĐUST'"></span></span>
+                                    <button type="button" class="pt-btn" x-on:click="toSummary()" x-bind:disabled="plan.empty"
+                                            x-text="plan.empty ? 'Pick at least one' : 'Continue with ' + planLines.join(', ')"></button>
                                 </div>
                             </div>
                         </div>
@@ -438,7 +468,7 @@
                         </div>
 
                         <dl class="pt-sum">
-                            <div><dt>Travelling</dt><dd><b x-text="plan.count + (plan.count === 1 ? ' item' : ' items')"></b><span x-show="plan.riders" x-text="' + ' + plan.riders + (plan.riders === 1 ? ' equipped Flobit' : ' equipped Flobits')"></span></dd></div>
+                            <div><dt>Travelling</dt><dd><b x-text="planLines.join(', ')"></b><span x-show="plan.riders" x-text="' (' + plan.riders + (plan.riders === 1 ? ' worn by a Flovatar)' : ' worn by Flovatars)')"></span></dd></div>
                             <div><dt>From</dt><dd>Flow wallet <span class="pt-mono" x-text="flow.addr"></span></dd></div>
                             <div><dt>To</dt><dd>Solana address <span class="pt-mono pt-break" x-text="destination"></span><em x-show="destinationIsOther"> (not your connected wallet)</em></dd></div>
                             <div>
@@ -446,32 +476,33 @@
                                 <dd>
                                     <span x-show="pay.status === 'quoting'"><span class="pt-spin pt-spin--s"></span> Working out the price…</span>
                                     <span x-show="priceText"><b x-text="priceText + ' SOL'"></b>, <span x-text="isFace ? 'paid from' : 'paid by'"></span> <span x-text="solWalletName"></span> <span class="pt-mono" x-text="short(sol.payer)"></span></span>
+                                    <span x-show="pay.sponsored" x-cloak><b>Free</b>: Flovatar pays the Solana cost of TerraKit vouchers.</span>
                                     <span x-show="pay.status === 'error'" x-text="pay.error"></span>
                                     <button type="button" class="pt-link" x-show="pay.status === 'error'" x-on:click="requestQuote()">Try again</button>
                                 </dd>
                             </div>
                         </dl>
-                        <p class="pt-small" x-show="priceText">It pays for creating your items on Solana. Whatever is not used comes back <span x-text="isFace ? 'to your account' : 'to the paying wallet'"></span> automatically.</p>
+                        <p class="pt-small" x-show="priceText">It pays for creating your items on Solana. Whatever is not used comes back <span x-text="isFace ? 'to your account' : 'to the paying wallet'"></span> automatically.<span x-show="plan.byKind.island || plan.byKind.fub"> TerraKit vouchers are free (Flovatar pays for them).</span></p>
                         <p class="pt-small" x-show="isTestSol && !mock && !paid && !isFace" x-cloak>Test run on Solana <span x-text="cluster"></span>: switch your Solana wallet to <b x-text="cluster"></b> before you pay (Phantom: Settings, Developer settings, Testnet mode, Solana Devnet).</p>
 
                         <div class="pt-oneway" role="note">
-                            <b>One way. Forever.</b>
-                            <span>Once they cross, your items live on Solana. They leave Flow for good and can never come back. Check the Solana address above: it cannot be changed afterwards.</span>
+                            <b>One way, for now.</b>
+                            <span>Once they cross, your items live on Solana. There is no way back to Flow today. Check the Solana address above: it cannot be changed afterwards.</span>
                         </div>
 
                         <label class="pt-check" x-bind:class="{'is-locked': locked}">
                             <input type="checkbox" x-model="agree" x-bind:disabled="locked">
-                            <span>I understand: this is one-way and permanent.</span>
+                            <span>I understand: this is one-way for now, and the Solana address cannot be changed.</span>
                         </label>
 
                         {{-- a Face ID account is new, so it is empty: one clear "Add SOL" step before paying --}}
                         <div class="pt-addsol" x-show="pay.short && !paid && isFace" x-cloak data-addsol>
                             <div class="pt-addsol__head">
                                 <b>First, add SOL to your account</b>
-                                <span>Your new account holds <span x-text="solBalanceText || '0'"></span> SOL. This crossing needs <b x-text="needText + ' SOL'"></b>. What is not used stays in your account.</span>
+                                <span>Your new account holds <span x-text="solBalanceText || '0'"></span> SOL. Add at least <b x-text="needText + ' SOL'"></b>: you pay <b x-text="priceText + ' SOL'"></b>, and <b x-text="keepText + ' SOL'"></b> must stay in the account, because Solana requires every account to keep a small minimum balance (the "rent-exempt minimum") and to pay its own network fee. That part stays yours.</span>
                             </div>
                             <button type="button" class="pt-btn pt-btn--wide" x-show="canFaucet" x-on:click="getTestSol()" x-bind:disabled="add.busy" x-text="add.busy ? 'Sending test SOL…' : 'Get test SOL (free)'"></button>
-                            <p class="pt-small" x-show="canFaucet">This is a test run on Solana <span x-text="cluster"></span>: test SOL is free and worth nothing.</p>
+                            <p class="pt-small" x-show="canFaucet">This is a test run on Solana <span x-text="cluster"></span>: test SOL is free and worth nothing. Up to 3 top-ups per account per day.</p>
                             <button type="button" class="pt-btn pt-btn--wide" x-show="canFund" x-on:click="fundAccount()" x-bind:disabled="add.busy" x-text="add.busy ? 'Opening…' : 'Add SOL with card or Apple Pay'"></button>
                             <div class="pt-addr">
                                 <span class="pt-small" x-text="isTestSol ? 'Or send ' + cluster + ' SOL to your account yourself:' : (canFund ? 'Or send SOL to your account from an exchange or another wallet:' : 'Send SOL to your account from an exchange or another wallet:')"></span>
@@ -486,8 +517,8 @@
                         </div>
 
                         <div class="pt-note pt-note--warn" x-show="pay.short && !paid && !isFace" x-cloak role="alert">
-                            <b x-text="'Not enough SOL: you need ' + needText + ' SOL'"></b>
-                            <span>Your paying wallet (<span x-text="solWalletName"></span>) holds <span x-text="solBalanceText"></span> SOL.
+                            <b x-text="'Not enough SOL: the wallet must hold ' + needText + ' SOL (you pay ' + priceText + ')'"></b>
+                            <span>Your paying wallet (<span x-text="solWalletName"></span>) holds <span x-text="solBalanceText"></span> SOL. The extra <span x-text="keepText"></span> SOL is not charged: Solana requires every wallet to keep a small minimum balance (rent-exempt minimum) plus its network fee after paying.
                                 <span x-show="isTestSol">This is Solana <span x-text="cluster"></span>: get free test SOL from <a class="pt-link" href="https://faucet.solana.com" target="_blank" rel="noopener">faucet.solana.com</a>.</span>
                                 <span x-show="!isTestSol">Buy SOL in your wallet or send some to it from another wallet or an exchange.</span>
                             </span>
@@ -503,6 +534,7 @@
                             <li class="pt-act" x-bind:class="{'is-done': paid, 'is-now': !paid}">
                                 <span class="pt-act__n">A</span>
                                 <div class="pt-act__main">
+                                    <p class="pt-act__done" x-show="pay.sponsored" x-cloak>Nothing to pay: Flovatar sponsors TerraKit vouchers.</p>
                                     <button type="button" class="pt-btn pt-btn--wide" x-show="!paid" x-on:click="payNow()" x-bind:disabled="!canPay">
                                         <span x-show="pay.status === 'wallet'" x-text="isFace ? 'Paying…' : 'Approve in your Solana wallet…'"></span>
                                         <span x-show="pay.status === 'confirming'">Confirming your payment…</span>
@@ -510,7 +542,7 @@
                                     </button>
                                     <p class="pt-ok" x-show="add.note && !paid && !pay.short && isFace" x-cloak x-text="add.note" role="status"></p>
                                     <p class="pt-small" x-show="isFace && !paid && !pay.short && pay.status === 'ready'" x-cloak>Pressing the button pays straight from your account: there is no second prompt.</p>
-                                    <p class="pt-act__done" x-show="paid" x-cloak>
+                                    <p class="pt-act__done" x-show="paid && !pay.sponsored" x-cloak>
                                         <span x-text="'Paid ' + priceText + ' SOL'"></span>
                                         <a class="pt-link" x-show="depositUrl" x-bind:href="depositUrl" target="_blank" rel="noopener">receipt</a>
                                     </p>
@@ -529,6 +561,7 @@
                                         <span x-show="tx.status !== 'wallet' && tx.status !== 'pending'">Send through the portal</span>
                                     </button>
                                     <p class="pt-small" x-show="!paid">Opens once the Solana cost is paid.</p>
+                                    <p class="pt-small" x-show="pay.sponsored && !agree" x-cloak>Tick the box above first.</p>
                                     <p class="pt-small" x-show="paid && tx.status === 'idle'" x-cloak>One approval in your Flow wallet. Then your travellers are on their way. Send within <span x-text="expiryHours"></span> hours, or the payment is refunded.</p>
                                     <p class="pt-small" x-show="tx.status === 'pending'" x-cloak>Keep this page open. <a class="pt-link" x-show="!mock && tx.id" x-bind:href="flowTxUrl(tx.id)" target="_blank" rel="noopener">Follow the Flow transaction</a></p>
                                     <p class="pt-error" x-show="tx.status === 'error'" x-cloak role="alert">
@@ -544,9 +577,9 @@
                             <button type="button" class="pt-link" x-on:click="showCode = !showCode" x-bind:aria-expanded="showCode" x-text="showCode ? 'Hide the details' : (isFace ? 'What exactly will I approve?' : 'What exactly will my wallets approve?')"></button>
                             <div x-show="showCode" x-cloak>
                                 <p class="pt-small"><b x-text="isFace ? 'A. Your Solana account:' : 'A. Solana wallet:'"></b> one plain transfer of the amount above to the portal service <span class="pt-mono" x-show="pay.relayer" x-text="pay.relayer"></span>. It pays the Solana network for creating your items; the rest is refunded.</p>
-                                <p class="pt-small"><b>B. Flow wallet:</b> one transaction that moves the selected items into the portal's locked Flow account<span x-show="config && config.flow.lockAccount"> (<span class="pt-mono" x-text="config ? config.flow.lockAccount : ''"></span>)</span>, with your Solana address. Nobody holds a key to that account, so nothing can come back out.</p>
-                                <pre class="pt-pre" x-text="config ? config.flow.txCode : ''"></pre>
-                                <p class="pt-small pt-break" x-show="config && config.flow.txCodeSha256">SHA-256: <span class="pt-mono" x-text="config ? config.flow.txCodeSha256 : ''"></span></p>
+                                <p class="pt-small"><b>B. Flow wallet:</b> one transaction that moves the selected items<span x-show="plan.dust"> and ĐUST</span> into the portal's locked Flow account<span x-show="config"> (<span class="pt-mono" x-text="config ? (v2 ? config.flow.lockAccountV2 : config.flow.lockAccount) : ''"></span>)</span>, with your Solana address. Nobody holds a key to that account, so nothing can come back out.</p>
+                                <pre class="pt-pre" x-text="config ? (v2 ? config.flow.txCodeV2 : config.flow.txCode) : ''"></pre>
+                                <p class="pt-small pt-break" x-show="config">SHA-256: <span class="pt-mono" x-text="config ? (v2 ? config.flow.txCodeV2Sha256 : config.flow.txCodeSha256) : ''"></span></p>
                             </div>
                         </div>
                     </div>

@@ -1042,7 +1042,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
 // ---------------------------------------------------------------- step 2
 
-.pt-tabs { display: flex; align-items: flex-end; gap: 6px; border-bottom: 1.5px solid $line; }
+.pt-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; border-bottom: 1.5px solid $line; }
 
 .pt-tab {
     padding: 9px 12px 7px;
@@ -1506,3 +1506,43 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
     }
     html { scroll-behavior: auto; }
 }
+
+// ---- portal v2: every kind, ĐUST amount, scam line
+.pt-scam {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border-left: 3px solid $cta;
+    background: rgba($pit, .55);
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: $paper;
+    max-width: 640px;
+    b { color: $cta; }
+}
+.pt-tab.is-closed { opacity: .55; }
+.pt-tab .pt-tab__label, .pt-tab.is-on .pt-tab__label { font: inherit; padding: 0; margin: 0; background: none; color: inherit; vertical-align: baseline; }
+.pt-tab { @media (min-width: 480px) { font-size: 16px; padding: 9px 9px 7px; } }
+.pt-card__art--kind {
+    display: grid;
+    place-items: center;
+    font: 700 22px/1 $f-head;
+    letter-spacing: .04em;
+    color: rgba($paper, .85);
+}
+.pt-card.is-off { cursor: not-allowed; opacity: .5; &:hover { border-color: $line; } }
+.pt-dust {
+    display: grid;
+    gap: 8px;
+    padding: 14px 0 4px;
+    max-width: 520px;
+}
+.pt-dust__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    .pt-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+}
+.pt-dust__unit { font: 700 16px/1 $f-head; color: $muted; }
+// a long step summary ("1 Flobot, 2 Island vouchers, 25.5 ĐUST, …") must ellipsize, never widen the steps (phones)
+.pt-steps { grid-template-columns: minmax(0, 1fr); }
+.pt-step, .pt-step__head { min-width: 0; max-width: 100%; }
