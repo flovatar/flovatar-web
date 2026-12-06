@@ -58,6 +58,10 @@ mix.js('resources/js/app.js', 'js/');
 // by portal.blade.php (the script before app.js: it registers its Alpine component and uses app.js's Alpine + FCL).
 mix.js('resources/js/portal/index.js', 'js/portal.js');
 mix.sass('resources/scss/portal.scss', 'css/');
+// FUB on Solana (SOLANA_FUB, host-only, docs/SOLANA-FUB.md): own script + stylesheet, loaded only by resources/views/solfub
+// (the script before app.js: it registers its Alpine components and uses app.js's Alpine).
+mix.js('resources/js/solfub/index.js', 'js/solfub.js');
+mix.sass('resources/scss/solfub.scss', 'css/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,

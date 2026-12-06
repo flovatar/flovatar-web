@@ -20,6 +20,10 @@ class StealthRoutes
             if (! $request->is(...$patterns) || ! Stealth::isStealth($feature)) {
                 continue;
             }
+            // the Solana FUB host serves its own /fub pages (config/solfub.php), not the Flow FUB feature
+            if ($feature === 'fub' && \App\Support\SolFub::onHost($request)) {
+                continue;
+            }
             if ($request->is(...Stealth::SELF_AUTH_PATHS)) {
                 break;
             }
