@@ -1,13 +1,25 @@
 // The site's Solana FUB studio API (routes/solfub.php) for the signed-in wallet. Same method names as the demo
 // backend in ./mock.mjs so the page code is identical in ?mock=1.
-const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+// Pages on this site are edge-cacheable and carry no session: like resources/js/bootstrap.js, the first write fetches a
+// token from /csrf-token (which starts the session); a 419 refetches it and retries once.
+let tokenPromise = null;
+function csrf(force = false) {
+    if (force || !tokenPromise) {
+        tokenPromise = fetch('/csrf-token?t=' + Date.now(), {credentials: 'same-origin', headers: {Accept: 'application/json'}})
+            .then((r) => r.json()).then((d) => d.token || '').catch(() => { tokenPromise = null; return ''; });
+    }
+    return tokenPromise;
+}
 
-async function call(method, url, body, isForm = false) {
-    const opts = {method, credentials: 'same-origin', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf(), 'X-Requested-With': 'XMLHttpRequest'}};
+async function call(method, url, body, isForm = false, retried = false) {
+    const write = method !== 'GET';
+    const opts = {method, credentials: 'same-origin', headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'}};
+    if (write) { opts.headers['X-CSRF-TOKEN'] = await csrf(retried); }
     if (body !== undefined && body !== null) {
         if (isForm) { opts.body = body; } else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     }
     const res = await fetch(url, opts);
+    if (res.status === 419 && write && !retried) { return call(method, url, body, isForm, true); }
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     if (!res.ok) {

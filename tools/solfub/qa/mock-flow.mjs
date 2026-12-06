@@ -59,7 +59,7 @@ async function run(view) {
         await page.click('[data-solfub="item"] >> nth=1');
         await page.click('[data-solfub="mint"]');
         await page.waitForSelector('[data-solfub="minted"]', {state: 'visible', timeout: 20000});
-        assert.match(await page.textContent('[data-solfub="minted-count"]'), /^1 \//);
+        await page.waitForFunction(() => /^1 \//.test(document.querySelector('[data-solfub="minted-count"]')?.textContent.trim() || ''), null, {timeout: 15000});
         out.push(await shot(page, p('09-minted'), '[data-solfub="minted"]'));
         assert.deepEqual(errors, []);
         return {view, ok: true, shots: out};
