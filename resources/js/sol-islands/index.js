@@ -112,6 +112,7 @@ function walletStore() {
             const s = saved();
             if (!s) { return; }
             if (MOCK && s.kind === 'demo') { this.useDemo(); return; }
+            if (MOCK && s.kind === 'privy') { this.faceFinish(); return; } // the demo Face ID account stays signed in
             if (s.kind === 'privy' && PRIVY) { this.faceRestore(); return; }
             const def = walletDef(s.kind);
             for (const ms of [0, 400, 1200]) {
@@ -578,11 +579,12 @@ function solIslandsShow() {
             this.busy = true; this.txError = ''; this.okText = ''; this.stage = '';
             try {
                 const r = await fn();
-                this.lastSig = (r && r.signature && r.signature !== 'demo') ? r.signature : '';
-                this.okText = ok;
-                this.tool = '';
-                await sleep(MOCK ? 0 : 800);
+                this.stage = 'reading';
+                await sleep(MOCK ? 0 : 600);
                 await this.load(true);
+                this.lastSig = (r && r.signature && r.signature !== 'demo') ? r.signature : '';
+                this.tool = '';
+                this.okText = ok;
                 this.sol.refresh();
             } catch (e) {
                 this.txError = e.message || String(e);
@@ -590,7 +592,8 @@ function solIslandsShow() {
                 this.busy = false; this.stage = '';
             }
         },
-        stageText(s) { const [k, n] = String(s).split(' '); return stageText(k, this.sol.wallet) + (n ? ' (' + n + ')' : ''); },
+        stageText(s) { if (s === 'reading') { return 'Saved. Reading the island again…'; } const [k, n] = String(s).split(' '); return stageText(k, this.sol.wallet) + (n ? ' (' + n + ')' : ''); },
+        hotStyle(s) { const a = this.anchors[s]; return a ? 'left:' + (a[0] / 3025.27 * 100) + '%;top:' + ((a[1] - 190) / 4033.12 * 100) + '%' : 'display:none'; },
         get isNew() { return QUERY.has('new'); },
     };
 }

@@ -133,8 +133,16 @@ html { -webkit-text-size-adjust: 100%; }
     .si-stage-badge { position: absolute; top: 12px; left: 12px; }
     .si-stage-burn { position: absolute; bottom: 12px; left: 12px; right: 12px; text-align: center; background: rgba($red, .9); color: #fff; font: 400 15px/1 $f-label; letter-spacing: .08em; text-transform: uppercase; padding: 8px; border-radius: 8px; } }
 .si-stage-tools { justify-content: center; margin-top: 14px; }
+// phones / tablets: the preview stays pinned (smaller) above the part grid, like the Sportvatar builder on mobile
+@media (max-width: #{$desk - 1px}) {
+    .si-stage { position: sticky; top: 88px; z-index: 6; background: linear-gradient($pit 88%, rgba($pit, 0)); padding: 6px 0 12px; margin: -6px 0 0; }
+    .si-stage-art { height: 34vh; width: auto; max-height: none; }
+    .si-stage-tools { margin-top: 8px; .si-btn--big { font-size: 16px; padding: 10px 14px; } }
+    .si-stage .si-small { display: none; }
+}
 .si-builder { background: rgba($night, .78); border: 1px solid $line; border-radius: 18px; padding: 14px; min-width: 0; }
-.si-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid $line; scrollbar-width: thin; }
+.si-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid $line; scrollbar-width: thin;
+    @media (min-width: $desk) { flex-wrap: wrap; overflow: visible; } }
 .si-tab { flex: none; border: 2px solid $line; background: $deep; border-radius: 10px; padding: 9px 12px; font: 400 15px/1 $f-label; letter-spacing: .06em; text-transform: uppercase;
     i { color: $yellow; font-style: normal; margin-left: 2px; }
     &.is-done { border-color: rgba($green, .6); } &.is-on { background: $violet; border-color: $violet; } }
@@ -184,10 +192,10 @@ html { -webkit-text-size-adjust: 100%; }
     background: radial-gradient(circle at 50% 35%, rgba($violet, .55), $pit 70%);
     &.is-epic { border-color: rgba($epic, .7); } &.is-legendary { border-color: rgba($legendary, .8); }
     > img { position: absolute; inset: 0; width: 100%; height: 100%; } }
-.si-hot { position: absolute; inset: 0; width: 100%; height: 100%;
-    g { cursor: pointer; } circle { fill: rgba($yellow, .25); stroke: $yellow; stroke-width: 14; stroke-dasharray: 40 24; }
-    text { fill: #fff; font: 700 96px $f-giant; text-anchor: middle; paint-order: stroke; stroke: $ink; stroke-width: 14; }
-    .is-full circle { fill: rgba($green, .18); stroke: $green; } .is-sel circle { fill: rgba($pink, .45); stroke: $pink; stroke-dasharray: none; } }
+.si-hot { position: absolute; inset: 0; pointer-events: none; }
+.si-hot-slot { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; width: 46px; height: 46px; border-radius: 50%; border: 3px dashed $yellow;
+    background: rgba($yellow, .25); color: #fff; font: 700 18px/1 $f-giant; text-shadow: 0 1px 2px $ink; padding: 0;
+    &.is-full { border-color: $green; background: rgba($green, .22); } &.is-sel { border-style: solid; border-color: $pink; background: rgba($pink, .5); } }
 .si-details { min-width: 0; }
 .si-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
 .si-name { font: 700 24px/1 $f-giant; text-transform: uppercase; }
@@ -201,7 +209,7 @@ html { -webkit-text-size-adjust: 100%; }
     > b { font: 700 18px/1 $f-giant; color: $sky; } &.is-p > b { color: $yellow; }
     &.is-sel { border-color: $pink; border-style: solid; background: rgba($pink, .14); } &.is-bad { opacity: .55; }
     .si-slot-item { display: flex; align-items: center; gap: 6px; margin-top: 6px; img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: $deep; }
-        small { font-size: 12px; line-height: 1.1; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } em { position: absolute; bottom: 4px; left: 8px; font-size: 11px; color: $red; } } }
+        small { font-size: 12px; line-height: 1.15; flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; } em { position: absolute; bottom: 4px; left: 8px; font-size: 11px; color: $red; } } }
 .si-box { border: 1px solid $line; border-radius: 12px; padding: 10px; background: rgba($pit, .5); }
 .si-box-tabs { margin-bottom: 8px; }
 .si-box-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 340px; overflow-y: auto; }

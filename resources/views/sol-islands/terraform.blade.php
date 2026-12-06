@@ -142,7 +142,7 @@
                     <p x-show="done.sig"><a class="si-link" :href="explorerTx(done.sig)" target="_blank" rel="noopener">See the transaction on Solana</a></p>
                     <div class="si-row">
                         <a class="si-btn si-btn--cta" :href="done.serial ? '/islands/' + done.serial + '?new=1' + ($store.sol.mock ? '&mock=1' : '') : '/islands'" data-test="go-island">Go check it out</a>
-                        <button type="button" class="si-btn si-btn--ghost" @click="done = null; review = false">Terraform another</button>
+                        <button type="button" class="si-btn si-btn--ghost" @click="done = null; review = false; tab = 'kits'">Terraform another</button>
                     </div>
                 </div>
             </template>

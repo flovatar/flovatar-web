@@ -11,17 +11,12 @@
             <section class="si-scene" aria-label="Island scene">
                 <div class="si-scene-art" :class="'is-' + island.rarity">
                     <img :src="scene" :alt="island.designation" data-test="scene">
-                    {{-- premium slot hotspots (owner editing) --}}
-                    <template x-if="tool === 'residents'">
-                        <svg class="si-hot" viewBox="0 0 3025.27 4033.12" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-                            <template x-for="s in pSlots" :key="s">
-                                <g :class="{'is-sel': selected === s, 'is-full': !!slotItem(s)}" @click="selectSlot(s)">
-                                    <circle :cx="(anchors[s] || [0])[0]" :cy="(anchors[s] || [0, 0])[1] - 180" r="110"></circle>
-                                    <text :x="(anchors[s] || [0])[0]" :y="(anchors[s] || [0, 0])[1] - 150" x-text="s"></text>
-                                </g>
-                            </template>
-                        </svg>
-                    </template>
+                    {{-- premium slot hotspots (owner editing): HTML buttons at the anchors (x-for inside <svg> is not supported by Alpine) --}}
+                    <div class="si-hot" x-show="tool === 'residents'">
+                        <template x-for="s in pSlots" :key="s">
+                            <button type="button" class="si-hot-slot" :class="{'is-sel': selected === s, 'is-full': !!slotItem(s)}" :style="hotStyle(s)" @click="selectSlot(s)" :aria-label="'Slot ' + s" x-text="s"></button>
+                        </template>
+                    </div>
                     <span class="si-spin" x-show="sceneBusy" aria-hidden="true"></span>
                 </div>
             </section>
@@ -47,10 +42,10 @@
                 {{-- owner tools --}}
                 <div class="si-tools" x-show="isOwner">
                     <template x-for="l in mutableLayers" :key="l">
-                        <button type="button" class="si-btn" :class="{'is-on': tool === 'layer:' + l}" :data-test="'tool-' + l" @click="openTool('layer:' + l)" x-text="'Change ' + noun(l)"></button>
+                        <button type="button" class="si-btn" :class="{'is-on': tool === 'layer:' + l}" :data-test="'tool-' + l" @click="openTool('layer:' + l)" :disabled="busy" x-text="'Change ' + noun(l)"></button>
                     </template>
-                    <button type="button" class="si-btn" :class="{'is-on': tool === 'residents'}" data-test="tool-residents" @click="openTool('residents')">Residents</button>
-                    <button type="button" class="si-btn" :class="{'is-on': tool === 'name'}" data-test="tool-name" @click="openTool('name')">Name</button>
+                    <button type="button" class="si-btn" :class="{'is-on': tool === 'residents'}" data-test="tool-residents" @click="openTool('residents')" :disabled="busy">Residents</button>
+                    <button type="button" class="si-btn" :class="{'is-on': tool === 'name'}" data-test="tool-name" @click="openTool('name')" :disabled="busy">Name</button>
                 </div>
                 <p class="si-muted si-small" x-show="!isOwner && $store.sol.connected">You are visiting. Only the owner can change this island.</p>
 
@@ -91,7 +86,7 @@
                                 <template x-if="slotItem(s)">
                                     <span class="si-slot-item">
                                         <img :src="artUrl(slotItem(s).asset)" alt="" loading="lazy">
-                                        <small x-text="slotItem(s).name"></small>
+                                        <small x-text="String(slotItem(s).name || '').replace(/^Flovatar /, '')"></small>
                                         <em x-show="slotItem(s).status && slotItem(s).status !== 'valid'" x-text="statusText(slotItem(s).status)"></em>
                                         <button type="button" class="si-x si-x--small" @click.stop="removeSlot(s)" aria-label="Remove">×</button>
                                     </span>
