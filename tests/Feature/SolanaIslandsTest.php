@@ -107,7 +107,9 @@ class SolanaIslandsTest extends TestCase
             $r->assertSee($marker, false);
             $r->assertSee('TEST · Solana devnet', false);
             $r->assertSee('"program":"'.self::PROGRAM.'"', false);
-            $r->assertSee('Your Solana account with Face ID', false);
+            $r->assertSee('Create your Solana account with email', false);
+            $r->assertSee('Sign in with Face ID / passkey', false);
+            $r->assertDontSee('Save with Face ID', false);
             $r->assertSee('I already have a Solana wallet', false);
             $r->assertDontSee('api-key', false);
             $r->assertDontSee('secret', false);

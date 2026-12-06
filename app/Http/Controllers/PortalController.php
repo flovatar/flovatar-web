@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PortalPrivy;
+
 /**
  * The Portal: one-way Flow -> Solana migration page (config/portal.php, docs/PORTAL.md).
  *
@@ -27,28 +29,9 @@ class PortalController extends Controller
         ]);
     }
 
-    /**
-     * The Face ID account (Privy embedded wallet): its PUBLIC App ID and the URL of its script, built on its own by
-     * `npm run portal:privy`. Null (= Solana wallets only) while either is missing.
-     */
+    /** The Solana account (Privy embedded wallet): App ID, script, funding flag, login methods (App\Support\PortalPrivy). */
     private function privy(): ?array
     {
-        $appId = (string) config('portal.privy.app_id');
-        if ($appId === '' || ! preg_match('/^[A-Za-z0-9_-]{8,64}$/', $appId)) {
-            return null;
-        }
-        $dir = trim((string) config('portal.privy.dir', 'js/portal-privy'), '/');
-        $manifest = @json_decode((string) @file_get_contents(public_path($dir.'/manifest.json')), true);
-        if (! is_array($manifest) || empty($manifest['entry']) || ! preg_match('/^[A-Za-z0-9._-]+\.js$/', (string) $manifest['entry'])) {
-            return null;
-        }
-        $id = preg_replace('/[^A-Za-z0-9]/', '', (string) ($manifest['id'] ?? ''));
-
-        return [
-            'appId' => $appId,
-            'clientId' => (string) config('portal.privy.client_id'),
-            'chunk' => '/'.$dir.'/'.$manifest['entry'].($id !== '' ? '?id='.$id : ''),
-            'funding' => (bool) config('portal.privy.funding'),
-        ];
+        return PortalPrivy::boot(true);
     }
 }

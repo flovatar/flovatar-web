@@ -5,7 +5,7 @@ namespace App\Services\SolanaIslands;
 use InvalidArgumentException;
 
 /**
- * What /islands/api/send agrees to broadcast for accounts that can only SIGN (the Face ID account): a fully signed
+ * What /islands/api/send agrees to broadcast for accounts that can only SIGN (the Privy Solana account): a fully signed
  * legacy or v0 transaction of at most 1,232 bytes, with NO address lookup table, whose every instruction calls the
  * islands program or ComputeBudget, and whose signatures verify over the message. Anything else is refused, so the
  * route can't be used as a general relay. (The fee payer is always the user: the server adds no signature.)

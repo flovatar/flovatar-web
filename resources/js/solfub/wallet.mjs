@@ -1,4 +1,4 @@
-// Solana wallets for the FUB pages (docs/SOLANA-FUB.md §Wallets): the Face ID account (Privy embedded wallet from the
+// Solana wallets for the FUB pages (docs/SOLANA-FUB.md §Wallets): the Solana account (Privy embedded wallet, email sign-up, from the
 // portal's own package, loaded only when used) and Phantom / Solflare / Backpack. One small interface for the page:
 //   {id, name, address, connect(), signMessage(bytes) -> Uint8Array(64), signTransaction(VersionedTransaction) -> wire bytes, disconnect()}
 // The page broadcasts the signed bytes itself (chain.sendSigned) so every wallet behaves the same and the cluster is
@@ -54,34 +54,50 @@ export function extensionWallet(def) {
 }
 
 /**
- * The Face ID account: the portal's Privy package (window.SOLFUB.privy.chunk), imported on first use. The provider
+ * The Solana account (email code; Face ID / passkey optional): the portal's Privy package (window.SOLFUB.privy.chunk), imported on first use. The provider
  * must offer signMessage (sign-in) and signTransaction; both come from resources/portal-privy.
  */
-export function faceWallet(privyBoot, cluster, loader = (url) => import(/* webpackIgnore: true */ url)) {
+export function faceWallet(privyBoot, cluster, loader = (url) => import(/* webpackIgnore: true */ url), loginMethods = ['email']) {
     let provider = null;
+    let loading = null;
     let address = null;
-    const load = async () => {
-        if (provider) { return provider; }
-        const mod = await loader(privyBoot.chunk);
-        provider = mod.createPrivyProvider({appId: privyBoot.appId, clientId: privyBoot.clientId || '', cluster});
-        await provider.init();
-        return provider;
+    const load = () => {
+        if (provider) { return Promise.resolve(provider); }
+        if (!loading) {
+            loading = (async () => {
+                try {
+                    const mod = await loader(privyBoot.chunk);
+                    const p = mod.createPrivyProvider({appId: privyBoot.appId, clientId: privyBoot.clientId || '', cluster, loginMethods});
+                    await p.init();
+                    provider = p;
+                    return p;
+                } catch (e) {
+                    loading = null;
+                    const err = new Error('The sign-in script did not load');
+                    err.load = true;
+                    err.cause = e;
+                    throw err;
+                }
+            })();
+        }
+        return loading;
     };
     return {
-        id: 'privy', name: 'Face ID account', kind: 'face',
+        id: 'privy', name: 'Solana account', kind: 'face',
         get address() { return address; },
         available: () => !!privyBoot,
         load,
         provider: () => provider,
+        session: () => (provider && provider.session ? provider.session() : null),
         async restore() { const p = await load(); const s = await p.restore(); if (s && s.address) { address = s.address; } return s; },
         async sendCode(email) { const p = await load(); await p.sendCode(email); },
         async verifyCode(code) { const p = await load(); return p.verifyCode(code); },
-        async savePasskey() { const p = await load(); await p.savePasskey(); },
+        async savePasskey() { const p = await load(); return p.savePasskey(); },
         async signInWithPasskey() { const p = await load(); const s = await p.signInWithPasskey(); if (s && s.address) { address = s.address; } return s; },
         async connect() { const p = await load(); address = await p.ensureWallet(); return address; },
         async signMessage(bytes) {
             const p = await load();
-            if (typeof p.signMessage !== 'function') { throw new Error('This Face ID account build cannot sign in yet (rebuild the portal-privy package).'); }
+            if (typeof p.signMessage !== 'function') { throw new Error('This Solana account build cannot sign in yet (rebuild the portal-privy package).'); }
             return sigBytes(await p.signMessage(bytes));
         },
         async signTransaction(tx) { const p = await load(); return p.signTransaction(tx.serialize()); },

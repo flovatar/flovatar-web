@@ -176,6 +176,9 @@ html { -webkit-text-size-adjust: 100%; }
     &--small { position: static; font-size: 20px; padding: 0 4px; } }
 .si-addr { word-break: break-all; }
 .si-face { margin: 16px 0; }
+.si-face-title { margin: 0; font-size: 18px; }
+// optional "Add Face ID" card after an email sign-in
+.si-offer { margin: 10px 0 14px; padding: 12px 14px; border: 1px solid $line; border-radius: 10px; background: rgba(252, 235, 79, .06); p { margin: 0; } .si-row { align-items: center; } }
 .si-wallets { margin-top: 10px; border-top: 1px solid $line; padding-top: 10px; summary { cursor: pointer; color: $peri; font-weight: 700; padding: 6px 0; } }
 .si-wallet-list { display: grid; gap: 8px; margin: 10px 0; }
 .si-wallet { justify-content: space-between; small { color: $muted; font-size: 12px; } }

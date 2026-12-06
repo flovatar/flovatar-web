@@ -1,8 +1,9 @@
 /**
  * Asteroid Islands on Solana: wallets (docs/SOLANA-ISLANDS.md).
  *
- *  - "Your Solana account with Face ID" = the Portal's Privy embedded wallet (same script, public/js/portal-privy, same
- *    App ID): it only SIGNS; the page hands the signed bytes to /islands/api/send (islands instructions only).
+ *  - "Your Solana account" = the Portal's Privy embedded wallet made with an email code (same script,
+ *    public/js/portal-privy, same App ID; Face ID / passkey optional): it only SIGNS; the page hands the signed bytes to
+ *    /islands/api/send (islands instructions only).
  *  - Phantom / Solflare / Backpack (injected providers): they sign AND send (`signAndSendTransaction`).
  *  - `?mock=1`: a demo account; nothing is signed or sent (mock.mjs answers).
  * Every adapter: {id, name, address, send(tx: VersionedTransaction) → signature (base58)}.
@@ -43,10 +44,10 @@ export async function connectInjected(def, onlyIfTrusted = false) {
     };
 }
 
-/** Face ID account (Privy): sign only, then POST /islands/api/send. */
+/** Solana account (Privy): sign only, then POST /islands/api/send. */
 export function privyAdapter(provider, address, api) {
     return {
-        id: 'privy', name: 'Your Solana account with Face ID', address, provider,
+        id: 'privy', name: 'Your Solana account', address, provider,
         async send(tx) {
             const signed = await provider.signTransaction(tx.serialize());
             const res = await api.send(toB64(signed instanceof Uint8Array ? signed : new Uint8Array(signed)));
@@ -58,15 +59,15 @@ export function privyAdapter(provider, address, api) {
 
 let facePromise = null;
 /** Imports the Portal's Privy script (only on first use) and initialises it. */
-export function loadFace(privy, cluster) {
-    if (!privy || !privy.chunk) { return Promise.reject(new Error('The Face ID account is not available here.')); }
+export function loadFace(privy, cluster, loginMethods = ['email']) {
+    if (!privy || !privy.chunk) { return Promise.reject(new Error('The Solana account is not available here.')); }
     if (!facePromise) {
         facePromise = import(/* webpackIgnore: true */ privy.chunk)
             .then((mod) => {
-                const provider = mod.createPrivyProvider({appId: privy.appId, clientId: privy.clientId, cluster});
+                const provider = mod.createPrivyProvider({appId: privy.appId, clientId: privy.clientId, cluster, loginMethods});
                 return provider.init().then(() => provider);
             })
-            .catch((e) => { facePromise = null; const err = new Error('The Face ID sign-in could not load. Check your connection and try again.'); err.load = true; err.cause = e; throw err; });
+            .catch((e) => { facePromise = null; const err = new Error('The sign-in script did not load'); err.load = true; err.cause = e; throw err; });
     }
     return facePromise;
 }
@@ -95,14 +96,4 @@ export function isSolanaAddress(s) {
 export function shortAddr(a) {
     const s = String(a || '');
     return s.length > 12 ? s.slice(0, 4) + '…' + s.slice(-4) : s;
-}
-
-export function faceErrorMessage(e, stage) {
-    const t = String((e && (e.message || e)) || '');
-    if (e && e.load) { return e.message; }
-    if (/invalid.*code|code.*invalid|incorrect/i.test(t)) { return 'That code is not right. Check the email and type it again.'; }
-    if (/too.many|rate/i.test(t)) { return 'Too many tries. Wait a minute and try again.'; }
-    if (/NotAllowed|abort|cancel/i.test(t)) { return stage === 'passkey' ? 'Face ID was cancelled. Tap the button to try again.' : 'Cancelled.'; }
-    if (/origin|not allowed/i.test(t)) { return 'The Face ID account is not enabled for this address yet.'; }
-    return 'Something went wrong with the Face ID account. Try again.';
 }

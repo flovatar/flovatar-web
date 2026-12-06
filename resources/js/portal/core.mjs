@@ -414,36 +414,6 @@ export function isEmail(str) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(str || '').trim());
 }
 
-/**
- * An error of the Face ID account (Privy sign-in) -> a short sentence.
- * @param stage email | code | passkey | signin | wallet | load
- */
-export function faceErrorMessage(error, stage) {
-    const raw = String((error && (error.message || error.name)) || error || '');
-    const name = String((error && error.name) || '');
-    if (stage === 'load' || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|SDK init/i.test(raw)) {
-        return 'Face ID sign-in could not load. Check your connection and try again, or use a Solana wallet.';
-    }
-    if (/origin|app ?id|invalid app|not allowed for this app/i.test(raw) && !/NotAllowedError/.test(name + raw)) {
-        return 'Face ID sign-in is not set up for this site yet. Use a Solana wallet for now.';
-    }
-    if (/too many|too_many|rate.?limit|429/i.test(raw)) { return 'Too many tries. Wait a minute, then try again.'; }
-    if (/NotAllowedError|timed out or was not allowed|not allowed|cancel|abort|closed/i.test(name + ' ' + raw)) {
-        return stage === 'signin'
-            ? 'No passkey was used. If you have not created your account on this device yet, start with your email.'
-            : 'The Face ID prompt was closed. Try again when you are ready.';
-    }
-    if (stage === 'code' && /invalid|incorrect|wrong|expired|credential|code/i.test(raw)) { return 'That code is not right, or it expired. Check the email and try again.'; }
-    if (/timed out|network|fetch/i.test(raw)) { return 'That took too long. Check your connection and try again.'; }
-    return {
-        email: 'We could not send the code. Check your email address and try again.',
-        code: 'We could not check the code. Try again.',
-        passkey: 'Face ID could not be saved on this device. Try again.',
-        signin: 'We could not sign you in with Face ID here. If you created your account on another device, start with your email.',
-        wallet: 'We could not open your Solana account. Try again.',
-    }[stage] || 'Something went wrong. Try again.';
-}
-
 /** POST /faucet refusal (error code of the service) -> a short sentence. */
 export function faucetErrorMessage(error) {
     const code = String((error && error.message) || '');

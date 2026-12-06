@@ -6,14 +6,15 @@
  *   solIslandsBuild  Terraform: pick 1 TerraKit (same rarity) or 5 of one rarity (next tier), design the scene
  *                    (sky / base / structure / FUB lot / foreground / effect / display / tint), BURN → Asteroid K313/####
  *   solIslandsShow   the island: scene with residents, change sky / effect, place / remove residents, name
- * Wallets (wallet.mjs): the Face ID account (Privy, signs only → /islands/api/send) or Phantom / Solflare / Backpack.
+ * Wallets (wallet.mjs): the Solana account (Privy, email sign-up, signs only → /islands/api/send) or Phantom / Solflare / Backpack.
  * Every transaction: plain v0 without lookup table, built here (program.mjs), simulated first (/islands/api/rpc), then
  * signed; the holder pays the network fee and the storage. `?mock=1` = demo (api.mjs): nothing is signed or sent.
  */
 import Alpine from 'alpinejs';
 import {PublicKey} from '@solana/web3.js';
 import {createApi, createMockApi, DEMO_ADDRESS} from './api.mjs';
-import {WALLETS, walletDef, connectInjected, privyAdapter, loadFace, isSolanaAddress, shortAddr, faceErrorMessage} from './wallet.mjs';
+import {WALLETS, walletDef, connectInjected, privyAdapter, loadFace, isSolanaAddress, shortAddr} from './wallet.mjs';
+import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, isEmail, createDemoAccount} from '../sol-account/account.mjs';
 import * as P from './program.mjs';
 import {loadTemplates, artDataUri, sceneSvg, blobUrl, anchorsFor} from './scene.mjs';
 import {layerOptions, orderedLayers, validateScene, isHexColor, mutableNoun, NEXT_TIER, OVER_BUDGET_MESSAGE} from '../islands/compose.mjs';
@@ -26,6 +27,7 @@ const realApi = createApi(BOOT.api || '/islands/api');
 const api = MOCK ? createMockApi(realApi, {speed: SPEED}) : realApi;
 const STORE = MOCK ? 'flovatar.sol-islands.demo.wallet' : 'flovatar.sol-islands.wallet';
 const PRIVY = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null;
+const LOGIN_METHODS = parseLoginMethods(PRIVY ? PRIVY.loginMethods : 'email'); // handed to Privy; email is the only button
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RARITY_LABEL = {common: 'Common', epic: 'Epic', legendary: 'Legendary'};
 const LAYER_LABEL = {sky: 'Sky', base: 'Base', structure: 'Structure', fub: 'FUB lot', foreground: 'Foreground', fx: 'Effect', display: 'Display', tint: 'Tint'};
@@ -100,7 +102,10 @@ function walletStore() {
         loading: false,
         error: '',
         open: false, // connect sheet
-        face: {stage: 'idle', email: '', code: '', busy: false, error: '', sent: ''},
+        // stage: idle (= the email screen) | code | wallet | restoring. passkey: platform authenticator on this device
+        face: {stage: 'idle', email: '', code: '', busy: false, error: '', sent: '', passkey: false, offer: false, offerBusy: false, offerError: '', offerDone: false},
+        facePasskeyCheck: null,
+        accountEmail: '',
         balance: null,
 
         get connected() { return !!this.address; },
@@ -109,10 +114,11 @@ function walletStore() {
         installed(id) { const d = walletDef(id); return !!(d && d.provider()); },
 
         async init() {
+            this.facePasskeyCheck = devicePasskeyCapable({mock: MOCK, query: QUERY}).then((v) => { this.face.passkey = v; return v; });
             const s = saved();
             if (!s) { return; }
             if (MOCK && s.kind === 'demo') { this.useDemo(); return; }
-            if (MOCK && s.kind === 'privy') { this.faceFinish(); return; } // the demo Face ID account stays signed in
+            if (MOCK && s.kind === 'privy') { this.faceRestore(); return; } // the demo account stays signed in for the visit
             if (s.kind === 'privy' && PRIVY) { this.faceRestore(); return; }
             const def = walletDef(s.kind);
             for (const ms of [0, 400, 1200]) {
@@ -161,6 +167,7 @@ function walletStore() {
         async disconnect() {
             if (this.wallet && this.wallet.disconnect) { await this.wallet.disconnect(); }
             this.wallet = null; this.address = ''; this.kind = ''; this.holdings = null; this.balance = null;
+            this.face.offer = false; this.face.offerDone = false; this.face.offerError = '';
             save(null);
             window.dispatchEvent(new CustomEvent('sol-wallet', {detail: {address: ''}}));
         },
@@ -178,18 +185,20 @@ function walletStore() {
             window.dispatchEvent(new CustomEvent('sol-holdings'));
         },
 
-        // ---- Face ID account (Privy; same flow as the Portal)
+        // ---- the Solana account (Privy; same flow as the Portal and FUB): email -> code -> account. Done.
+        //      Face ID / passkey is optional (sol-account/account.mjs): sign-in link + "Add Face ID" card after email.
         faceProvider() {
             if (MOCK) { return Promise.resolve(mockFace()); }
-            return loadFace(PRIVY, BOOT.cluster || 'devnet');
+            return loadFace(PRIVY, BOOT.cluster || 'devnet', LOGIN_METHODS);
         },
         faceWarm() { if (PRIVY && !MOCK) { this.faceProvider().catch(() => {}); } },
-        faceStart() { this.face.error = ''; this.face.stage = 'email'; this.faceWarm(); },
+        faceFail(stage, e) { reportAccountError(stage, e); return accountErrorMessage(e, e && e.load ? 'load' : stage); },
+        faceStart() { this.face.error = ''; this.face.code = ''; this.face.stage = 'idle'; this.faceWarm(); },
         async faceSendCode() {
             const email = String(this.face.email || '').trim();
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { this.face.error = 'Type your email address.'; return; }
+            if (!isEmail(email)) { this.face.error = 'Type your email address.'; return; }
             this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.sendCode(email); this.face.sent = email; this.face.code = ''; this.face.stage = 'code'; } catch (e) { this.face.error = faceErrorMessage(e, 'email'); } finally { this.face.busy = false; }
+            try { const p = await this.faceProvider(); await p.sendCode(email); this.face.sent = email; this.face.code = ''; this.face.stage = 'code'; } catch (e) { this.face.error = this.faceFail('email', e); } finally { this.face.busy = false; }
         },
         async faceVerify() {
             const code = String(this.face.code || '').replace(/\D/g, '');
@@ -197,51 +206,64 @@ function walletStore() {
             this.face.busy = true; this.face.error = '';
             try {
                 const p = await this.faceProvider();
-                const res = await p.verifyCode(code);
-                if (res && res.hasPasskey) { await this.faceFinish(); } else { this.face.stage = 'passkey'; }
-            } catch (e) { this.face.error = faceErrorMessage(e, 'code'); } finally { this.face.busy = false; }
-        },
-        async faceSave() {
-            this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.savePasskey(); await this.faceFinish(); } catch (e) { this.face.error = faceErrorMessage(e, 'passkey'); } finally { this.face.busy = false; }
+                await p.verifyCode(code);
+            } catch (e) { this.face.error = this.faceFail('code', e); this.face.busy = false; return; }
+            this.face.busy = false;
+            await this.faceFinish('email');
         },
         async faceSignIn() {
+            if (!this.face.passkey) { return; }
             this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.signInWithPasskey(); await this.faceFinish(); } catch (e) { this.face.error = faceErrorMessage(e, 'signin'); } finally { this.face.busy = false; }
+            try { const p = await this.faceProvider(); await p.signInWithPasskey(); } catch (e) { this.face.error = this.faceFail('signin', e); this.face.busy = false; return; }
+            this.face.busy = false;
+            await this.faceFinish('passkey');
         },
-        async faceFinish() {
-            this.face.stage = 'wallet';
-            const p = await this.faceProvider();
-            const address = await p.ensureWallet();
-            this.face.stage = 'idle';
-            this.setWallet(MOCK ? {id: 'privy', name: 'Your Solana account with Face ID', address, send: async () => 'demo', disconnect: () => p.logout()} : privyAdapter(p, address, api));
+        /** Signed in: open (or create) the Solana account. `method` = email | passkey | restore. */
+        async faceFinish(method) {
+            this.face.stage = 'wallet'; this.face.error = '';
+            try {
+                const p = await this.faceProvider();
+                const address = await p.ensureWallet();
+                if (!address || (!MOCK && !isSolanaAddress(address))) { throw new Error('ensureWallet returned no Solana address'); }
+                this.face.stage = 'idle'; this.face.code = '';
+                this.setWallet(MOCK ? {id: 'privy', name: 'Your Solana account', address, send: async () => 'demo', disconnect: () => p.logout()} : privyAdapter(p, address, api));
+                const session = p.session ? p.session() : null;
+                this.accountEmail = (session && session.email) || '';
+                const capable = await this.facePasskeyCheck;
+                this.face.offer = shouldOfferPasskey({method, passkeys: session ? session.passkeys : 0, capable, skipped: passkeyOfferSkipped()});
+                this.face.offerDone = false; this.face.offerError = '';
+                if (this.face.offer) { this.open = true; } // keep the sheet open for the optional card
+            } catch (e) {
+                this.face.stage = 'idle';
+                this.face.error = this.faceFail('wallet', e);
+            }
         },
+        /** "Add Face ID" (optional): straight from the click; a failure never signs the holder out. */
+        async faceSave() {
+            this.face.offerBusy = true; this.face.offerError = '';
+            try { const p = await this.faceProvider(); await p.savePasskey(); this.face.offer = false; this.face.offerDone = true; } catch (e) { this.face.offerError = this.faceFail('passkey', e); } finally { this.face.offerBusy = false; }
+        },
+        faceSkip() { skipPasskeyOffer(); this.face.offer = false; this.face.offerError = ''; this.open = false; },
         async faceRestore() {
             this.face.stage = 'restoring';
             try {
                 const p = await this.faceProvider();
                 const session = await p.restore();
-                if (session && session.address) { await this.faceFinish(); } else { this.face.stage = 'idle'; }
+                if (session) { await this.faceFinish('restore'); } else { this.face.stage = 'idle'; }
             } catch (e) { this.face.stage = 'idle'; }
         },
         copy(text) { try { navigator.clipboard.writeText(text || this.address); } catch (e) { /* on screen */ } },
     };
 }
 
-// demo Face ID account (never signs)
+// demo Solana account (never signs): sol-account/account.mjs; kept for the visit (sessionStorage)
 let demoFace = null;
 function mockFace() {
-    if (demoFace) { return demoFace; }
-    let signedIn = false;
-    demoFace = {
-        async sendCode(email) { await sleep(400); if (/fail/i.test(email)) { throw new Error('too_many_requests'); } },
-        async verifyCode(code) { await sleep(400); if (code === '000000') { throw new Error('Invalid email and code combination'); } signedIn = true; return {hasPasskey: false}; },
-        async savePasskey() { await sleep(500); },
-        async signInWithPasskey() { await sleep(500); signedIn = true; return {address: DEMO_ADDRESS}; },
-        async ensureWallet() { await sleep(300); return DEMO_ADDRESS; },
-        async restore() { return signedIn ? {address: DEMO_ADDRESS} : null; },
-        async logout() { signedIn = false; },
-    };
+    if (!demoFace) {
+        let store = null;
+        try { store = window.sessionStorage; } catch (e) { store = null; }
+        demoFace = createDemoAccount({address: DEMO_ADDRESS, speed: SPEED, storage: store});
+    }
     return demoFace;
 }
 
@@ -250,7 +272,7 @@ function mockFace() {
 function stageText(stage, wallet) {
     return {
         checking: 'Checking the transaction with Solana…',
-        signing: wallet && wallet.id === 'privy' ? 'Signing with your Face ID account…' : 'Approve it in your wallet…',
+        signing: wallet && wallet.id === 'privy' ? 'Signing with your Solana account…' : 'Approve it in your wallet…',
         confirming: 'Waiting for Solana to confirm…',
     }[stage] || '';
 }

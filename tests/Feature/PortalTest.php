@@ -64,11 +64,14 @@ class PortalTest extends TestCase
         $response->assertSee('"network":"testnet"', false);
         // four numbered steps, the two actions of the crossing, the one-way warning
         foreach (['Choose your destination', 'Step into the portal', 'Cross', 'Arrival', 'Send through the portal', 'One way, for now.', 'Your crossings',
-            'Create your Solana account with Face ID', 'Sign in with your passkey', 'I already have a Solana wallet', 'First, add SOL to your account', 'Where are my Flovatars?'] as $text) {
+            'Create your Solana account with email', 'Send code', 'Sign in with Face ID / passkey', 'Add Face ID for faster sign-in next time', 'I already have a Solana wallet', 'First, add SOL to your account', 'Where are my Flovatars?'] as $text) {
             $response->assertSee($text);
         }
         $this->assertSame(4, substr_count($response->getContent(), 'class="pt-step"'));
-        // no Privy App ID configured: the Face ID account is off (the page then offers the wallets only)
+        // email is the sign-up; no mandatory passkey step, no social buttons
+        $response->assertDontSee('Save with Face ID');
+        $response->assertDontSee('Continue with Google');
+        // no Privy App ID configured: the Solana account is off (the page then offers the wallets only)
         $response->assertSee('"privy":null', false);
         // testnet: never indexed; no session, no cookie (a static, cacheable page)
         $response->assertSee('<meta name="robots" content="noindex, nofollow">', false);
@@ -106,7 +109,13 @@ class PortalTest extends TestCase
         try {
             $response = $this->get('/portal');
             $response->assertOk();
-            $response->assertSee('"privy":{"appId":"cmtestappid0000000000000","clientId":"","chunk":"\/'.str_replace('/', '\/', $dir).'\/index.js?id=abc123def456","funding":false}', false);
+            $response->assertSee('"privy":{"appId":"cmtestappid0000000000000","clientId":"","chunk":"\/'.str_replace('/', '\/', $dir).'\/index.js?id=abc123def456","funding":false,"loginMethods":["email"]}', false);
+            // PORTAL_PRIVY_LOGIN_METHODS: filtered, fixed order; unknown names dropped; empty = email
+            config(['portal.privy.login_methods' => 'Apple, email, sms, google']);
+            $this->get('/portal')->assertSee('"loginMethods":["email","google","apple"]', false);
+            config(['portal.privy.login_methods' => ' , nope']);
+            $this->get('/portal')->assertSee('"loginMethods":["email"]', false);
+            config(['portal.privy.login_methods' => 'email']);
             // the script itself is never referenced by the markup: the page imports it on first use
             $response->assertDontSee('<script src="/'.$dir, false);
             $this->assertSame([], $response->headers->getCookies());

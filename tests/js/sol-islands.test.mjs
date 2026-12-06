@@ -8,7 +8,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Keypair, PublicKey, VersionedTransaction} from '@solana/web3.js';
 import * as P from '../../resources/js/sol-islands/program.mjs';
-import {bs58, isSolanaAddress, shortAddr, faceErrorMessage} from '../../resources/js/sol-islands/wallet.mjs';
+import {bs58, isSolanaAddress, shortAddr} from '../../resources/js/sol-islands/wallet.mjs';
+import {accountErrorMessage} from '../../resources/js/sol-account/account.mjs';
 import {createMockApi, DEMO_ADDRESS} from '../../resources/js/sol-islands/api.mjs';
 import {anchorsFor, sceneSvg} from '../../resources/js/sol-islands/scene.mjs';
 
@@ -114,7 +115,7 @@ test('wallet helpers', () => {
     assert.ok(isSolanaAddress(kp.publicKey.toBase58()));
     assert.ok(!isSolanaAddress('0x2c6a4c4342aeca55'));
     assert.equal(shortAddr('A4K8xriGFToMLSkBq2kYsEriEQX2THzgCzF3SuJYD8Dy'), 'A4K8…D8Dy');
-    assert.match(faceErrorMessage(new Error('Invalid email and code combination'), 'code'), /code is not right/);
+    assert.match(accountErrorMessage(new Error('Invalid email and code combination'), 'code'), /code is not right/);
 });
 
 const CFG = {

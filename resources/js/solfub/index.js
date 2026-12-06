@@ -9,7 +9,7 @@
  *   solfubShow(ref)     /fub/{id}     the F.U.N. builder: pick one item per layer, pay ĐUST, mint
  *
  * Every chain write is a plain v0 transaction without lookup tables, simulated read-only first, signed by the user's
- * wallet (Face ID account, Phantom, Solflare, Backpack) and broadcast by this page to the site's cluster (devnet).
+ * wallet (Solana account made with an email code, Phantom, Solflare, Backpack) and broadcast by this page to the site's cluster (devnet).
  * `?mock=1` = demo: ./mock.mjs replaces the wallet, the chain and the site API; nothing is signed or sent.
  */
 import {PublicKey} from '@solana/web3.js';
@@ -20,7 +20,8 @@ import {attachmentAccounts, readIslandLink} from './attachment.mjs';
 import {verifyPublish, publishBlockers, opLabel} from './plan.mjs';
 import {createApi} from './api.mjs';
 import {WALLETS, extensionWallet, faceWallet} from './wallet.mjs';
-import {createDemo, createDemoWallet, DEMO_BUYER} from './mock.mjs';
+import {createDemo, createDemoWallet, DEMO_BUYER, DEMO_WALLET} from './mock.mjs';
+import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, isEmail, createDemoAccount} from '../sol-account/account.mjs';
 import {sha256, hex} from './sha256.mjs';
 import {b58encode} from '../portal/core.mjs';
 import {solfubAssistant} from './assistant/panel.mjs';
@@ -83,7 +84,13 @@ const walletInstances = {};
 function walletById(id) {
     if (walletInstances[id]) { return walletInstances[id]; }
     if (id === 'demo') { return (walletInstances.demo = createDemoWallet({speed: SPEED})); }
-    if (id === 'privy') { return (walletInstances.privy = faceWallet(faceDef, BOOT.cluster === 'localnet' ? 'devnet' : BOOT.cluster)); }
+    if (id === 'privy') {
+        const cluster = BOOT.cluster === 'localnet' ? 'devnet' : BOOT.cluster;
+        // ?mock=1: the demo Solana account (never signs), same flow as the real one
+        return (walletInstances.privy = MOCK
+            ? faceWallet({chunk: 'demo', appId: 'demo'}, cluster, async () => ({createPrivyProvider: () => createDemoAccount({address: DEMO_WALLET, speed: SPEED, storage: (() => { try { return window.sessionStorage; } catch (e) { return null; } })()})}))
+            : faceWallet(faceDef, cluster, undefined, parseLoginMethods(faceDef ? faceDef.loginMethods : 'email')));
+    }
     const def = WALLETS.find((w) => w.id === id);
     return (walletInstances[id] = extensionWallet(def));
 }
@@ -101,12 +108,14 @@ function walletMixin() {
         wallet: null,          // {id, name, address}
         signedIn: null,        // server session wallet (studio only)
         walletOpen: false, walletBusy: '', walletError: '',
-        face: {can: !!faceDef || MOCK, stage: '', email: '', code: '', busy: ''},
+        // the Solana account (Privy). stage: '' (= the email screen) | code. passkey: platform authenticator here.
+        face: {can: !!faceDef || MOCK, stage: '', email: '', code: '', sent: '', busy: '', passkey: false, offer: false, offerBusy: false, offerError: '', offerDone: false},
+        facePasskeyCheck: devicePasskeyCapable({mock: MOCK, query: new URLSearchParams(window.location.search)}),
         get walletChoices() {
             if (MOCK) { return [{id: 'demo', name: 'Demo wallet', available: true}]; }
             return WALLETS.map((w) => ({id: w.id, name: w.name, available: !!w.provider(), site: w.site, deeplink: w.deeplink ? w.deeplink(window.location.href) : null}));
         },
-        openWallets() { this.walletError = ''; this.walletOpen = true; },
+        openWallets() { this.walletError = ''; this.walletOpen = true; this.facePasskeyCheck.then((v) => { this.face.passkey = v; }); },
         async connectWith(id) {
             this.walletError = '';
             this.walletBusy = 'Connecting…';
@@ -124,28 +133,60 @@ function walletMixin() {
                 this.walletBusy = '';
             }
         },
-        // Face ID account: email -> code typed here -> passkey -> Solana account (portal package)
-        async faceStart() { this.face.stage = 'email'; this.walletError = ''; try { await walletById('privy').load(); } catch (e) { this.walletError = 'The Face ID account is not available right now.'; } },
+        // Solana account (portal Privy package): email -> code typed here -> account. Done. Face ID / passkey optional:
+        // sign-in link on capable devices + "Add Face ID" card after an email sign-in (sol-account/account.mjs).
+        faceFail(stage, e) { reportAccountError(stage, e); return accountErrorMessage(e, e && e.load ? 'load' : stage); },
+        async faceWarm() { try { await walletById('privy').load(); } catch (e) { this.walletError = this.faceFail('load', e); } },
         async faceSend() {
+            const email = String(this.face.email || '').trim();
+            if (!isEmail(email)) { this.walletError = 'Type your email address.'; return; }
+            this.walletError = '';
             this.face.busy = 'Sending the code…';
-            try { await walletById('privy').sendCode(this.face.email.trim()); this.face.stage = 'code'; } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+            try { await walletById('privy').sendCode(email); this.face.sent = email; this.face.code = ''; this.face.stage = 'code'; } catch (e) { this.walletError = this.faceFail('email', e); } finally { this.face.busy = ''; }
         },
+        faceBack() { this.face.stage = ''; this.face.code = ''; this.walletError = ''; },
         async faceVerify() {
+            const code = String(this.face.code || '').replace(/\D/g, '');
+            if (code.length !== 6) { this.walletError = 'Type the 6 digits from the email.'; return; }
+            this.walletError = '';
             this.face.busy = 'Checking…';
-            try {
-                const r = await walletById('privy').verifyCode(this.face.code.trim());
-                this.face.stage = r.hasPasskey ? '' : 'passkey';
-                if (r.hasPasskey) { await this.connectWith('privy'); }
-            } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
-        },
-        async faceSavePasskey() {
-            this.face.busy = 'Waiting for Face ID…';
-            try { await walletById('privy').savePasskey(); this.face.stage = ''; await this.connectWith('privy'); } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+            try { await walletById('privy').verifyCode(code); } catch (e) { this.walletError = this.faceFail('code', e); this.face.busy = ''; return; }
+            this.face.busy = 'Opening your Solana account…';
+            try { await this.faceConnect('email'); } finally { this.face.busy = ''; }
         },
         async facePasskey() {
+            if (!this.face.passkey) { return; }
+            this.walletError = '';
             this.face.busy = 'Waiting for Face ID…';
-            try { await walletById('privy').signInWithPasskey(); await this.connectWith('privy'); } catch (e) { this.walletError = errText(e); } finally { this.face.busy = ''; }
+            try { await walletById('privy').signInWithPasskey(); } catch (e) { this.walletError = this.faceFail('signin', e); this.face.busy = ''; return; }
+            this.face.busy = 'Opening your Solana account…';
+            try { await this.faceConnect('passkey'); } finally { this.face.busy = ''; }
         },
+        /** Signed in with Privy: ensureWallet + make it the page's wallet; then maybe the optional "Add Face ID" card. */
+        async faceConnect(method) {
+            const w = walletById('privy');
+            try {
+                const address = await w.connect();
+                this.wallet = {id: 'privy', name: w.name, address};
+                remember({wallet: 'privy'});
+                this.face.stage = '';
+                this.face.code = '';
+                const session = w.session();
+                const capable = await this.facePasskeyCheck;
+                this.face.offer = shouldOfferPasskey({method, passkeys: session ? session.passkeys : 0, capable, skipped: passkeyOfferSkipped()});
+                this.face.offerDone = false; this.face.offerError = '';
+                this.walletOpen = this.face.offer; // keep the dialog open only for the optional card
+                this.onWalletChanged && this.onWalletChanged();
+            } catch (e) {
+                this.walletError = this.faceFail('wallet', e);
+            }
+        },
+        /** "Add Face ID" (optional, straight from the click); a failure never signs the holder out. */
+        async faceSavePasskey() {
+            this.face.offerBusy = true; this.face.offerError = '';
+            try { await walletById('privy').savePasskey(); this.face.offer = false; this.face.offerDone = true; } catch (e) { this.face.offerError = this.faceFail('passkey', e); } finally { this.face.offerBusy = false; }
+        },
+        faceSkip() { skipPasskeyOffer(); this.face.offer = false; this.face.offerError = ''; this.walletOpen = false; },
         async restoreWallet() {
             const last = store().wallet;
             if (MOCK) { return; }

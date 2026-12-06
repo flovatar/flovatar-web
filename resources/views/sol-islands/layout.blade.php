@@ -52,7 +52,7 @@
             <div class="si-acct">
                 <button type="button" class="si-acct-btn" @click="$store.sol.open = true" :title="$store.sol.address">
                     <span class="si-dot" aria-hidden="true"></span>
-                    <span x-text="$store.sol.isFace ? 'Face ID account' : ($store.sol.wallet && $store.sol.wallet.name)"></span>
+                    <span x-text="$store.sol.isFace ? 'Solana account' : ($store.sol.wallet && $store.sol.wallet.name)"></span>
                     <code x-text="$store.sol.short()"></code>
                 </button>
             </div>
@@ -72,7 +72,22 @@
         <template x-if="$store.sol.connected">
             <div>
                 <h2 id="si-sheet-title" class="si-h2">Your account</h2>
-                <p class="si-muted" x-text="$store.sol.isFace ? 'Your Solana account with Face ID' : ($store.sol.wallet && $store.sol.wallet.name)"></p>
+                {{-- optional, after an email sign-in only: never blocks, Skip is remembered on this device --}}
+                <div class="si-offer" x-show="$store.sol.isFace && ($store.sol.face.offer || $store.sol.face.offerDone)" data-test="face-offer">
+                    <template x-if="$store.sol.face.offer">
+                        <div class="si-stack">
+                            <p><b>Add Face ID for faster sign-in next time</b></p>
+                            <p class="si-muted si-small">Your device unlocks your account with your face, fingerprint or PIN. Optional: your email code always works.</p>
+                            <div class="si-row">
+                                <button type="button" class="si-btn si-btn--cta" data-test="face-save" @click="$store.sol.faceSave()" :disabled="$store.sol.face.offerBusy">{!! $faceIcon !!} <span x-text="$store.sol.face.offerBusy ? 'Waiting for Face ID…' : 'Add Face ID'"></span></button>
+                                <button type="button" class="si-link" data-test="face-skip" @click="$store.sol.faceSkip()" :disabled="$store.sol.face.offerBusy">Skip</button>
+                            </div>
+                            <p class="si-error" x-show="$store.sol.face.offerError" x-text="$store.sol.face.offerError"></p>
+                        </div>
+                    </template>
+                    <p class="si-muted" x-show="$store.sol.face.offerDone" role="status">Face ID added. Next time, sign in with one tap.</p>
+                </div>
+                <p class="si-muted" x-text="$store.sol.isFace ? 'Your Solana account' + ($store.sol.accountEmail ? ' · ' + $store.sol.accountEmail : '') : ($store.sol.wallet && $store.sol.wallet.name)"></p>
                 <p class="si-addr"><code x-text="$store.sol.address"></code> <button type="button" class="si-link" @click="$store.sol.copy()">Copy</button></p>
                 <p class="si-muted" x-show="$store.sol.balance !== null">Balance: <b x-text="($store.sol.balance / 1e9).toFixed(4) + ' SOL'"></b> (devnet)</p>
                 <p class="si-note" x-show="$store.sol.balance !== null && $store.sol.balance < 10000000">Terraforming and placing residents need a little SOL for the network fee and the storage (about 0.005 SOL per island). Send some devnet SOL to this address.</p>
@@ -86,38 +101,29 @@
             <div>
                 <h2 id="si-sheet-title" class="si-h2">Connect your Solana account</h2>
                 <p class="si-muted">The account that holds your TerraKits and Flovatars on the other side of the Portal.</p>
-                {{-- Face ID account (Privy), the Portal's default destination --}}
-                <div class="si-face" x-show="$store.sol.faceOn">
-                    <template x-if="$store.sol.face.stage === 'idle' || $store.sol.face.stage === 'restoring'">
-                        <div class="si-stack">
-                            <button type="button" class="si-btn si-btn--cta si-btn--big" data-test="face-start" @click="$store.sol.faceStart()" @mouseenter="$store.sol.faceWarm()" @focus="$store.sol.faceWarm()">{!! $faceIcon !!} Your Solana account with Face ID</button>
-                            <button type="button" class="si-link" @click="$store.sol.faceSignIn()" :disabled="$store.sol.face.busy">Sign in with your passkey</button>
-                        </div>
-                    </template>
-                    <template x-if="$store.sol.face.stage === 'email'">
-                        <form class="si-stack" @submit.prevent="$store.sol.faceSendCode()">
+                {{-- the Solana account (Privy), the Portal's default destination: email -> code -> done --}}
+                <div class="si-face" x-show="$store.sol.faceOn" :data-face-stage="$store.sol.face.stage">
+                    <template x-if="$store.sol.face.stage === 'idle'">
+                        <form class="si-stack" @submit.prevent="$store.sol.faceSendCode()" data-test="face-email-form">
+                            <p class="si-face-title"><b>Create your Solana account with email</b></p>
                             <label class="si-label" for="si-email">Your email (we send you a 6-digit code)</label>
-                            <input id="si-email" class="si-input" type="email" autocomplete="email" x-model="$store.sol.face.email" placeholder="you@example.com">
-                            <button class="si-btn si-btn--cta" :disabled="$store.sol.face.busy" x-text="$store.sol.face.busy ? 'Sending…' : 'Send the code'"></button>
+                            <input id="si-email" class="si-input" type="email" autocomplete="email" x-model="$store.sol.face.email" placeholder="you@example.com" @focus="$store.sol.faceWarm()">
+                            <button class="si-btn si-btn--cta" data-test="face-send" :disabled="$store.sol.face.busy" x-text="$store.sol.face.busy ? 'Sending…' : 'Send code'"></button>
+                            <p class="si-muted si-small" x-show="$store.sol.face.passkey">Already registered? <button type="button" class="si-link" data-test="face-signin" @click="$store.sol.faceSignIn()" :disabled="$store.sol.face.busy">Sign in with Face ID / passkey</button></p>
                         </form>
                     </template>
                     <template x-if="$store.sol.face.stage === 'code'">
-                        <form class="si-stack" @submit.prevent="$store.sol.faceVerify()">
+                        <form class="si-stack" @submit.prevent="$store.sol.faceVerify()" data-test="face-code-form">
                             <label class="si-label" for="si-code">Code sent to <b x-text="$store.sol.face.sent"></b></label>
                             <input id="si-code" class="si-input si-input--code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" x-model="$store.sol.face.code" placeholder="000000">
                             <button class="si-btn si-btn--cta" :disabled="$store.sol.face.busy" x-text="$store.sol.face.busy ? 'Checking…' : 'Continue'"></button>
+                            <p class="si-small"><button type="button" class="si-link" @click="$store.sol.faceSendCode()" :disabled="$store.sol.face.busy">Send a new code</button> · <button type="button" class="si-link" @click="$store.sol.faceStart()" :disabled="$store.sol.face.busy">Use another email</button></p>
                         </form>
                     </template>
-                    <template x-if="$store.sol.face.stage === 'passkey'">
-                        <div class="si-stack">
-                            <p>Save your account with Face ID (a passkey on this device). Next time you sign in with one tap.</p>
-                            <button type="button" class="si-btn si-btn--cta" @click="$store.sol.faceSave()" :disabled="$store.sol.face.busy">{!! $faceIcon !!} Save with Face ID</button>
-                        </div>
-                    </template>
-                    <template x-if="$store.sol.face.stage === 'wallet'">
+                    <template x-if="$store.sol.face.stage === 'wallet' || $store.sol.face.stage === 'restoring'">
                         <p class="si-muted">Opening your Solana account…</p>
                     </template>
-                    <p class="si-error" x-show="$store.sol.face.error" x-text="$store.sol.face.error"></p>
+                    <p class="si-error" x-show="$store.sol.face.error" x-text="$store.sol.face.error" role="alert"></p>
                 </div>
                 <details class="si-wallets" :open="!$store.sol.faceOn">
                     <summary>I already have a Solana wallet</summary>

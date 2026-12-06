@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 /**
  * Solana wallet sign-in for the FUB studio (docs/SOLANA-FUB.md §Sign-in): the wallet signs a one-time message (free, no
  * transaction); the server checks the ed25519 signature against the address and keeps the wallet in the session.
- * Works with Phantom / Solflare / Backpack (signMessage) and the Face ID account (Privy embedded wallet signMessage).
+ * Works with Phantom / Solflare / Backpack (signMessage) and the Solana account (Privy embedded wallet signMessage).
  */
 class SolWalletAuth
 {

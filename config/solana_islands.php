@@ -11,13 +11,13 @@
  *   SOLANA_ISLANDS_HOST     host that serves them; default PORTAL_HOST (solana.flovatar.com). Required.
  *   SOLANA_ISLANDS_RPC_URL  Solana JSON-RPC used by the SERVER (keyed provider, e.g. Helius devnet). Never sent to the
  *                           browser: the page reads through /islands/api/* and broadcasts through /islands/api/send.
- *   SOLANA_ISLANDS_CLUSTER  devnet (default) | mainnet-beta. Explorer links + the Face ID account's chain.
+ *   SOLANA_ISLANDS_CLUSTER  devnet (default) | mainnet-beta. Explorer links + the Solana account's chain.
  *   SOLANA_ISLANDS_PROGRAM  islands program id (devnet FH1Q…)
  *   SOLANA_ISLANDS_ART_FILE optional JSON export of the island templates (id, svg, svgFront, metadata) for machines
  *                           without the testnet DB (local work, CI). The server first reads `island_templates`.
  *   SOLANA_ISLANDS_TESTNET_ART  origin for the art of Flovatars that crossed from Flow testnet (/api/image/nobg/{id});
  *                           empty = this site (the solana host shares the testnet DB).
- * The Face ID account reuses the Portal's Privy settings (PORTAL_PRIVY_APP_ID + the built js/portal-privy script).
+ * The Solana account reuses the Portal's Privy settings (PORTAL_PRIVY_APP_ID + the built js/portal-privy script).
  */
 return [
     'enabled' => (bool) env('SOLANA_ISLANDS', false),

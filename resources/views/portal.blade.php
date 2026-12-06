@@ -23,7 +23,7 @@
         $arms[] = ['d' => $arm($i * (2 * M_PI / count($colors)), (2 * M_PI / count($colors)) * ($c === '#FCEB4F' ? 0.34 : ($c === '#91E3F9' ? 0.5 : 0.72))), 'fill' => $c];
     }
     $testnet = config('services.flow.network') !== 'mainnet';
-    // Face ID glyph (the corner brackets + face), used wherever the Face ID account is offered
+    // Face ID glyph (the corner brackets + face)
     $faceIcon = '<svg class="pt-faceicon" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a5 5 0 0 1 5-5h5M32 6h5a5 5 0 0 1 5 5v5M42 32v5a5 5 0 0 1-5 5h-5M16 42h-5a5 5 0 0 1-5-5v-5"/><path d="M17 19v4M31 19v4M24.5 19v8.5h-2.5M17 31.5c2 2.3 4.4 3.4 7 3.4s5-1.1 7-3.4"/></svg>';
 @endphp
 <!DOCTYPE html>
@@ -180,38 +180,26 @@
                     <div class="pt-step__body" x-show="step === 1">
                         <div x-show="!sol.payer">
 
-                            {{-- A. the default: a Solana account made right here, with Face ID (Privy embedded wallet) --}}
-                            <div class="pt-face" x-show="face.on" x-cloak x-bind:data-face-sdk="face.sdk" x-on:pointerenter="faceWarm()" x-on:focusin="faceWarm()" x-on:touchstart.passive="faceWarm()">
+                            {{-- A. the default: a Solana account made right here with your email (Privy embedded wallet).
+                                 Face ID / passkey is optional: sign-in link (devices with a platform authenticator) and an
+                                 "Add Face ID" card after an email sign-in. --}}
+                            <div class="pt-face" x-show="face.on" x-cloak x-bind:data-face-sdk="face.sdk" x-bind:data-face-stage="face.stage" x-on:pointerenter="faceWarm()" x-on:focusin="faceWarm()" x-on:touchstart.passive="faceWarm()">
 
-                                <div class="pt-face__pane" x-show="face.stage === 'idle'">
-                                    <p class="pt-p pt-face__intro">No wallet needed. Make a Solana account for your Flovatars in a minute: your email, then Face ID.</p>
-                                    <button type="button" class="pt-facebtn" data-face="create" x-on:click="faceStart()" x-bind:disabled="!face.can || face.busy">
-                                        <span class="pt-facebtn__tag">Easiest</span>
-                                        {!! $faceIcon !!}
-                                        <span class="pt-facebtn__text">
-                                            <b>Create your Solana account with Face ID</b>
-                                            <small>No app to install. No seed phrase. It is yours.</small>
-                                        </span>
-                                    </button>
-                                    <p class="pt-face__alt" x-show="face.can">
-                                        <span>Already made one?</span>
-                                        <button type="button" class="pt-link" data-face="signin" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with your passkey'"></button>
-                                    </p>
-                                    <p class="pt-small" x-show="!face.can" x-cloak>This browser cannot use Face ID or passkeys. Open this page in Safari or Chrome, or use a Solana wallet below.</p>
-                                </div>
-
-                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'email'" x-cloak x-on:submit.prevent="faceSendCode()" novalidate>
-                                    <ol class="pt-dots" aria-hidden="true"><li class="is-now">Email</li><li>Code</li><li>Face ID</li></ol>
+                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'idle'" x-on:submit.prevent="faceSendCode()" novalidate data-face="email-form">
+                                    <p class="pt-p pt-face__title"><b>Create your Solana account with email</b></p>
+                                    <p class="pt-small pt-face__intro">No app to install, no seed phrase. Your Flovatars land in an account that is yours.</p>
                                     <label class="pt-label" for="pt-email">Your email</label>
                                     <input id="pt-email" class="pt-input pt-input--text" type="email" x-ref="faceEmail" x-model="face.email" x-on:input="face.error = ''"
                                            placeholder="you@example.com" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">
-                                    <button type="submit" class="pt-btn pt-btn--wide" x-bind:disabled="face.busy" x-text="face.busy ? 'Sending…' : 'Send me a code'"></button>
-                                    <p class="pt-small">We email you a 6-digit code to check it is you. Your email is also how you get back in if you ever lose your device.</p>
-                                    <button type="button" class="pt-link pt-face__back" x-on:click="faceBack()">Back</button>
+                                    <button type="submit" class="pt-btn pt-btn--wide" data-face="send" x-bind:disabled="face.busy" x-text="face.busy ? 'Sending…' : 'Send code'"></button>
+                                    <p class="pt-small">We email you a 6-digit code. New here or coming back, it is the same step.</p>
+                                    <p class="pt-face__alt" x-show="face.passkey" x-cloak>
+                                        <span>Already registered?</span>
+                                        <button type="button" class="pt-link" data-face="signin" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with Face ID / passkey'"></button>
+                                    </p>
                                 </form>
 
-                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'code'" x-cloak x-on:submit.prevent="faceVerify()" novalidate>
-                                    <ol class="pt-dots" aria-hidden="true"><li class="is-done">Email</li><li class="is-now">Code</li><li>Face ID</li></ol>
+                                <form class="pt-face__pane pt-faceform" x-show="face.stage === 'code'" x-cloak x-on:submit.prevent="faceVerify()" novalidate data-face="code-form">
                                     <label class="pt-label" for="pt-code">The 6-digit code we sent to <b x-text="face.sent"></b></label>
                                     <input id="pt-code" class="pt-input pt-input--code" type="text" x-ref="faceCode" x-model="face.code"
                                            x-on:input="face.error = ''; if (String(face.code).replace(/\D/g, '').length === 6) { faceVerify() }"
@@ -219,29 +207,16 @@
                                     <button type="submit" class="pt-btn pt-btn--wide" x-bind:disabled="face.busy" x-text="face.busy ? 'Checking…' : 'Continue'"></button>
                                     <p class="pt-small pt-face__links">
                                         <button type="button" class="pt-link" x-on:click="faceSendCode()" x-bind:disabled="face.busy">Send a new code</button>
-                                        <button type="button" class="pt-link" x-on:click="face.stage = 'email'; face.error = ''" x-bind:disabled="face.busy">Use another email</button>
+                                        <button type="button" class="pt-link" x-on:click="faceBack()" x-bind:disabled="face.busy">Use another email</button>
                                     </p>
                                 </form>
-
-                                <div class="pt-face__pane" x-show="face.stage === 'passkey'" x-cloak>
-                                    <ol class="pt-dots" aria-hidden="true"><li class="is-done">Email</li><li class="is-done">Code</li><li class="is-now">Face ID</li></ol>
-                                    <p class="pt-p"><b>Email confirmed.</b> Last step: lock your account with Face ID. Your device asks for your face, your fingerprint or its PIN.</p>
-                                    <button type="button" class="pt-facebtn" data-face="save" x-on:click="faceSave()" x-bind:disabled="face.busy">
-                                        {!! $faceIcon !!}
-                                        <span class="pt-facebtn__text">
-                                            <b x-text="face.busy ? 'Waiting for Face ID…' : 'Save with Face ID'"></b>
-                                            <small>This is your key from now on. No password to remember.</small>
-                                        </span>
-                                    </button>
-                                    <button type="button" class="pt-link pt-face__back" x-on:click="faceSignOut()" x-bind:disabled="face.busy">Cancel</button>
-                                </div>
 
                                 <div class="pt-loading" x-show="face.stage === 'wallet' || face.stage === 'restoring'" x-cloak>
                                     <span class="pt-spin"></span> <span x-text="face.fresh ? 'Creating your Solana account…' : 'Opening your Solana account…'"></span>
                                 </div>
 
                                 <div class="pt-face__pane" x-show="face.stage === 'stuck'" x-cloak>
-                                    <button type="button" class="pt-btn pt-btn--wide" x-on:click="faceFinish()">Try again</button>
+                                    <button type="button" class="pt-btn pt-btn--wide" x-on:click="faceFinish(false, 'email')">Try again</button>
                                     <button type="button" class="pt-link pt-face__back" x-on:click="faceSignOut()">Start over</button>
                                 </div>
 
@@ -249,7 +224,7 @@
                             </div>
 
                             {{-- B. second choice: an existing Solana wallet --}}
-                            <div class="pt-have" x-show="!face.on || face.stage === 'idle' || face.stage === 'email'" x-bind:class="{'is-open': walletsOpen || !face.on, 'is-only': !face.on}">
+                            <div class="pt-have" x-show="!face.on || face.stage === 'idle'" x-bind:class="{'is-open': walletsOpen || !face.on, 'is-only': !face.on}">
                                 <button type="button" class="pt-have__toggle" x-show="face.on" x-cloak x-on:click="walletsOpen = !walletsOpen" x-bind:aria-expanded="walletsOpen">
                                     <span class="pt-have__title">I already have a Solana wallet</span>
                                     <span class="pt-have__marks" aria-hidden="true"><i class="is-phantom">P</i><i class="is-solflare">S</i><i class="is-backpack">B</i></span>
@@ -295,8 +270,24 @@
                                 <button type="button" class="pt-link" x-on:click="disconnectSolana()" x-text="isFace ? 'Sign out' : 'Disconnect'"></button>
                             </div>
 
+                            {{-- optional, after an email sign-in only: never blocks, Skip is remembered on this device --}}
+                            <div class="pt-offer" x-show="isFace && (face.offer || face.offerDone)" x-cloak data-face="offer">
+                                <template x-if="face.offer">
+                                    <div>
+                                        <p class="pt-p"><b>Add Face ID for faster sign-in next time</b></p>
+                                        <p class="pt-small">Your device unlocks your account with your face, fingerprint or PIN. Optional: your email code always works.</p>
+                                        <div class="pt-offer__actions">
+                                            <button type="button" class="pt-btn" data-face="save" x-on:click="faceSave()" x-bind:disabled="face.offerBusy" x-text="face.offerBusy ? 'Waiting for Face ID…' : 'Add Face ID'"></button>
+                                            <button type="button" class="pt-link" data-face="skip" x-on:click="faceSkipPasskey()" x-bind:disabled="face.offerBusy">Skip</button>
+                                        </div>
+                                        <p class="pt-error" x-show="face.offerError" x-text="face.offerError" role="alert"></p>
+                                    </div>
+                                </template>
+                                <p class="pt-small" x-show="face.offerDone" role="status">Face ID added. Next time, sign in with one tap.</p>
+                            </div>
+
                             <ul class="pt-ticks" x-show="isFace">
-                                <li><b>It is yours.</b> You get in with Face ID, or with a code sent to your email.</li>
+                                <li><b>It is yours.</b> You get back in with a code sent to your email (or Face ID, if you add it).</li>
                                 <li><b>Your Flovatars land here.</b> It also pays the small Solana cost of the trip.</li>
                                 <li><b>You are not locked in.</b> You can move it into Phantom later.</li>
                             </ul>
@@ -498,7 +489,7 @@
                             <span>I understand: this is one-way for now, and the Solana address cannot be changed.</span>
                         </label>
 
-                        {{-- a Face ID account is new, so it is empty: one clear "Add SOL" step before paying --}}
+                        {{-- a Solana account is new, so it is empty: one clear "Add SOL" step before paying --}}
                         <div class="pt-addsol" x-show="pay.short && !paid && isFace" x-cloak data-addsol>
                             <div class="pt-addsol__head">
                                 <b>First, add SOL to your account</b>
@@ -620,7 +611,7 @@
                                     <span x-show="pay.status !== 'wallet' && pay.status !== 'confirming'" x-text="completePriceText ? 'Pay ' + completePriceText + ' SOL to complete' : 'Pay to complete'"></span>
                                 </button>
                                 <button type="button" class="pt-btn pt-btn--ghost" x-show="pay.short && isFace && canFaucet" x-on:click="getTestSol()" x-bind:disabled="add.busy" x-text="add.busy ? 'Sending test SOL…' : 'Get test SOL (free)'"></button>
-                                <button type="button" class="pt-btn pt-btn--ghost" x-show="!sol.payer && face.on && face.can" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with Face ID'"></button>
+                                <button type="button" class="pt-btn pt-btn--ghost" x-show="!sol.payer && face.on && face.passkey" x-on:click="faceSignIn()" x-bind:disabled="face.busy" x-text="face.signing ? 'Waiting for Face ID…' : 'Sign in with Face ID / passkey'"></button>
                                 <template x-for="w in wallets" x-bind:key="'c' + w.id">
                                     <button type="button" class="pt-btn pt-btn--ghost" x-show="!sol.payer && w.installed" x-on:click="connectSolana(w.id)" x-text="'Connect ' + w.name"></button>
                                 </template>
@@ -681,7 +672,7 @@
                                 <p class="pt-p">Safe in your Solana account <span class="pt-mono pt-break" x-text="destination"></span>.</p>
                                 <ul class="pt-ticks">
                                     <li><b>See them now.</b> Press "View on Solana" next to each traveller above.</li>
-                                    <li><b>Soon on flovatar.com.</b> Sign in there with the same email and Face ID to see and use them.</li>
+                                    <li><b>Soon on flovatar.com.</b> Sign in there with the same email to see and use them.</li>
                                     <li><b>Prefer a wallet app?</b> You can move your account into Phantom whenever you like.
                                         <button type="button" class="pt-link" x-on:click="exportAccount()" x-bind:disabled="face.exporting" x-text="face.exporting ? 'Opening…' : 'Export my account'"></button></li>
                                 </ul>

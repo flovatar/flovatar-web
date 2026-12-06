@@ -14,7 +14,7 @@
  * only, never sent to the browser. SOLANA_FUB_OPERATOR_TOKEN (>= 32 chars) authenticates the operator CLI on
  * /api/solfub/operator/*; empty = those endpoints don't exist. The operator KEY never comes near this site.
  *
- * The Face ID account reuses the portal's Privy package (PORTAL_PRIVY_APP_ID, npm run portal:privy).
+ * The Solana account reuses the portal's Privy package (PORTAL_PRIVY_APP_ID, npm run portal:privy).
  */
 $cluster = strtolower(trim((string) env('SOLANA_FUB_CLUSTER', 'devnet')));
 

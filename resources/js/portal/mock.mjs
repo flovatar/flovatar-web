@@ -141,7 +141,7 @@ const hex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '
 // made-up but well-formed Solana addresses (32 bytes)
 export const MOCK_RELAYER = b58encode(seededBytes('demo:relayer', 32));
 export const DEMO_SOLANA_ADDRESS = b58encode(seededBytes('demo:traveller', 32));
-// the demo "Solana account with Face ID": like a real new account, it starts with 0 SOL
+// the demo Solana account (email sign-up): like a real new account, it starts with 0 SOL
 export const DEMO_FACE_ADDRESS = b58encode(seededBytes('demo:face', 32));
 
 export function mockTxId(seed) { return hex(seededBytes('tx:' + seed, 32)); }
@@ -194,7 +194,7 @@ export function createMockApi(opts = {}) {
     const clone = (v) => JSON.parse(JSON.stringify(v));
     const find = (jobs, id) => jobs[id] || Object.values(jobs).find((rec) => rec.txId === id) || null;
 
-    // SOL of the demo Face ID account (starts empty, filled by the faucet, spent by deposits); the demo wallet is rich
+    // SOL of the demo Solana account (starts empty, filled by the faucet, spent by deposits); the demo wallet is rich
     const SOL_KEY = 'flovatar.portal.mock.sol.v1';
     let solMemory = {};
     const loadSol = () => {
@@ -423,6 +423,8 @@ export function createMockPrivy(opts = {}) {
     return {
         id: 'privy',
         isMock: true,
+        loginMethods: ['email'],
+        oauthPending: () => false,
         async init() { await pause(200); return true; },
         async restore() { await pause(150); return pub(read()); },
         async sendCode(email) {
@@ -433,19 +435,22 @@ export function createMockPrivy(opts = {}) {
         async verifyCode(code) {
             await pause(600);
             if (!pending) { throw new Error('no code was sent'); }
-            if (String(code) === '000000') { throw new Error('Invalid email and code combination'); }
+            if (String(code) === '000000') { const err = new Error('Invalid email and code combination'); err.privyErrorCode = 'invalid_credentials'; throw err; }
             const known = read();
             const s = known && known.email === pending ? known : {email: pending, passkeys: 0, address: null};
             s.signedIn = true;
             write(s);
-            return {hasPasskey: s.passkeys > 0, address: s.address || null};
+            return pub(s);
         },
+        /** Optional "Add Face ID" (opts.passkeyFails: the prompt is cancelled, as when the holder closes it). */
         async savePasskey() {
             await pause(900);
+            if (opts.passkeyFails) { const err = new Error('The operation either timed out or was not allowed.'); err.name = 'NotAllowedError'; throw err; }
             const s = read();
             if (!s || !s.signedIn) { throw new Error('not signed in'); }
             s.passkeys = (s.passkeys || 0) + 1;
             write(s);
+            return pub(s);
         },
         async signInWithPasskey() {
             await pause(900);

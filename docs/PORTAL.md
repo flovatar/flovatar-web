@@ -13,9 +13,10 @@ site's FCL) and talks to the **portal service** (another repo: `flovatar-solana/
 | `PORTAL_HOST=solana.flovatar.com` | on this host `/` IS the portal (route `portal.home`, registered before `home`); every other path of the host is the normal site |
 | `PORTAL_API_BASE=/portal-api` | same-origin path of the service API (nginx `location /portal-api/ { proxy_pass http://127.0.0.1:8920/; }`) |
 | `PORTAL_IMAGE_BASE=` | origin of the item images (`/api/image/...`); empty = this site (only useful for local work) |
-| `PORTAL_PRIVY_APP_ID=` | Privy **App ID** (public: it goes to the browser) = the Face ID account is offered as the default destination. Empty = Solana wallets only. Never put the Privy app **secret** in this `.env`: nothing here uses it |
+| `PORTAL_PRIVY_APP_ID=` | Privy **App ID** (public: it goes to the browser) = the Solana account (email sign-up) is offered as the default destination. Empty = Solana wallets only. Never put the Privy app **secret** in this `.env`: nothing here uses it |
 | `PORTAL_PRIVY_CLIENT_ID=` | optional Privy app client id (public) |
-| `PORTAL_PRIVY_FUNDING=true` | "Add SOL with card or Apple Pay" (Privy funding) for a Face ID account short of SOL. Mainnet only: never shown on a test cluster. Needs funding methods switched on in the Privy dashboard |
+| `PORTAL_PRIVY_LOGIN_METHODS=email` | sign-in methods handed to Privy (`loginMethods`): `email` (default), `google`, `apple`, `discord`, `twitter` (`App\Support\PortalPrivy::loginMethods`; each must also be on in the Privy dashboard). The pages render the email form only for now; OAuth is wired in the provider (`loginWithOAuth` / `completeOAuth`) but has no buttons |
+| `PORTAL_PRIVY_FUNDING=true` | "Add SOL with card or Apple Pay" (Privy funding) for a Solana account (Privy) short of SOL. Mainnet only: never shown on a test cluster. Needs funding methods switched on in the Privy dashboard |
 
 After changing them: `php artisan config:cache && php artisan route:cache`, reload FPM. Testnet behaviour is kept: the
 `APP_BANNER` bar shows, and the page carries `noindex` whenever the Flow network is not mainnet.
@@ -53,11 +54,16 @@ The page never calls `initApp()`, so the site's own user handling stays out of t
 ## The four steps
 
 1. **Choose your destination.** Two ways to get a Solana destination:
-   - **Default: "Create your Solana account with Face ID"** (a Privy embedded wallet). Email → 6-digit code typed in OUR
-     page → "Save with Face ID" (passkey) → the Solana account is created and shown as "Your Solana account". Returning
-     holders: "Sign in with your passkey" (or the email code again: an account that already has a passkey skips that
-     step). The session is Privy's own, so a reload stays signed in; "Sign out" ends it. Nothing opens in a popup.
-     The account pays the Solana cost and receives the items (no "other address" for it).
+   - **Default: "Create your Solana account with email"** (a Privy embedded wallet). First screen = email + "Send
+     code"; the 6-digit code is typed in OUR page → `ensureWallet()` → signed in, shown as "Your Solana account". No
+     other step. Face ID / passkey is OPTIONAL (shared helpers `resources/js/sol-account/account.mjs`, same on Portal,
+     Islands and FUB): "Already registered? Sign in with Face ID / passkey" only where
+     `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` is true; after an EMAIL sign-in on such a
+     device, for a user without a passkey, a skippable "Add Face ID for faster sign-in next time" card (Skip remembered
+     in localStorage `flovatar.sol-account.passkey-offer.skipped`; a failed / cancelled prompt keeps the holder signed
+     in). Never offered to wallet users. Errors = a friendly sentence + "(Details: step · code · name: message)", and
+     `console.error('[privy] <step> failed', error, sdkState)`. The session is Privy's own, so a reload stays signed in;
+     "Sign out" ends it. Nothing opens in a popup. The account pays the Solana cost and receives the items.
    - **"I already have a Solana wallet"** (folded; opens by itself when a wallet was used here before or the page runs
      inside a wallet app): Phantom / Solflare / Backpack (`window.phantom.solana`, `window.solflare`,
      `window.backpack`). Connecting only shares the address. The wallet pays and is the default destination; "Send them
@@ -140,8 +146,9 @@ QA: `Alpine.$data(document.querySelector('.pt')).scene.qa` has `freeze(sec)` (ho
 ## Demo mode (`?mock=1`)
 
 Runs the whole flow in the browser against `mock.mjs`: nothing is signed, paid or sent, and the Privy script is never
-loaded. The Face ID button drives a fake provider: any email, any 6-digit code (`000000` = wrong code, an email with
-"fail" = the code cannot be sent), a pretend passkey, a fixed demo address that starts with 0 SOL (so the "Add SOL" step
+loaded. The email form drives a fake provider: any email, any 6-digit code (`000000` = wrong code, an email with
+"fail" = the code cannot be sent), a pretend passkey (`?passkey=1` / `?passkey=0` force the platform-authenticator check,
+`?nopasskey` = the Face ID prompt is cancelled), a fixed demo address that starts with 0 SOL (so the "Add SOL" step
 and the fake faucet show). Under "I already have a Solana wallet": "Use a demo Solana wallet" (funded); step 2: "Use a
 demo Flow wallet" (reads the testnet test account from chain, canned items if that fails). Options for QA:
 `&speed=4` (faster), `&broke=1` (demo wallet without SOL), `&unpaid=1` (crossing ends in `awaiting_payment` → Pay to
@@ -155,7 +162,8 @@ the WebGL porthole; works without `mock` too). Demo jobs live in `localStorage` 
 - A fake `window.phantom.solana` (`connect`, `signAndSendTransaction`) + a stubbed `/portal-api/*` exercise the real code
   path; the deposit can be decoded with `@solana/web3.js` (`VersionedTransaction.deserialize`).
 - `.pt-face[data-face-sdk]` = `loading | ready | failed`: the state of the real Privy script (empty until it is asked for).
-- The real Face ID flow needs a real inbox (Privy emails the code) and a device passkey: test it by hand. Privy only
+- The real sign-up needs a real inbox (Privy emails the code; a Privy dashboard test account helps): test it by hand.
+  Mock e2e of all three pages: `~/flovatar-kb/testnet/portal-web/account-email-e2e.mjs`. Privy only
   accepts the origins listed in its dashboard (the page then stays "ready" but the embedded iframe is blocked).
 
 ## Tests

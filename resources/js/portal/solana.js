@@ -13,7 +13,7 @@ export function buildDeposit({payer, relayer, reference, lamports, blockhash}) {
     return new VersionedTransaction(message);
 }
 
-/** Uint8Array -> base64 (the signed deposit of a Face ID account goes to the service's POST /send). */
+/** Uint8Array -> base64 (the signed deposit of a Solana account goes to the service's POST /send). */
 export function toBase64(bytes) {
     let s = '';
     for (let i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }

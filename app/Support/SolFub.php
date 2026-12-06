@@ -50,21 +50,10 @@ class SolFub
         ];
     }
 
-    /** The Face ID account (portal Privy package): public App ID + the built script, or null. */
+    /** The Solana account (portal Privy package): public App ID + the built script + login methods, or null. */
     public static function privy(): ?array
     {
-        $appId = (string) config('portal.privy.app_id');
-        if ($appId === '' || ! preg_match('/^[A-Za-z0-9_-]{8,64}$/', $appId)) {
-            return null;
-        }
-        $dir = trim((string) config('portal.privy.dir', 'js/portal-privy'), '/');
-        $manifest = @json_decode((string) @file_get_contents(public_path($dir.'/manifest.json')), true);
-        if (! is_array($manifest) || empty($manifest['entry']) || ! preg_match('/^[A-Za-z0-9._-]+\.js$/', (string) $manifest['entry'])) {
-            return null;
-        }
-        $id = preg_replace('/[^A-Za-z0-9]/', '', (string) ($manifest['id'] ?? ''));
-
-        return ['appId' => $appId, 'clientId' => (string) config('portal.privy.client_id'), 'chunk' => '/'.$dir.'/'.$manifest['entry'].($id !== '' ? '?id='.$id : '')];
+        return PortalPrivy::boot();
     }
 
     /** @return list<string> */

@@ -31,7 +31,7 @@ Off by default. Without `SOLANA_ISLANDS=true`, no route, markup or script of the
 - **The holder pays fees and rent.** There is no relayer: the islands program has no sponsor path that fits the Portal's
   relayer.
   - Extension wallets (Phantom, Solflare, Backpack) use `signAndSendTransaction`.
-  - The Face ID account (Privy, the same script and App ID as the Portal) only *signs*. The page posts the signed bytes
+  - The Solana account (Privy email sign-up, the same script, App ID and flow as the Portal) only *signs*. The page posts the signed bytes
     to `POST /islands/api/send`.
   - `TxGuard` broadcasts only fully signed v0/legacy transactions of ≤ 1,232 B, with no lookup tables, whose
     instructions are all islands or ComputeBudget, and whose signatures verify. Anything else gets a 400, so the route
@@ -45,7 +45,7 @@ Off by default. Without `SOLANA_ISLANDS=true`, no route, markup or script of the
 
   Ownership is checked by the program on `set_residents` and shown on the page.
 - **Demo mode `?mock=1`** (like the Portal) signs and sends nothing. It gives you:
-  - a demo Face ID account (any email, any code; `000000` = wrong code)
+  - a demo Solana account (any email, any code; `000000` = wrong code; `?passkey=1` shows the optional Face ID parts)
   - 12 demo TerraKits and 3 demo Flovatars, with the real program config and the real template art
 
 ## Integrator: deploy to solana.flovatar.com
@@ -70,7 +70,7 @@ Branch `feature/solana-islands` sits on top of `feature/solana-portal` (local co
    SOLANA_ISLANDS_TESTNET_ART=                      # empty = this site serves /api/image/nobg/{id} (shares the testnet DB)
    SOLANA_ISLANDS_ART_FILE=                         # only on machines WITHOUT the island_templates table
    ```
-   The Face ID account needs nothing new: it reuses `PORTAL_PRIVY_APP_ID` (public) and the `js/portal-privy` build the
+   The Solana account needs nothing new: it reuses `PORTAL_PRIVY_APP_ID` (public) and the `js/portal-privy` build the
    Portal already has. **Never** put the Privy app secret here.
 3. **Migrations: none.** There are no new tables. The page reads `island_templates` (the existing Flow islands table) for
    the art. Templates whose bytes don't match the chain's sha256 are left out, never guessed.

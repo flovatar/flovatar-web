@@ -9,7 +9,7 @@ import {
     flovatarCard, flobitCard, planCrossing, syntheticFlobitId, normalizeJob, jobProgress, isLocked, explorerUrl, explorerTxUrl,
     mergeHistory, txErrorMessage, solErrorMessage, quoteErrorMessage, kindOf, MAX_ITEMS, JOB_STATES, STATE_LABEL,
 } from '../../resources/js/portal/core.mjs';
-import {SOL_TX_MARGIN, isEmail, faceErrorMessage, faucetErrorMessage} from '../../resources/js/portal/core.mjs';
+import {SOL_TX_MARGIN, isEmail, faucetErrorMessage} from '../../resources/js/portal/core.mjs';
 import {createMockApi, mockItems, mockTxId, MOCK_CONFIG, MOCK_TX_CODE, MOCK_RELAYER, DEMO_SOLANA_ADDRESS} from '../../resources/js/portal/mock.mjs';
 import {createMockPrivy, DEMO_FACE_ADDRESS} from '../../resources/js/portal/mock.mjs';
 
@@ -160,25 +160,10 @@ test('error sentences', () => {
     assert.match(quoteErrorMessage(new Error('x')), /right now/);
 });
 
-test('Face ID account: email check and error sentences', () => {
+test('Solana account: email check; faucet sentences (account error sentences: sol-account.test.mjs)', () => {
     assert.equal(isEmail('luca@example.com'), true);
     assert.equal(isEmail(' luca@example.com '), true);
     for (const bad of ['', 'luca', 'luca@', 'luca@example', 'lu ca@example.com']) { assert.equal(isEmail(bad), false, bad); }
-    assert.match(faceErrorMessage(new Error('Invalid email and code combination'), 'code'), /not right/);
-    assert.match(faceErrorMessage(new Error('too_many_requests'), 'email'), /Too many/);
-    const closed = Object.assign(new Error('The operation either timed out or was not allowed.'), {name: 'NotAllowedError'});
-    assert.match(faceErrorMessage(closed, 'passkey'), /prompt was closed/);
-    assert.match(faceErrorMessage(closed, 'signin'), /start with your email/);
-    assert.match(faceErrorMessage(new Error('Origin not allowed'), 'email'), /not set up for this site/);
-    assert.match(faceErrorMessage(new Error('Failed to fetch dynamically imported module: https://x/js/portal-privy/index.js'), 'email'), /could not load/);
-    assert.match(faceErrorMessage(new Error('load'), 'load'), /could not load/);
-    assert.match(faceErrorMessage(new Error('Privy Solana wallet: timed out'), 'wallet'), /too long/);
-    assert.match(faceErrorMessage(new Error('boom'), 'wallet'), /could not open your Solana account/);
-    assert.match(faceErrorMessage(new Error('boom'), 'email'), /could not send the code/);
-    // no jargon in any of them
-    for (const stage of ['email', 'code', 'passkey', 'signin', 'wallet', 'load']) {
-        assert.equal(/privy|webauthn|sdk|credential/i.test(faceErrorMessage(new Error('x'), stage)), false, stage);
-    }
     assert.match(faucetErrorMessage(new Error('already_served')), /last 24 hours/);
     assert.match(faucetErrorMessage(new Error('daily_limit')), /today/);
     assert.match(faucetErrorMessage(new Error('faucet_empty')), /empty right now/);
@@ -318,7 +303,7 @@ test('demo Face ID account: starts empty, the faucet gives exactly what the quot
     await assert.rejects(d.api.send({transaction: 'AA=='}), /send_failed/, 'the demo never broadcasts');
 });
 
-test('demo Face ID provider: email -> code -> passkey -> account; session survives a reload; sign out', async () => {
+test('demo Solana account: email -> code -> account (no passkey needed); optional passkey; reload; sign out', async () => {
     const data = {};
     const storage = {getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }};
     const p = createMockPrivy({storage, latency: 0});
@@ -326,27 +311,33 @@ test('demo Face ID provider: email -> code -> passkey -> account; session surviv
     assert.equal(await p.restore(), null);
     await assert.rejects(p.sendCode('fail@example.com'), /too_many/);
     await p.sendCode('luca@example.com');
-    await assert.rejects(p.verifyCode('000000'), /Invalid/);
-    assert.deepEqual(await p.verifyCode('123456'), {hasPasskey: false, address: null});
-    await p.savePasskey();
+    await assert.rejects(p.verifyCode('000000'), (e) => /Invalid/.test(e.message) && e.privyErrorCode === 'invalid_credentials');
+    assert.deepEqual(await p.verifyCode('123456'), {userId: 'demo', email: 'luca@example.com', address: null, passkeys: 0});
+    // straight to the account: no passkey step
     const address = await p.ensureWallet();
     assert.equal(address, DEMO_FACE_ADDRESS);
     assert.equal(isSolanaAddress(address), true);
-    assert.deepEqual(p.session(), {userId: 'demo', email: 'luca@example.com', address, passkeys: 1});
+    assert.deepEqual(p.session(), {userId: 'demo', email: 'luca@example.com', address, passkeys: 0});
+    // the optional "Add Face ID"
+    assert.equal((await p.savePasskey()).passkeys, 1);
     // a reload: a new provider over the same storage
     const again = createMockPrivy({storage, latency: 0});
     assert.equal((await again.restore()).address, address);
     await again.logout();
     assert.equal(await createMockPrivy({storage, latency: 0}).restore(), null);
-    // returning holder: the passkey brings the same account back; the email code path skips the passkey step
+    // returning holder with a passkey; or the email code again: same account
     const back = createMockPrivy({storage, latency: 0});
     assert.equal((await back.signInWithPasskey()).email, 'luca@example.com');
     assert.equal(await back.ensureWallet(), address);
     await back.logout();
     await back.sendCode('luca@example.com');
-    assert.deepEqual(await back.verifyCode('654321'), {hasPasskey: true, address});
+    assert.deepEqual(await back.verifyCode('654321'), {userId: 'demo', email: 'luca@example.com', address, passkeys: 1});
     await assert.rejects(back.signTransaction(new Uint8Array(1)), /never signs/);
     assert.equal((await back.exportKey()).demo, true);
+    // a cancelled passkey prompt (the page keeps the holder signed in)
+    const cancel = createMockPrivy({storage, latency: 0, passkeyFails: true});
+    await assert.rejects(cancel.savePasskey(), (e) => e.name === 'NotAllowedError');
+    assert.equal((await cancel.restore()) !== undefined, true);
 });
 
 test('portal sources: no ** (Babel -> Math.pow breaks BigInt) and no signing call besides the one payment', () => {

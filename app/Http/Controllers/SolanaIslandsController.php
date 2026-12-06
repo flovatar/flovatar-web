@@ -10,6 +10,7 @@ use App\Services\SolanaIslands\Decoder;
 use App\Services\SolanaIslands\Rpc;
 use App\Services\SolanaIslands\RpcError;
 use App\Services\SolanaIslands\TxGuard;
+use App\Support\PortalPrivy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +21,7 @@ use Throwable;
  * Asteroid Islands on Solana (config/solana_islands.php, docs/SOLANA-ISLANDS.md): the /islands pages of the Solana host.
  *
  * Pages are static shells (data comes from /islands/api/*); everything a holder changes is a transaction signed in the
- * browser: Phantom / Solflare / Backpack sign and send it themselves, the Face ID account (Privy) only signs and the
+ * browser: Phantom / Solflare / Backpack sign and send it themselves, the Solana account (Privy) only signs and the
  * page hands the signed bytes to /islands/api/send (islands-program instructions only, see TxGuard). `?mock=1` runs the
  * pages against demo data in the browser: nothing is signed or sent.
  */
@@ -63,22 +64,10 @@ class SolanaIslandsController extends Controller
         ], 'serial' => $boot['serial'] ?? null])->header('X-Robots-Tag', $cluster !== 'mainnet-beta' ? 'noindex, nofollow' : 'all');
     }
 
-    /** The Face ID account: the Portal's Privy App ID + its separately built script (same as PortalController). */
+    /** The Solana account: the Portal's Privy App ID + its separately built script (App\Support\PortalPrivy). */
     private function privy(): ?array
     {
-        $appId = (string) config('portal.privy.app_id');
-        if ($appId === '' || ! preg_match('/^[A-Za-z0-9_-]{8,64}$/', $appId)) {
-            return null;
-        }
-        $dir = trim((string) config('portal.privy.dir', 'js/portal-privy'), '/');
-        $manifest = @json_decode((string) @file_get_contents(public_path($dir.'/manifest.json')), true);
-        if (! is_array($manifest) || empty($manifest['entry']) || ! preg_match('/^[A-Za-z0-9._-]+\.js$/', (string) $manifest['entry'])) {
-            return null;
-        }
-        $id = preg_replace('/[^A-Za-z0-9]/', '', (string) ($manifest['id'] ?? ''));
-
-        return ['appId' => $appId, 'clientId' => (string) config('portal.privy.client_id'),
-            'chunk' => '/'.$dir.'/'.$manifest['entry'].($id !== '' ? '?id='.$id : '')];
+        return PortalPrivy::boot();
     }
 
     // ------------------------------------------------------------------------------------------------ JSON API
@@ -307,7 +296,7 @@ class SolanaIslandsController extends Controller
         }
     }
 
-    /** Broadcast a fully signed islands transaction (accounts that can only sign, e.g. the Face ID account). */
+    /** Broadcast a fully signed islands transaction (accounts that can only sign, e.g. the Solana account). */
     public function send(Request $request)
     {
         $wire = base64_decode((string) $request->input('transaction'), true);

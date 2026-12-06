@@ -1,5 +1,5 @@
 // Desiglicious assistant session for the Solana FUB studio (docs/SOLFUB-ASSISTANT.md). Uses the wallet the studio
-// already connected (resources/js/solfub/wallet.mjs: Face ID account / Phantom / Solflare / Backpack) and the studio's
+// already connected (resources/js/solfub/wallet.mjs: Solana account / Phantom / Solflare / Backpack) and the studio's
 // chain reader (../chain.mjs). Secrets live ONLY in this closure: the Desiglicious bearer token and the draft grant are
 // never put in returned state, a URL, storage, the DOM or a log. Any wallet/account change clears both.
 import * as K from './core.mjs';

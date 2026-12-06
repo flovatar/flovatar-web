@@ -39,6 +39,9 @@
     .sf-wallet-list { display: grid; gap: 8px; margin: 12px 0; }
     .sf-wallet-row { display: flex; gap: 10px; align-items: center; .fub-btn { min-width: 160px; } }
     .sf-face { display: grid; gap: 8px; padding: 10px 0; border-bottom: 2px dashed #ccc; .sf-face-btn { width: 100%; } }
+    .sf-face-form { display: grid; gap: 8px; p { margin: 0; } .fub-row { flex-wrap: nowrap; } .fub-input { flex: 1; min-width: 0; } }
+    .sf-have { margin-top: 10px; summary { cursor: pointer; font-weight: 700; padding: 6px 0; } }
+    .sf-offer { display: grid; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 2px solid #ccc; border-radius: 8px; p { margin: 0 0 6px; } }
     .fub-sr { position: absolute; opacity: 0; pointer-events: none; }
 }
 @include media('<tablet') {

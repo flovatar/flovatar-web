@@ -761,11 +761,18 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
 // ---------------------------------------------------------------- step 1
 
-// A. the Face ID account (the default): one big button, then email -> code -> Face ID in the same box
+// A. the Solana account (the default): email -> code in the same box; Face ID / passkey only as optional extras
 .pt-face { display: grid; gap: 14px; min-width: 0; }
 .pt-face__pane { display: grid; gap: 12px; min-width: 0; }
-// phones: the button itself says it all, and it must sit above the fold
-.pt-face__intro { @media (max-width: 479px) { display: none; } }
+.pt-face__title { margin: 0; font-size: 20px; }
+// phones: the title says it all, and the email field must sit above the fold
+.pt-face__intro { margin: -6px 0 0; @media (max-width: 479px) { display: none; } }
+// optional "Add Face ID" card after an email sign-in
+.pt-offer { display: grid; gap: 8px; margin: 14px 0; padding: 14px 16px; border: 2px solid $line; border-radius: 10px; background: rgba(252, 235, 79, .06);
+    > div { display: grid; gap: 8px; }
+    .pt-p, .pt-small { margin: 0; }
+}
+.pt-offer__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .pt-face__alt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: $muted; font-size: 16px; .pt-link:disabled { opacity: .7; cursor: default; } }
 .pt-face__back { justify-self: start; font-size: 15px; }
 .pt-face__links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
