@@ -59,6 +59,10 @@ mix.js('resources/js/app.js', 'js/');
 mix.js('resources/js/portal/index.js', 'js/portal.js');
 mix.sass('resources/scss/portal.scss', 'css/');
 
+// Asteroid Islands on Solana (/islands of the Solana host, docs/SOLANA-ISLANDS.md): own bundle + stylesheet, own Alpine
+mix.js('resources/js/sol-islands/index.js', 'js/sol-islands.js');
+mix.sass('resources/scss/sol-islands.scss', 'css/');
+
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,
 // a = account-menu admin entry, Stealth::adminEntry).
