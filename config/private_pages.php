@@ -18,5 +18,8 @@ return [
     // itself, so one PHP worker is never tied up streaming a whole video to a slow client.
     'range_chunk_bytes' => (int) env('PRIVATE_PAGES_RANGE_CHUNK', 4 * 1024 * 1024),
 
+    // Append-only JSON lines written by POST /{path}/answers (App\Http\Controllers\PrivatePageAnswerController).
+    'answers_file' => env('PRIVATE_PAGES_ANSWERS_FILE', storage_path('app/hq/answers.jsonl')),
+
     'legacy_enabled' => false, // never set: PRIVATE_PAGES_MODE only
 ];
