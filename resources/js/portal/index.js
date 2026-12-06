@@ -1398,7 +1398,8 @@ function portal() {
          * flat ring. The gate carries `is-gl-wait` (nothing drawn yet) from the markup, then `is-gl` or neither.
          */
         bootScene() {
-            const gate = this.$refs.gate, canvas = this.$refs.gl;
+            // (a page cached before the porthole existed has neither ref: it keeps the flat ring)
+            const gate = this.$refs.gate || this.$root.querySelector('.pt-gate'), canvas = this.$refs.gl;
             let flatScene = null, porthole = null;
             this.scene = {setPhase() {}, burst() {}, destroy() {}};
             const flat = () => {
