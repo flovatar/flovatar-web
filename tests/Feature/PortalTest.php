@@ -59,7 +59,7 @@ class PortalTest extends TestCase
         $response->assertSee('"apiBase":"\/portal-api"', false);
         $response->assertSee('"network":"testnet"', false);
         // four numbered steps, the two actions of the crossing, the one-way warning
-        foreach (['Choose your destination', 'Step into the portal', 'Cross', 'Arrival', 'Send through the portal', 'One way. Forever.', 'Your crossings',
+        foreach (['Choose your destination', 'Step into the portal', 'Cross', 'Arrival', 'Send through the portal', 'One way, for now.', 'Your crossings',
             'Create your Solana account with Face ID', 'Sign in with your passkey', 'I already have a Solana wallet', 'First, add SOL to your account', 'Where are my Flovatars?'] as $text) {
             $response->assertSee($text);
         }
