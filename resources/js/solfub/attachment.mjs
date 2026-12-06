@@ -12,6 +12,14 @@ export function readIslandLink(program,island,account){
     ensure(new PublicKey(d.subarray(9,41)).equals(new PublicKey(island)) && d[46]<=2,'Island state does not match the selected land');
     return {rarity:d[46],current:d.readUInt32LE(98),fub:new PublicKey(d.subarray(190,222))};
 }
+export function islandAvailability(program,island,state,fubAccount){
+    if(!state)return {rarity:'',free:false,reason:'Island state not found'};
+    try {
+        const link=readIslandLink(program,island,state);
+        const free=!fubAccount && link.fub.equals(PublicKey.default);
+        return {rarity:['common','epic','legendary'][link.rarity],free,reason:free?'':'Already hosts a FUB'};
+    } catch {return {rarity:'',free:false,reason:'Unverified Island state'};}
+}
 export function attachmentAccounts(fubProgram,cfg,ic,island,state){
     ensure(cfg.islandLayout.attachCpi, 'Permanent Island linking is not enabled. No vouchers were burned.');
     ensure(ic && ic.fubAuthority.equals(authorityPda(fubProgram)), 'The Islands program has not enabled this FUB authority');

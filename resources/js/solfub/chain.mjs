@@ -5,6 +5,7 @@ import {Connection, PublicKey} from '@solana/web3.js';
 import {Buffer} from 'buffer';
 import {b58encode} from '../portal/core.mjs';
 import * as C from './client.mjs';
+import {islandAvailability} from './attachment.mjs';
 
 /** Mainnet is refused everywhere in this build (devnet / localnet only). */
 export async function assertCluster(conn, cluster) {
@@ -134,9 +135,7 @@ export function createChain(opts) {
                 islandAssets.forEach((i, k) => {
                     const st = accs[2 * k], fub = accs[2 * k + 1];
                     i.state = C.islandStatePda(i.address, cfg.islandProgram).toBase58();
-                    i.rarity = st && st.data.length > 46 ? (['common', 'rare', 'epic', 'legendary'][st.data[46]] || '') : '';
-                    i.free = !!st && st.owner.equals(cfg.islandProgram) && !fub;
-                    i.reason = fub ? 'Already hosts a FUB' : (!st ? 'Island state not found' : '');
+                    Object.assign(i, islandAvailability(cfg.islandProgram, i.address, st, fub));
                     i.fub = fub ? C.fubPda(i.address, program).toBase58() : null;
                 });
             }
