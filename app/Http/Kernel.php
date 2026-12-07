@@ -47,6 +47,8 @@ class Kernel extends HttpKernel
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            // Solana host: Flow-only features render "This feature lives on Flow" (config solana_site.flow_only)
+            \App\Http\Middleware\FlowOnlyOnSolana::class,
         ],
 
         'api' => [
