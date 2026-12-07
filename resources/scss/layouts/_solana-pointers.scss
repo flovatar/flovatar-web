@@ -253,10 +253,19 @@
     opacity: .8;
 }
 
+.xc-owner {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+}
+
 .xc-owner__addr {
     display: block;
     margin-top: 2px;
     font-size: 11px;
+    font-family: monospace;
+    text-transform: none; // the Flobot page uppercases its <dd>
     opacity: .6;
     word-break: break-all;
 }
