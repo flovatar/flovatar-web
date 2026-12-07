@@ -328,6 +328,23 @@ redirects, canonical, first-visit banner, Islands/FUB entries, Islands layout, S
 `node --test tests/js/sol-wallet.test.mjs` (SIWS checks, Wallet Standard discovery, connect → sign-in → restore →
 disconnect, signAndSend, relay send/confirm incl. lost answers, CSRF).
 
+### E2E smoke (`tests/e2e/solana-site-smoke.mjs`, Playwright)
+
+`BASE_SOL=… BASE_FLOW=… node tests/e2e/solana-site-smoke.mjs` drives Chromium over every Solana-host route of the plan
+§1 (status, JS errors, key element per page, noindex meta + header, Solana pill, `chain-solana`, no Flow-wallet copy),
+robots/sitemap, the first-visit banner (shown, "Got it", stays gone), the Flow host markers (no Solana bundle / banner /
+noindex / pill / links unless their flags say so), the cross-chain redirects (address format both ways, moved item) and
+a sign-in with the injected QA wallet (picker → SIWS → `/api/v2/auth/me`). With `SMOKE_DEVNET_OK=1` +
+`SMOKE_WALLET_KEY=<devnet keypair JSON>` it also unequips and re-equips a worn Flobit through the real item page and the
+relay (two devnet fees; the key stays in the Node process, the page only gets a signing callback; refuses unless the
+page's cluster is devnet). Flags and defaults: top of the file. Failed resource loads are warnings unless
+`SMOKE_STRICT=1`. Exit 1 on any FAIL; `report.json` + screenshots in `SMOKE_SHOTS`.
+
+Local run (8 Dec, both hosts on port 8941, devnet index, `SOLANA_MARKET=true`, builders off): 255 PASS, 2 FAIL, 35 WARN.
+Both FAILs are the home hero's `/api/image/nobg/1` 404, because the local QA DB has no Flow Flovatar art; staging shares
+`flovatar_testnet`, so it has the art. Warnings: Typekit blocked from this machine and image 404s, same cause. With the
+devnet flag: unequip + equip of Flobit #4611686018427387968 on Flovatar #1 (wallet F2XD…), both sent, slot restored.
+
 ## Not done yet
 
 Live drip claim (needs the builders program on the site's cluster + the relay allowlist). Solana data (indexer, DAS), the flow_id ↔ mint map

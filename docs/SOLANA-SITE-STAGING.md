@@ -201,6 +201,19 @@ Test: the dashboard's "send test" must answer 200; a wrong secret answers 404.
 | `/builder` | Flow-only note (until `SOLANA_BUILDERS=true`) |
 | testnet.flovatar.com, solana.flovatar.com, flovatar.com | still 200 and unchanged |
 
+Automated version of this table (plus the Flow host markers, redirects and a wallet sign-in), from the Mac:
+
+```
+BASE_SOL=https://<HOST> BASE_FLOW=https://testnet.flovatar.com node tests/e2e/solana-site-smoke.mjs
+# + the devnet equip/unequip round trip with a devnet test wallet that owns a Flovatar wearing a Flobit:
+SMOKE_DEVNET_OK=1 SMOKE_WALLET_KEY=~/secure/solana-migration/keys/phantom-test-devnet.json BASE_SOL=… BASE_FLOW=… node tests/e2e/solana-site-smoke.mjs
+```
+
+Flags that differ from the defaults must be passed (`SMOKE_BUILDERS=1` once builders are on, `SMOKE_MARKET=0` without the
+market, `SMOKE_MOVED_ID=<id>` when the Flow host has the index). Report + screenshots: `~/.hermes/cache/scratch/sol-site-smoke/`.
+`testnet.flovatar.com` has no Solana host configured, so its "→ Solana" redirect checks FAIL there by design: point
+`BASE_FLOW` at a Flow host that shares the staging config, or read those lines as expected.
+
 ## 10. Remove
 
 `DELETE /sites/{id}` (removes nginx, cert, deploy script), delete the Forge scheduled jobs, the Helius webhook, the DNS

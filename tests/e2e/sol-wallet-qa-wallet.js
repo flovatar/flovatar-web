@@ -32,8 +32,26 @@
     var KEY = 'qa-wallet.key';
     var subtle = window.crypto.subtle;
     var keyPromise = null;
+    // External signer (e2e smoke with a funded devnet key): the test runner exposes window.__qaExternal =
+    // {publicKey: base58, sign: async (base64) -> base64}; the secret stays in the runner, never in the page.
+    var ext = window.__qaExternal && typeof window.__qaExternal.sign === 'function' ? window.__qaExternal : null;
+    function unb58(s) {
+        var bytes = [0], i, j;
+        for (i = 0; i < s.length; i++) {
+            var carry = B58.indexOf(s[i]);
+            if (carry < 0) { throw new Error('bad base58'); }
+            for (j = 0; j < bytes.length; j++) { carry += bytes[j] * 58; bytes[j] = carry & 255; carry >>= 8; }
+            while (carry > 0) { bytes.push(carry & 255); carry >>= 8; }
+        }
+        for (i = 0; i < s.length && s[i] === '1'; i++) { bytes.push(0); }
+        return new Uint8Array(bytes.reverse());
+    }
     function keys() {
         if (keyPromise) { return keyPromise; }
+        if (ext) {
+            keyPromise = Promise.resolve({pair: null, raw: unb58(ext.publicKey), address: ext.publicKey});
+            return keyPromise;
+        }
         keyPromise = (async function () {
             var saved = null;
             try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
@@ -49,7 +67,14 @@
         })();
         return keyPromise;
     }
-    var sign = async function (bytes) { var k = await keys(); return new Uint8Array(await subtle.sign({name: 'Ed25519'}, k.pair.privateKey, bytes)); };
+    var sign = async function (bytes) {
+        if (ext) {
+            var s = ''; for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+            var out = atob(await ext.sign(btoa(s)));
+            return Uint8Array.from(out, function (c) { return c.charCodeAt(0); });
+        }
+        var k = await keys(); return new Uint8Array(await subtle.sign({name: 'Ed25519'}, k.pair.privateKey, bytes));
+    };
     var listeners = [];
     var qa = {reject: false, log: [], addr: null, address: function () { return qa.addr; }};
     window.__qaWallet = qa;
