@@ -335,15 +335,16 @@ Route::get('chat/{flovatarId}', [RedirectController::class, 'retiredChat'])
 // (stealth = only requests with the stealth cookie / an admin wallet session; StealthRoutes 404s anonymous ones even
 // before the session starts).
 
-// SOLANA_POINTERS (Flow host): /passkey sends sign-ups to the Solana site's account (before the passkey routes: wins).
-if (config('solana_pointers.enabled')) {
-    Route::get('passkey', \App\Http\Controllers\SolanaSignupController::class)->name('passkey.solana');
-}
-
 // Passkey (WebAuthn / FLIP-264) sign-in: PASSKEY_MODE (legacy PASSKEY_POC_ENABLED); testnet, or mainnet only with the
 // KMS sponsor configured (PasskeyPoc::networkReady(), fail closed).
 if (\App\Support\Stealth::active('passkey') && \App\Services\Passkey\PasskeyPoc::networkReady()) {
     Route::middleware('stealth:passkey')->group(__DIR__.'/passkey.php');
+}
+
+// SOLANA_POINTERS (Flow host): /passkey sends sign-ups to the Solana site's account. Registered AFTER the passkey routes:
+// the last route registered for the same method + URI replaces the earlier one.
+if (config('solana_pointers.enabled')) {
+    Route::get('passkey', \App\Http\Controllers\SolanaSignupController::class)->name('passkey.solana');
 }
 
 // Asteroid Islands (redeem TerraKit land deeds, island pages, residents): ISLANDS_MODE (off|stealth|on), and only where an

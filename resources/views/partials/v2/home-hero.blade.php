@@ -65,9 +65,11 @@
         <div class="hv-hero__ctas">
             <a class="hv-btn" href="{{ route('builder') }}">Create your Flovatar</a>
 @if($hvOn['solana'])
+            {{-- the Portal takes the secondary slot: a third button wraps the row and the pitch climbs over the title --}}
             <a class="hv-btn hv-btn--ghost" href="{{ \App\Support\SolanaPointers::portalHref() }}" data-portal="hero">Visit the Portal</a>
-@endif
+@else
             <a class="hv-btn hv-btn--ghost" href="#hv-community">Explore</a>
+@endif
         </div>
     </div>
 
