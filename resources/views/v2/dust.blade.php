@@ -175,6 +175,9 @@
                         <p>Download 3D models of your Flovatar to use in other applications or to physically bring it to life with a 3D printer.</p>
                     </div>
                 </div>
+@if(\App\Support\DustPage::desiglicious())
+@include('partials.v2.dust-spend-desiglicious', ['rowClass' => 'row alt'])
+@endif
             </div>
         </div>
         <div class="third-division top-slant">
@@ -201,6 +204,9 @@
 @endif
                     </div>
                 </div>
+@if(\App\Support\DustPage::solanaMarket())
+@include('partials.v2.dust-spend-market', ['rowClass' => 'row'])
+@endif
 
                 <div class="illustration planet">
                     <img src="/images/planet-ring.png" width="127" alt="">
