@@ -17,10 +17,7 @@ return [
     // Raw env values (null = use the legacy *_ENABLED flag). Read through App\Support\Stealth::mode().
     'features' => [
         'passkey' => env('PASSKEY_MODE'),          // legacy: PASSKEY_POC_ENABLED
-        'dust_market' => env('DUST_MARKET_MODE'),  // legacy: DUST_MARKET_ENABLED
-        'quests' => env('DUST_QUESTS_MODE'),       // legacy: DUST_QUESTS_ENABLED
         'swap' => env('DUST_SWAP_MODE'),           // legacy: DUST_SWAP_ENABLED
-        'terrakit' => env('TERRAKIT_CHECK_MODE'),  // legacy: TERRAKIT_CHECK_ENABLED
         'islands' => env('ISLANDS_MODE'),          // Asteroid Islands (no legacy flag: unset = off)
         'fub' => env('FUB_MODE'),                  // FUB studio + F.U.N. builder (no legacy flag: unset = off)
         'rewind' => env('PACK_REWIND_MODE'),       // Pack Rewind nostalgia page (TESTNET ONLY; no legacy flag: unset = off)

@@ -33,7 +33,8 @@ Responses rendered for a stealth request are `private, no-store`; shared Redis c
 
 ## Assets
 
-Feature JS/CSS are webpack chunks `p` (passkey), `m` (market), `s` (swap), `q` (quests), `t` (terrakit). After `mix`,
+Feature JS/CSS are webpack chunks `p` (passkey), `i` (islands), `u` (FUB), `r` (Pack Rewind); the Flow ĐUST market (`m`),
+quests (`q`), TerraKit check (`t`) and the swap widget (`s`) were removed in Dec 2026. After `mix`,
 `bin/fx-assets.mjs` moves them from `public/fx` to `storage/app/fx`, so neither nginx nor the headless R2 mirror can
 serve them; `GET /fx/{code}.js|css` (`FxAssetController`) returns them only where the feature is visible. The layout
 prints `window.__FX` (visible bundle codes) and `app.js` imports those chunks.

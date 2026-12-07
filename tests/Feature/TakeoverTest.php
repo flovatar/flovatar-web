@@ -43,7 +43,7 @@ class TakeoverTest extends TestCase
             'session.driver' => 'array', 'cache.default' => 'array', 'headless.enabled' => false,
             'services.flow.network' => 'testnet',
             'stealth.secret' => self::SECRET, 'stealth.admin_addresses' => ['0x989eaeed9ce94cd2'],
-            'stealth.features' => ['passkey' => null, 'dust_market' => null, 'quests' => null, 'swap' => null, 'terrakit' => null, 'takeover' => null, 'pfp' => null, 'puzzle' => null],
+            'stealth.features' => ['passkey' => null, 'swap' => null, 'takeover' => null, 'pfp' => null, 'puzzle' => null],
             'flovatar.dustSwap.enabled' => false, 'terrakit.check_enabled' => false,
             'takeover.config_path' => $this->dir.'/config.json', 'takeover.assets_dir' => $this->dir.'/assets',
             'takeover.tool_path' => 'tooltest', 'takeover.puzzle_code' => self::CODE, 'takeover.puzzle_quest' => 'code_reward',
@@ -318,8 +318,6 @@ class TakeoverTest extends TestCase
             $t->rememberToken();
             $t->timestamps();
         });
-        Route::middleware('web')->group(base_path('routes/quests.php'));
-        app('router')->getRoutes()->refreshNameLookups();
         Cache::flush();
     }
 
@@ -336,47 +334,6 @@ class TakeoverTest extends TestCase
         $user = User::firstOrCreate(['email' => $a->address], ['name' => $a->address, 'password' => 'x', 'auth_type' => 'passkey']);
 
         return $this->actingAs($user)->withSession([PasskeyLogin::SESSION_ACCOUNT => $a->id, PasskeyLogin::SESSION_CREDENTIAL => PasskeyCredential::where('passkey_account_id', $a->id)->value('id')]);
-    }
-
-    public function test_code_quest_created_in_admin_hidden_once_per_account_hash_only(): void
-    {
-        $this->questSetup();
-        $admin = User::create(['email' => '0xc327c7079fd1b4a3', 'name' => 'a', 'password' => 'x']);
-        $this->actingAs($admin)->postJson('/quests/admin/challenges', ['key' => 'code_reward', 'title' => 'Code', 'amount' => 500, 'verify' => 'code', 'code' => 'short'])->assertStatus(422);
-        $this->actingAs($admin)->postJson('/quests/admin/challenges', ['key' => 'code_reward', 'title' => 'Code', 'amount' => 500, 'verify' => 'code', 'code' => self::CODE, 'max_claims_total' => 2])->assertOk();
-        $this->actingAs($admin)->postJson('/quests/admin/challenges', ['key' => 'code_reward', 'title' => 'Dup', 'amount' => 1, 'verify' => 'code', 'code' => self::CODE])->assertStatus(422);
-        $c = QuestChallenge::where('key', 'code_reward')->firstOrFail();
-        $this->assertTrue($c->hidden);
-        $this->assertSame(QuestChallenge::codeHash(self::CODE), $c->secret_hash);
-        $this->assertStringNotContainsString(self::CODE, json_encode(DB::table('quest_challenges')->get()), 'the code itself is never stored');
-        $data = $this->actingAs($admin)->getJson('/quests/admin/data')->assertOk()->json('challenges');
-        $row = collect($data)->firstWhere('key', 'code_reward');
-        $this->assertTrue($row['has_code']);
-        $this->assertArrayNotHasKey('secret_hash', $row);
-
-        $a = $this->passkeyAccount(1);
-        $state = $this->as($a)->getJson('/quests/state')->assertOk()->json();
-        $this->assertNull(collect($state['challenges'])->firstWhere('key', 'code_reward'), 'hidden until claimed');
-        $this->as($a)->postJson('/quests/code_reward/claim', ['code' => 'nope-nope-nope'])->assertStatus(422);
-        $this->as($a)->postJson('/quests/code_reward/claim', [])->assertStatus(422);
-        $ok = $this->as($a)->postJson('/quests/code_reward/claim', ['code' => ' abc123 def456 ghi7 '])->assertOk(); // case/separators ignored
-        $this->assertSame('verified', $ok->json('status'));
-        $this->assertEquals(500, $ok->json('amount'));
-        $this->assertNotNull(collect($ok->json('state.challenges'))->firstWhere('key', 'code_reward'), 'listed once claimed');
-        $this->as($a)->postJson('/quests/code_reward/claim', ['code' => self::CODE])->assertStatus(409);
-
-        // wallet sessions can't claim; max_claims_total holds
-        $wallet = User::create(['email' => '0x1111111111111111', 'name' => 'w', 'password' => 'x']);
-        $this->actingAs($wallet)->postJson('/quests/code_reward/claim', ['code' => self::CODE])->assertStatus(401);
-        $this->as($this->passkeyAccount(2))->postJson('/quests/code_reward/claim', ['code' => self::CODE])->assertOk();
-        $this->as($this->passkeyAccount(3))->postJson('/quests/code_reward/claim', ['code' => self::CODE])->assertStatus(409);
-        $this->assertSame(2, QuestClaim::where('challenge_key', 'code_reward')->count());
-
-        // admin can rotate the code / unhide
-        $this->actingAs($admin)->postJson('/quests/admin/challenges/'.$c->id, ['code' => 'another-code-999', 'hidden' => false])->assertOk();
-        $c->refresh();
-        $this->assertSame(QuestChallenge::codeHash('another-code-999'), $c->secret_hash);
-        $this->assertFalse($c->hidden);
     }
 
     public function test_cli_code_quest_stores_only_the_hash(): void

@@ -23,15 +23,12 @@ test('buy plan: FLOW packs', () => {
     assert.match(reasonText(buyPlan({series: s, wallet: 'flow', flow: 5}), s), /Not enough FLOW \(about 4\.01 more\)/);
 });
 
-test('buy plan: DUST pack pays DUST first, FLOW swap as fallback / alternative', () => {
-    const s = {price: '3000.0', currency: 'DUST', remaining: 10};
-    assert.equal(buyPlan({series: s, wallet: 'flow', flow: 0, dust: 5000, quoteIn: null}).mode, 'dust');
-    const both = buyPlan({series: s, wallet: 'flow', flow: 50, dust: 5000, quoteIn: 10});
-    assert.equal(both.mode, 'dust'); assert.equal(both.alt, 'swap');
-    const swap = buyPlan({series: s, wallet: 'flow', flow: 50, dust: 0, quoteIn: 10, slippagePct: 3});
-    assert.equal(swap.mode, 'swap'); assert.equal(swap.maxIn, 10.3);
-    assert.equal(buyPlan({series: s, wallet: 'flow', flow: 50, dust: 0, quoteIn: null}).reason, 'quote');
-    assert.equal(buyPlan({series: s, wallet: 'flow', flow: 5, dust: 0, quoteIn: 10}).reason, 'flow');
+test('buy plan: DUST pack pays in DUST only (no FLOW swap)', () => {
+    const s = {currency: 'DUST', price: '3000.0', remaining: 10};
+    assert.equal(buyPlan({series: s, wallet: 'flow', flow: 0, dust: 5000}).mode, 'dust');
+    const short = buyPlan({series: s, wallet: 'flow', flow: 500, dust: 1000});
+    assert.equal(short.mode, 'none'); assert.equal(short.reason, 'dust'); assert.equal(short.need, 2000);
+    assert.equal(reasonText(short, s), 'Not enough \u0110UST (2,000 more).');
 });
 
 test('item images and reveal order', () => {

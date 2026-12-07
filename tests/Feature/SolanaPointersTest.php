@@ -156,4 +156,57 @@ class SolanaPointersTest extends TestCase
     {
         return preg_match('/<body[^>]*>/', $html, $m) ? $m[0] : '';
     }
+
+    public function test_sign_up_entries_go_to_the_solana_account(): void
+    {
+        $this->v2();
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertStringNotContainsString('?signup=1', $html, 'off: today\'s behaviour');
+        $this->get('/passkey')->assertNotFound();
+
+        $this->on();
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertSame(2, substr_count($html, '<a href="https://solana.flovatar.com/?signup=1" class="btn btn-sm" data-signup="solana"'), 'desktop + mobile Sign up');
+        $this->assertStringContainsString('Sign up on the Solana side: email + Face ID, no wallet needed.', $html);
+        $this->assertStringNotContainsString("open-signin', { step: 'passkey' }", $html);
+        // routes/web.php registers it at boot while SOLANA_POINTERS is on
+        \Illuminate\Support\Facades\Route::middleware('web')->get('passkey', \App\Http\Controllers\SolanaSignupController::class);
+        $this->get('/passkey')->assertRedirect('https://solana.flovatar.com/?signup=1');
+        config(['solana_site.hosts' => ['solana.test']]);
+        $this->get('http://solana.test/passkey')->assertNotFound();
+    }
+
+    public function test_footer_works_with_both_chains_in_host_order(): void
+    {
+        $this->v2();
+        $foot = fn () => substr($h = $this->get('/dust')->assertOk()->getContent(), strpos($h, '<footer'));
+        $html = $foot();
+        $this->assertStringContainsString('Powered by <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>', $html);
+        $this->assertStringNotContainsString('Phantom', $html, 'off: Flow wallets only');
+
+        $this->on();
+        $html = $foot();
+        $this->assertMatchesRegularExpression('#Flow Wallet.*Dapper.*Emerald City.*\.find.*>Solana<.*Phantom.*Privy.*MetaMask#s', $html, 'Flow host: Flow group first');
+        $this->assertStringContainsString('>Flow</a> · <a href="https://solana.com" target="_blank" rel="noopener">Solana</a></p>', $html);
+
+        config(['solana_site.hosts' => ['solana.test']]);
+        $h = $this->get('http://solana.test/privacy')->getContent();
+        $html = substr($h, (int) strpos($h, '<footer'));
+        $this->assertMatchesRegularExpression('#>Solana<.*Phantom.*Privy.*MetaMask.*Flow Wallet.*Dapper.*Emerald City.*\.find#s', $html, 'Solana host: Solana group first');
+        $this->assertStringContainsString('Powered by <a href="https://solana.com" target="_blank" rel="noopener">Solana</a> · <a href="https://flow.com"', $html);
+    }
+
+    public function test_dust_page_says_dust_moves_to_solana_only_with_the_flag(): void
+    {
+        $this->v2();
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertStringNotContainsString('dust-solana', $html);
+        $this->assertStringContainsString('ĐUST is tradable against FLOW through a liquidity pool', $html);
+        $this->on();
+        $html = $this->get('/dust')->assertOk()->getContent();
+        $this->assertStringContainsString('id="dust-solana"', $html);
+        $this->assertStringContainsString('ĐUST will be migrated to Solana', $html);
+        $this->assertStringContainsString('When the Portal opens, ĐUST crosses to Solana', $html);
+        $this->assertStringContainsString('href="https://solana.flovatar.com/" class="btn-pink">Visit the Portal</a>', $html);
+    }
 }
