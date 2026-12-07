@@ -260,7 +260,9 @@ export const SCREEN_PLACEHOLDER = 'data:image/svg+xml;base64,' + (typeof btoa ==
  * then sets. A resident moved between slots = clear + set.
  */
 export function planOps(current, plan) {
-    const key = (r) => (r ? r.type + '|' + Number(r.id) : '');
+    // Flow NFT ids are numbers; a Solana resident's id is its asset address (kept as is)
+    const nid = (v) => (typeof v === 'string' && !/^\d+$/.test(v) ? v : Number(v));
+    const key = (r) => (r ? r.type + '|' + nid(r.id) : '');
     const clears = [];
     const sets = [];
     const slots = new Set([...Object.keys(current || {}), ...Object.keys(plan || {})]);
@@ -269,7 +271,7 @@ export function planOps(current, plan) {
         const b = key((plan || {})[s]);
         if (a === b) { continue; }
         if (a) { clears.push(s); }
-        if (b) { sets.push({slot: s, type: plan[s].type, id: Number(plan[s].id)}); }
+        if (b) { sets.push({slot: s, type: plan[s].type, id: nid(plan[s].id)}); }
     }
     const order = (s) => { const m = /^([A-Za-z]+)(\d+)$/.exec(s); return m ? [m[1], Number(m[2])] : [s, 0]; };
     const cmp = (x, y) => { const a = order(x), b = order(y); return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]; };

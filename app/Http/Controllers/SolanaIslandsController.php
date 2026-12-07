@@ -61,11 +61,60 @@ class SolanaIslandsController extends Controller
             ->header('X-Robots-Tag', $cluster !== 'mainnet-beta' ? 'noindex, nofollow' : 'all');
     }
 
-    public function show(int $serial)
+    public function show(Request $request, int $serial)
     {
         abort_unless($serial > 0 && $serial < 1_000_000, 404);
+        // the Solana site host: the Flow testnet island page in the site layout (+ the island's FUB); the islands' own
+        // document elsewhere and for the demo (?mock=1)
+        if (\App\Support\Chain::isSolana($request) && ! ($request->has('mock') && $request->query('mock') !== '0')) {
+            return $this->sitePage($request, $serial);
+        }
 
         return $this->page('sol-islands.show', ['page' => 'island', 'serial' => $serial]);
+    }
+
+    /** /islands/{serial} on the Solana site host (views sol-islands/page + islands/partials/page, js/sol-island). */
+    private function sitePage(Request $request, int $serial)
+    {
+        $cluster = (string) config('solana_islands.cluster');
+        $mainnet = $cluster === 'mainnet-beta';
+        $explorer = 'https://explorer.solana.com';
+        $suffix = $mainnet ? '' : '?cluster='.$cluster;
+        $prefix = 'K313/';
+        $island = null;
+        try {
+            $prefix = $this->chain->rawConfig()['designationPrefix'] ?: $prefix;
+            $island = $this->chain->island($serial);
+        } catch (Throwable $e) {
+            report($e); // the page still loads; the browser reads the island (and says so when it can't)
+        }
+        $fub = null;
+        $fubHere = \App\Support\CrossChain::fubHere($request);
+        if ($island && $island['owner'] && $fubHere) {
+            try {
+                $fub = app(\App\Services\SolanaIslands\IslandFub::class)->forIsland($island);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+        $collection = \Illuminate\Support\Facades\Route::has('sol.collection');
+        $creatorUrl = $fub ? ($collection ? '/collection/'.$fub['creator'] : $explorer.'/address/'.$fub['creator'].$suffix) : '';
+        $designation = Chain::designation($prefix, $serial);
+        $name = $island ? (string) $island['name'] : '';
+        $boot = [
+            'api' => '/islands/api',
+            'cluster' => $cluster,
+            'explorer' => $explorer,
+            'explorerSuffix' => $suffix,
+            'collection' => $collection,
+            'flovatarPages' => \Illuminate\Support\Facades\Route::has('sol.flovatar'),
+        ];
+        $desc = $island ? ucfirst($island['rarity']).' Asteroid Island in the Kaax belt with '.count($island['residents']).' resident'.(count($island['residents']) === 1 ? '' : 's')
+            .($fub && $fub['published'] ? ', home of the FUB '.$fub['name'] : '').'.' : 'An Asteroid Island of the Kaax belt.';
+
+        return response()->view('sol-islands.page', ['serial' => $serial, 'designation' => $designation, 'islandName' => $name, 'ogDescription' => $desc,
+            'fub' => $fub, 'fubHere' => $fubHere, 'fubCreatorUrl' => $creatorUrl, 'boot' => $boot])
+            ->header('X-Robots-Tag', $mainnet ? 'all' : 'noindex, nofollow');
     }
 
     private function page(string $view, array $boot)
@@ -151,6 +200,19 @@ class SolanaIslandsController extends Controller
             return Chain::card($s, $prefix) + ['state' => $s['state'], 'deedIds' => $s['deedIds'], 'deedRarity' => $s['deedRarity'],
                 'fub' => $s['fub'], 'epoch' => $s['epoch'], 'residentsOwner' => $s['residentsOwner'], 'residentsList' => $this->chain->residents($s)];
         }, 0);
+    }
+
+    /** Island card of an island asset (404 when the asset is not an island of this program). */
+    public function apiIslandByAsset(string $asset)
+    {
+        return $this->guarded(function () use ($asset) {
+            foreach ($this->chain->islands() as $s) {
+                if ($s['asset'] === $asset && $s['owner']) {
+                    return Chain::card($s, $this->chain->rawConfig()['designationPrefix']);
+                }
+            }
+            throw new InvalidArgumentException('unknown island');
+        }, 30);
     }
 
     public function apiWallet(string $address)

@@ -115,6 +115,45 @@ Flow `/islands`, fed by this program, inside the site's v2 layout (nav, wallet, 
   (`SolanaIslandsController::index`). Tests: `tests/Feature/SolanaIslandsBeltTest.php`, `tests/js/sol-belt.test.mjs`,
   `tests/js/islands-belt.test.mjs` (phone framing of a small belt).
 
+## Island page (/islands/{serial} on the Solana site host)
+
+`/islands/{serial}` of the Solana **site** host is testnet's Flow island page, in the site's v2 layout (nav, wallet,
+footer; normal header like the Flow page). It is the **same markup and the same component**, not a copy:
+
+- **Markup** `resources/views/islands/partials/page.blade.php` is shared: Flow's `islands/show.blade.php` includes it
+  with `ispSol=false` (rendered HTML byte-identical to before the split), the Solana `sol-islands/page.blade.php` with
+  `ispSol=true`. The Solana lines: only the name is on chain (no story), "Flovatars live in the scene", no Dapper note,
+  the FUB block below, "Add FUB" in the owner tools.
+- **Component** `resources/js/islands/page.mjs` (`islandPage(chain)`) is chain-neutral; every chain call goes through an
+  adapter (`walletMixin, loadConfig, loadTemplate, loadIsland, refreshIsland, saveResidents, setLayer, setText,
+  walletNfts, thumb, nftLink, ownerLink, sealed, errorText, …`). Flow: `resources/js/app/islands.js` (FCL). Solana:
+  `resources/js/sol-island/chain.mjs` (`solIslandPage`, bundle `js/sol-island.js` + `css/sol-island.css`): maps
+  `/islands/api/islands/{serial}` to the Flow page shape, the site wallet (`window.FlovatarWallet`) signs, the islands
+  program's resident / layer / name instructions go through `/islands/api/send` like the builder.
+  Residents are composed in the browser (`composeAlways`). Same owner tools as testnet: pick & place (scene slots =
+  Flovatars, display = any NFT), Save (one approval), Change sky / effect, Name.
+- **The island's FUB** (`App\Services\SolanaIslands\IslandFub`, 15 s cache, "no FUB" cached too): FubState PDA
+  `["fub", island asset]` of `solfub.program_id` (or the island's `fub` field), name/layers/supply/price from the chain
+  (FubState + item chunks `["fubitems", fub, u16]`), the creator's draft (if on this server) only adds the description
+  and the preview image. Suspended FUBs, or a FUB bound to another island, are ignored. Partial
+  `sol-islands/partials/fub.blade.php`:
+  - **published** (open / paused / sold out): card with name, image, F.U.N.s minted / supply, price, items, creator,
+    **Visit the FUB** → `/fub/{id}`, newest 12 F.U.N.s;
+  - **committed, not published**: "A FUB is under construction"; its creator (site wallet address match in the
+    browser, `sol-island/fub.mjs`, the page stays cacheable) gets "Your FUB on this island" → the studio draft;
+  - **no FUB**: the owner gets **Add FUB** → `/builder/fub?island={asset}`. The studio
+    (`resources/js/solfub/island-pick.mjs`) keeps that island for the visit (sessionStorage) and preselects it once at
+    Commit when it is free. Visitors see nothing.
+  - FUB on Solana off on the host (`CrossChain::fubHere`): no FUB block, no Add FUB.
+- **FUB page → island**: `/fub/{id}` shows "Built on island K313/000N" (`[data-fub=island]`) from
+  `GET /islands/api/asset/{asset}` (the island card of an asset, 30 s cache, 404 if unknown).
+- og tags: the island name + designation, `og:image` = `/islands/{serial}/scene.svg`, the FUB in the description.
+  The chain down: the page still renders and the browser says so.
+- `?mock=1` and an islands host that is not the site host keep the islands' own page (`sol-islands/show.blade.php`).
+- Tests: `tests/Feature/SolanaIslandPageTest.php` (layout, FUB states with the real devnet FubState/items in
+  `tests/Fixtures/sol-fub-devnet.json`, Add FUB, asset API, chain down), `IslandsTest::…flow_variant_of_the_shared_markup`,
+  `tests/js/island-page.test.mjs` (component on a fake adapter, Solana mapping, creator view, studio preselect).
+
 ## Integrator: deploy to solana.flovatar.com
 
 Branch `feature/solana-islands` sits on top of `feature/solana-portal` (local commits only; the repo is public).
@@ -169,8 +208,8 @@ transaction. It also documents the scripts:
 
 | What | Command |
 |---|---|
-| PHP | `php artisan test --filter='SolanaIslands'` |
-| JS | `node --test tests/js/sol-islands.test.mjs tests/js/islands-builder.test.mjs` |
+| PHP | `php artisan test --filter=SolanaIsland` (SolanaIslands* + SolanaIslandPageTest) |
+| JS | `node --test tests/js/sol-islands.test.mjs tests/js/islands-builder.test.mjs tests/js/island-page.test.mjs` |
 | E2E | `~/flovatar-kb/testnet/sol-islands-web/` (outside the repo: they use a devnet test keypair) |
 
 - **PHP** has two test files:

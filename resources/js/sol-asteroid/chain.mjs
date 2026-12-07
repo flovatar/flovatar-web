@@ -94,8 +94,8 @@ export function errorText(e) {
     return friendlyChainError(P.programErrorMessage(s, e && e.logs) || s) || 'The transaction failed.';
 }
 
-/** Wallet state for the builder: the site wallet's address (window.FlovatarWallet), no Flow user. */
-function walletMixin() {
+/** Wallet state for the builder: the site wallet's address (window.FlovatarWallet), no Flow user. (Also the island page's.) */
+export function walletMixin() {
     return {
         user: null,
         wallet: '',

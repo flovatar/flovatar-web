@@ -32,6 +32,7 @@
                             </div>
                             <div class="fub-info-text">
                                 <p class="muted">by <a class="mono" :href="explorerAddr(f.creator)" target="_blank" rel="noopener" x-text="short(f.creator)"></a> · <a class="isl-link" :href="explorerAddr(address)" x-show="explorerAddr(address)" target="_blank" rel="noopener">on Solana Explorer</a></p>
+                                <p class="muted" x-show="island" x-cloak data-fub="island">Built on island <a class="isl-link" :href="island ? island.url : '#'" x-text="island ? island.designation : ''"></a></p>
                                 <p class="fub-info-desc" x-show="meta && meta.description" x-text="meta ? meta.description : ''" :title="meta ? meta.description : ''"></p>
                             </div>
                         </div></div>

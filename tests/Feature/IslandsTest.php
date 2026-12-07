@@ -339,6 +339,24 @@ class IslandsTest extends TestCase
         $this->assertStringContainsString('Visit the FUB', $html);
     }
 
+    public function test_island_page_is_the_flow_variant_of_the_shared_markup(): void
+    {
+        // islands/partials/page is shared with the Solana site host (sol-islands/page): the Flow host keeps its own lines
+        // (rendered HTML byte-identical to before the split: column-0 @if($ispSol) blocks only)
+        $this->mode('on');
+        $this->routes();
+        $this->seedIsland();
+        $html = $this->get('/islands/1')->assertOk()->getContent();
+        foreach (['<section class="isl isl-page isp" x-data="islandPage(1)" data-islands="island" data-island-id="1"', '<a href="/islands">Asteroid belt</a> › <span>K313/0001</span>',
+            'data-islands="edit-name">Name &amp; story</button>', '<textarea x-model="descInput"', "Dapper Wallet can't sign island transactions.",
+            ":href=\"island && '/collection/' + island.owner\"", "'Flovatars, Sportvatars, Psyche Likees and Flobots live in the scene (or on the display).'"] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        foreach (['solIslandPage', 'solIslandFub', '/builder/fub', 'ownerLink()', 'sif-fub', 'ispSol'] as $no) {
+            $this->assertStringNotContainsString($no, $html, $no);
+        }
+    }
+
     public function test_designation_prefix_comes_from_the_contract_setting(): void
     {
         $this->mode('on');

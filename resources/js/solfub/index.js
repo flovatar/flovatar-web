@@ -17,6 +17,7 @@ import {Buffer} from 'buffer';
 import * as C from './client.mjs';
 import {createChain} from './chain.mjs';
 import {attachmentAccounts, readIslandLink} from './attachment.mjs';
+import {islandPreference, pickIsland} from './island-pick.mjs';
 import {verifyPublish, publishBlockers, opLabel} from './plan.mjs';
 import {createApi} from './api.mjs';
 import {WALLETS, extensionWallet, faceWallet} from './wallet.mjs';
@@ -31,6 +32,8 @@ const BOOT = window.SOLFUB || {};
 const QUERY = new URLSearchParams(window.location.search);
 const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
 const SPEED = Number(QUERY.get('speed')) || 1;
+// /builder/fub?island=<asset> (the island page's "Build a FUB here"): that island is preselected at Commit
+const ISLAND_PREF = islandPreference(window.location.search, (() => { try { return window.sessionStorage; } catch (e) { return null; } })());
 const DEC = BigInt(BOOT.dustDecimals || 8);
 let UNIT = 1n;
 for (let i = 0n; i < DEC; i++) { UNIT *= 10n; } // (no ** on BigInt: the build transpiles it to Math.pow)
@@ -467,8 +470,7 @@ function solfubStudio(draftId) {
             await this.run('Reading your vouchers and islands on Solana…', async () => {
                 this.config = await chainOf().config();
                 this.assets = await chainOf().walletAssets(this.wallet.address);
-                const free = this.assets.islands.find((i) => i.free);
-                this.island = free ? free.address : '';
+                this.island = pickIsland(this.assets.islands, ISLAND_PREF.take(), '');
             });
         },
         toggleVoucher(a) {
@@ -667,7 +669,8 @@ async function seedPublishedDemo() {
 /** plain (non-reactive) copy of the FUB header for the template */
 function plainFub(f) {
     return {id: Number(f.id), status: f.status, statusCode: f.statusCode, suspended: f.suspended, tier: f.tier, unique: f.unique, minted: f.minted, maxSupply: f.maxSupply,
-        royaltyBps: f.royaltyBps, creator: f.creator.toBase58(), payout: f.payout.toBase58(), layerCount: f.layerCount};
+        royaltyBps: f.royaltyBps, creator: f.creator.toBase58(), payout: f.payout.toBase58(), layerCount: f.layerCount,
+        island: f.island && f.island.toBase58 ? f.island.toBase58() : ''};
 }
 
 function solfubShow(ref) {
@@ -842,8 +845,7 @@ function solfubFubStudio(draftId) {
             try {
                 if (!this.config) { this.config = await chainOf().config(); }
                 this.assets = await chainOf().walletAssets(this.wallet.address);
-                const free = this.assets.islands.find((i) => i.free);
-                if (!this.island && free) { this.island = free.address; }
+                this.island = pickIsland(this.assets.islands, ISLAND_PREF.take(), this.island);
             } catch (e) { this.assetsError = 'Could not read your vouchers and islands on Solana: ' + errText(e); }
             this.assetsLoading = false;
         },
@@ -928,9 +930,19 @@ function solfubBuilder(ref) {
     const base = {load: s.load};
     return mix(s, {
         layer: '',
+        island: null, // {serial, designation, url} of the island this FUB stands on (when the island pages run here)
         async load() {
             await base.load.call(this);
             if (this.layers.length && !this.layers.some((l) => l.key === this.layer)) { this.layer = this.layers[0].key; }
+            this.loadIsland();
+        },
+        async loadIsland() {
+            if (MOCK || !BOOT.islandsArt || !this.st || !this.st.island || this.island) { return; }
+            try {
+                const r = await fetch('/islands/api/asset/' + encodeURIComponent(this.st.island), {headers: {Accept: 'application/json'}, credentials: 'same-origin'});
+                const d = r.ok ? await r.json() : null;
+                if (d && d.serial) { this.island = {serial: Number(d.serial), designation: String(d.designation || ''), url: '/islands/' + Number(d.serial)}; }
+            } catch (e) { /* the link is optional */ }
         },
         layerOf(key) { return this.layers.find((l) => l.key === key) || null; },
         dice() { this.shuffle(); },

@@ -35,6 +35,8 @@ Route::prefix('islands/api')->middleware('throttle:240,1')->group(function () {
     Route::get('templates/{id}.svg', [C::class, 'templateSvg'])->whereNumber('id')->name('sol-islands.api.template-svg');
     Route::get('islands', [C::class, 'apiIslands'])->name('sol-islands.api.islands');
     Route::get('islands/{serial}', [C::class, 'apiIsland'])->whereNumber('serial')->name('sol-islands.api.island');
+    // the island of an asset (the FUB page's "Built on island K313/0004" link)
+    Route::get('asset/{asset}', [C::class, 'apiIslandByAsset'])->where('asset', '[1-9A-HJ-NP-Za-km-z]{32,44}')->name('sol-islands.api.asset');
     Route::get('wallet/{address}', [C::class, 'apiWallet'])->where('address', '[1-9A-HJ-NP-Za-km-z]{32,44}')->name('sol-islands.api.wallet');
     Route::get('art/{asset}', [C::class, 'art'])->where('asset', '[1-9A-HJ-NP-Za-km-z]{32,44}')->name('sol-islands.api.art');
     Route::post('rpc', [C::class, 'rpc'])->middleware('throttle:300,1')->name('sol-islands.api.rpc');

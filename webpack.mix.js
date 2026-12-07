@@ -76,6 +76,10 @@ mix.sass('resources/scss/sol-asteroid.scss', 'css/');
 // its WebGL belt on the Solana site host (/islands in the site layout; scene = ../islands/belt/*, lazy chunk)
 mix.js('resources/js/sol-belt/index.js', 'js/sol-belt.js');
 mix.sass('resources/scss/sol-belt.scss', 'css/');
+// its island page /islands/{serial} on the Solana site host (the Flow testnet island page + the Solana adapter + the
+// island's FUB; site layout, registers its Alpine components before app.js starts Alpine)
+mix.js('resources/js/sol-island/index.js', 'js/sol-island.js');
+mix.sass('resources/scss/sol-island.scss', 'css/');
 
 // Solana data pages (showroom / collection / item + owner tools on the Solana host, SOLANA_SITE_DATA, docs/SOLANA-SITE.md)
 mix.js('resources/js/sol-site/index.js', 'js/sol-site.js');
