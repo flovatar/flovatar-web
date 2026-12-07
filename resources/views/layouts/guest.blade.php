@@ -121,6 +121,11 @@
     <link rel="stylesheet" href="/fx/{{ $fxCode }}.css?id={{ \App\Support\Stealth::assetVersion($fxCode.'.css') }}">
 @endforeach
 @endif
+@if(\App\Support\Chain::isSolana())
+    {{-- Solana host: wallet + sign-in (window.FlovatarWallet, docs/SOLANA-SITE.md §Wallet); before app.js (Alpine component) --}}
+    <script>window.SOL_WALLET = @json(\App\Support\SolanaLogin::bootstrap());</script>
+    <script src="{{ \App\Support\SolanaLogin::scriptUrl() }}" defer></script>
+@endif
     {{-- page scripts that must run before app.js starts Alpine (e.g. the Solana FUB pages register their components) --}}
     @stack('head-scripts')
     <script src="{{ mix('js/app.js') }}" defer></script>

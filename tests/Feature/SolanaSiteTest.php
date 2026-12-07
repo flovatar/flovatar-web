@@ -204,9 +204,11 @@ class SolanaSiteTest extends TestCase
         $this->assertStringContainsString('Same page on Flow', $nav);
         $this->assertStringContainsString('href="/portal" data-chain-portal>Bring your items &rarr; Portal', $nav);
 
-        // visible on phones: the pill sits in the bar, outside the burger panel (ul.nav), right before the account menu
-        preg_match('#<ul class="nav">.*?</ul>\s*(<details class="v2-chain.*?</details>)\s*<div class="user-menu"#s', $nav, $m);
-        $this->assertNotEmpty($m, 'pill between the nav list and the account menu');
+        // visible on phones: the pill sits in the bar, outside the burger panel (ul.nav), right after the Solana wallet
+        // (W1: the Solana wallet replaces the Flow account menu on this host, docs/SOLANA-SITE.md §Wallet)
+        preg_match('#<ul class="nav">.*?</ul>\s*<div class="v2-solw".*?\n</div>\s*(<details class="v2-chain.*?</details>)\s*</div>\s*</div>\s*</nav>#s', $nav, $m);
+        $this->assertNotEmpty($m, 'pill between the Solana wallet and the end of the bar');
+        $this->assertStringNotContainsString('class="user-menu"', $nav, 'no Flow account menu on the Solana host');
         preg_match('#<ul class="nav">(.*?)\n            </ul>#s', $nav, $list);
         $this->assertStringNotContainsString('v2-chain', $list[1] ?? 'v2-chain', 'pill not inside the burger list');
     }

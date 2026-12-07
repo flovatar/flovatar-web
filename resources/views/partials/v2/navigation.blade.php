@@ -12,6 +12,7 @@
         <div class="nav-wrap">
             <button class="nav-opener" aria-label="Menu"><i class="icon-menu"></i></button>
             <ul class="nav">
+@if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
@@ -20,6 +21,7 @@
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>
 @endif
                 </li>
+@endif
                 <li class="{{request()->routeIs('builder', 'builder.*', 'flobot.builder') ? 'active ' : ''}}" id="nav-builder">
                     <a href="{{ route('builder') }}">Builder</a>
                     <div class="sub-menu menu-drop" id="sub-nav-builder">
@@ -87,6 +89,7 @@
                     <a href="/dust#swap" class="dust-rate-chip" x-bind:class="{'is-low': chipLow()}" x-bind:title="chipTitle()"><span x-text="chipLabel()"></span><em x-show="chipLow()">low liquidity</em></a>
                 </li>
 @endif
+@if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
@@ -95,10 +98,16 @@
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>
 @endif
                 </li>
+@endif
             </ul>
+@if(\App\Support\Chain::isSolana())
+            {{-- Solana host: Solana wallets + email sign-in instead of FCL and the Flow account menu --}}
+            @include('partials.v2.sol-wallet')
+@endif
 @if(\App\Support\Chain::showPill())
             @include('partials.v2.chain-pill')
 @endif
+@if(! \App\Support\Chain::isSolana())
             <div class="user-menu" x-show="loggedIn() || userCheckLoading">
                 <button class="menu-opener" aria-label="Account"><i class="icon-user"></i></button>
                 <div class="menu-drop">
@@ -143,6 +152,7 @@
                 </div>
 
             </div>
+@endif
         </div>
     </div>
 </nav>
