@@ -19,22 +19,44 @@ class Art
         return (string) config('solana_chain.art_host', '');
     }
 
-    public static function templateImage(int|string|null $templateId): string
+    /**
+     * Templates origin of an item's instance: SOLANA_BUILDERS_TEMPLATES_ORIGIN for the EXTRA instances (their template ids
+     * are the builders program's = mainnet's, App\Chain\Solana\RemoteTemplates), '' for the default instance.
+     */
+    public static function originFor(?string $program): string
     {
-        return self::host().'/api/image/template/'.(int) $templateId;
+        if ($program === null || $program === '' || $program === Addresses::program()) {
+            return '';
+        }
+
+        return RemoteTemplates::origin();
     }
 
-    public static function itemImage(string $kind, string $flowId, bool $onSolana, bool $hasFlowRow = true, ?string $solImage = null): string
+    /** Host of an item's template images (the instance's templates origin, else SOLANA_CHAIN_ART_HOST, else this site). */
+    public static function hostFor(?string $program): string
     {
-        // minted on Solana (builders: no Flow row) or a Flobot on Solana: composed from its template attributes
-        if ($onSolana && self::host() === '' && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
+        $o = self::originFor($program);
+
+        return $o !== '' ? $o : self::host();
+    }
+
+    public static function templateImage(int|string|null $templateId, ?string $program = null): string
+    {
+        return self::hostFor($program).'/api/image/template/'.(int) $templateId;
+    }
+
+    public static function itemImage(string $kind, string $flowId, bool $onSolana, bool $hasFlowRow = true, ?string $solImage = null, ?string $program = null): string
+    {
+        // minted on Solana (builders: no Flow row) or a Flobot on Solana: composed from its template attributes (an
+        // extra instance composes from its templates origin even when SOLANA_CHAIN_ART_HOST is set)
+        if ($onSolana && (self::host() === '' || self::originFor($program) !== '') && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
             return '/sol/image/'.$kind.'/'.$flowId.'.svg';
         }
 
         return match ($kind) {
             'flovatar' => $onSolana ? ($hasFlowRow ? '/sol/image/flovatar/'.$flowId.'.svg' : ($solImage ?: '/images/sol-placeholder.svg')) : '/api/image/'.$flowId,
-            'flobot' => self::host().'/api/image/flobot/'.$flowId,
-            'collectible' => self::host().'/api/image/collectible/'.$flowId,
+            'flobot' => self::hostFor($program).'/api/image/flobot/'.$flowId,
+            'collectible' => self::hostFor($program).'/api/image/collectible/'.$flowId,
             default => $solImage ?: '/images/sol-placeholder.svg',
         };
     }
@@ -64,9 +86,10 @@ class Art
      * @param  array<string, string>  $attrs  the asset's attributes
      * @param  array<string, array{template_id: int}>  $slots  worn Flobits on Solana
      */
-    public static function composedSvg(string $kind, array $attrs, array $slots = []): ?string
+    public static function composedSvg(string $kind, array $attrs, array $slots = [], ?string $program = null): ?string
     {
-        $tpl = fn ($id) => (int) $id > 0 ? (string) TemplateSvgs::get((int) $id) : '';
+        $remote = self::originFor($program) !== '';
+        $tpl = fn ($id) => (int) $id > 0 ? ($remote ? RemoteTemplates::templateSvg((int) $id) : (string) TemplateSvgs::get((int) $id)) : '';
         $slot = fn (string $s) => isset($slots[$s]) ? $tpl($slots[$s]['template_id']) : '';
         if ($kind === 'flovatar') {
             $body = '';
@@ -86,8 +109,8 @@ class Art
         }
         if ($kind === 'collectible') {
             $sid = (int) ($attrs['series'] ?? 1);
-            $series = \App\Models\DustSeries::where('flow_id', $sid)->first(['svg_prefix', 'svg_suffix']);
-            if (! $series) {
+            $series = $remote ? (object) (RemoteTemplates::likeeSeriesRow($sid) ?? []) : \App\Models\DustSeries::where('flow_id', $sid)->first(['svg_prefix', 'svg_suffix']);
+            if (! $series || ($remote && ! isset($series->flow_id))) {
                 return null;
             }
             $ids = [];
@@ -96,13 +119,14 @@ class Art
                     $ids[] = (int) $attrs['layer_'.$l];
                 }
             }
-            $svgs = \App\Models\DustTemplate::where('dust_series_id', $sid)->whereIn('flow_id', $ids)->pluck('svg', 'flow_id');
+            $svgs = $remote ? array_map(fn ($t) => $t['svg'], RemoteTemplates::dustTemplates($sid))
+                : \App\Models\DustTemplate::where('dust_series_id', $sid)->whereIn('flow_id', $ids)->pluck('svg', 'flow_id');
             $body = '';
             foreach ($ids as $id) {
                 $body .= (string) ($svgs[$id] ?? '');
             }
 
-            return $body === '' ? null : ($series->svg_prefix ?: config('flovatar.svgOpenCollectible')).$body.($series->svg_suffix ?: config('flovatar.svgCloseCollectible'));
+            return $body === '' ? null : (($series->svg_prefix ?? '') ?: config('flovatar.svgOpenCollectible')).$body.(($series->svg_suffix ?? '') ?: config('flovatar.svgCloseCollectible'));
         }
 
         return null;

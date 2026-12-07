@@ -44,7 +44,9 @@ class ItemController extends Controller
     public function flovatarSvg(string $id)
     {
         $item = $this->read('flovatar', $id);
-        $svg = $item ? (Art::flovatarSvg($id, $item['slots']) ?? Art::composedSvg('flovatar', (array) $item['attributes'], $item['slots'])) : null;
+        // an extra instance's Flovatar has no Flow twin: composed from its templates (origin of that instance)
+        $extra = $item && Art::originFor($item['program'] ?? null) !== '';
+        $svg = $item ? ((! $extra ? Art::flovatarSvg($id, $item['slots']) : null) ?? Art::composedSvg('flovatar', (array) $item['attributes'], $item['slots'], $item['program'] ?? null)) : null;
         if ($svg === null) {
             abort(404);
         }
@@ -56,7 +58,7 @@ class ItemController extends Controller
     public function composedSvg(string $kind, string $id)
     {
         $item = $this->read($kind, $id);
-        $svg = $item ? Art::composedSvg($kind, (array) $item['attributes'], $item['slots']) : null;
+        $svg = $item ? Art::composedSvg($kind, (array) $item['attributes'], $item['slots'], $item['program'] ?? null) : null;
         if ($svg === null) {
             abort(404);
         }
@@ -82,11 +84,14 @@ class ItemController extends Controller
     {
         $item = $this->read($kind, $id);
         $flow = $this->flowRow($kind, $id);
+        if ($item && ($item['program'] ?? null) && $item['program'] !== \App\Chain\Solana\Addresses::program()) {
+            $flow = null; // an extra instance's item (builders devnet) is no Flow item: no Flow twin, art from its own templates
+        }
         if (! $item && ! $flow) {
             abort(404);
         }
         $templates = $this->templateNames($item, $flow, $kind);
-        $map = $item && in_array($kind, ['flovatar', 'flobot', 'flobit'], true) ? CategoryMap::load() : null;
+        $map = $item && in_array($kind, ['flovatar', 'flobot', 'flobit'], true) ? CategoryMap::load(null, $item['program'] ?? null) : null;
         $flowPath = \App\Chain\CrossChainMap::ITEM_PATHS[$kind].'/'.$id.($flow && $flow->flow_address ? '/'.$flow->flow_address : '');
         // canonical = the host where the item lives now (Luca Q10 a; App\Support\CrossChain, track W1)
         \App\Support\CrossChain::setCanonical($item ? rtrim(Chain::solanaUrl(), '/').'/'.\App\Chain\CrossChainMap::ITEM_PATHS[$kind].'/'.$id : Chain::flowUrl().'/'.$flowPath);
@@ -102,9 +107,11 @@ class ItemController extends Controller
             'flowUrl' => Chain::flowUrl().'/'.$flowPath,
             'portalUrl' => Chain::portalUrl(),
             'slotOf' => fn ($tid) => $map?->slot($tid),
+            'program' => $item['program'] ?? null,
             'client' => SolSite::clientConfig([
                 'item' => $item ? [
                     'kind' => $kind, 'flowId' => $id, 'address' => $item['address'], 'owner' => $item['owner'],
+                    'program' => $item['program'] ?? \App\Chain\Solana\Addresses::program(), 'collection' => $item['collection'] ?? null,
                     'series' => $item['series'] ?? 1, 'slots' => $item['slots'], 'templateId' => $item['template_id'],
                     'wornBy' => $item['worn_by'] ?? null, 'listed' => (bool) ($item['listing'] ?? null),
                     'attributes' => SolSite::buildersEnabled() ? (array) ($item['attributes'] ?? []) : null,
@@ -164,8 +171,13 @@ class ItemController extends Controller
             }
         }
         try {
-            $layerNames = (array) optional(\App\Models\DustSeries::where('flow_id', $sid)->first(['layers']))->layers?->all();
-            $names = Art::host() === '' ? DB::table('dust_templates')->where('dust_series_id', $sid)->whereIn('flow_id', array_values($ids))->pluck('name', 'flow_id')->all() : [];
+            if (Art::originFor($item['program'] ?? null) !== '') {
+                $layerNames = (array) (\App\Chain\Solana\RemoteTemplates::likeeSeriesRow($sid)['layers'] ?? []);
+                $names = array_map(fn ($t) => $t['name'], \App\Chain\Solana\RemoteTemplates::dustTemplates($sid));
+            } else {
+                $layerNames = (array) optional(\App\Models\DustSeries::where('flow_id', $sid)->first(['layers']))->layers?->all();
+                $names = Art::host() === '' ? DB::table('dust_templates')->where('dust_series_id', $sid)->whereIn('flow_id', array_values($ids))->pluck('name', 'flow_id')->all() : [];
+            }
         } catch (Throwable) {
             $layerNames = [];
             $names = [];
@@ -216,12 +228,12 @@ class ItemController extends Controller
         if ($kind === 'flobit') {
             $tid = $item['template_id'] ?? ($flow->template_id ?? null);
 
-            return $tid ? Art::templateImage($tid) : '/images/sol-placeholder.svg';
+            return $tid ? Art::templateImage($tid, $item['program'] ?? null) : '/images/sol-placeholder.svg';
         }
         if (! $item) {
             return Art::itemImage($kind, $id, false);
         }
 
-        return Art::itemImage($kind, $id, true, (bool) $flow, $item['image'] ?? null);
+        return Art::itemImage($kind, $id, true, (bool) $flow, $item['image'] ?? null, $item['program'] ?? null);
     }
 }

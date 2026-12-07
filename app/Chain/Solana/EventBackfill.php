@@ -60,7 +60,7 @@ class EventBackfill
     /** Program first (claims, equips, packs), then the collections (transfers, market, burns). */
     public static function addresses(): array
     {
-        return array_values(array_unique(array_filter(array_merge([Addresses::program()], array_keys(Addresses::collections())), fn ($a) => Addresses::isAddress($a))));
+        return array_values(array_unique(array_filter(array_merge(Addresses::programs(), array_keys(Addresses::collections())), fn ($a) => Addresses::isAddress($a))));
     }
 
     /**

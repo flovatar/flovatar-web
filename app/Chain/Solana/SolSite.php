@@ -54,6 +54,8 @@ class SolSite
         return $extra + [
             'cluster' => (string) config('solana_chain.cluster'),
             'program' => Addresses::program(),
+            // every indexed instance (default first); an item's own program is in its item config
+            'programs' => Addresses::programs(),
             'mplCore' => (string) config('solana_chain.mpl_core'),
             'kindIds' => (array) config('solana_chain.kind_ids'),
             'collections' => $collections,

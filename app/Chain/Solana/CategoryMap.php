@@ -27,13 +27,14 @@ class CategoryMap
     }
 
     /** The on-chain map (cached 5 min; entries are append-only, so a stale copy only misses brand-new templates). */
-    public static function load(?SolanaRpc $rpc = null): self
+    public static function load(?SolanaRpc $rpc = null, ?string $program = null): self
     {
-        $addr = Addresses::catmap();
-        $raw = Cache::remember('sol-chain:catmap:'.$addr, 300, function () use ($rpc, $addr) {
+        $program = $program ?: Addresses::program();
+        $addr = Addresses::catmap($program);
+        $raw = Cache::remember('sol-chain:catmap:'.$addr, 300, function () use ($rpc, $addr, $program) {
             $acc = ($rpc ?? SolanaRpc::make())->accounts([$addr])[$addr] ?? null;
 
-            return $acc && $acc['owner'] === Addresses::program() ? base64_encode($acc['data']) : '';
+            return $acc && $acc['owner'] === $program ? base64_encode($acc['data']) : '';
         });
 
         return $raw === '' ? new self('', false, false) : self::decode(base64_decode($raw));

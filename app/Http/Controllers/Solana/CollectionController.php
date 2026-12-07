@@ -32,7 +32,8 @@ class CollectionController extends Controller
         $flow = preg_match('/^0x[0-9a-f]{16}$/', $flowAddress) ? Reader::flowHoldings($flowAddress) + ['address' => $flowAddress] : null;
         foreach ($wallet['items'] as $kind => &$list) {
             foreach ($list as &$a) {
-                $a['image'] = $kind === 'flobit' ? Art::templateImage($a['template_id']) : Art::itemImage($kind, $a['flow_id'], true, true, $a['image'] ?? null);
+                $prog = $a['program'] ?? null;
+                $a['image'] = $kind === 'flobit' ? Art::templateImage($a['template_id'], $prog) : Art::itemImage($kind, $a['flow_id'], true, Art::originFor($prog) === '', $a['image'] ?? null, $prog);
                 // packs have no item page on this host: the market page of the asset (any asset), else the explorer
                 $a['url'] = $kind === 'pack'
                     ? (\App\Chain\Solana\SolSite::marketEnabled() ? '/market/item/'.$a['address'] : \App\Chain\Solana\SolSite::explorer('address', $a['address']))

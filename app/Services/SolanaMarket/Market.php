@@ -29,9 +29,18 @@ class Market
         return new self(new Rpc($url !== '' ? $url : \App\Chain\Solana\SolanaRpc::resolveUrl()));
     }
 
+    /** The market's collections + the site's extra instances (SOLANA_CHAIN_EXTRA_PROGRAMS / builders) while the site data is on. */
     public function collections(): array
     {
-        return (array) config('solana_market.collections');
+        $own = (array) config('solana_market.collections');
+        if (config('solana_chain.enabled')) {
+            try {
+                $own += \App\Chain\Solana\Addresses::extraCollections();
+            } catch (\Throwable) {
+            }
+        }
+
+        return $own;
     }
 
     /** Collection accounts (royalties, names), cached. */

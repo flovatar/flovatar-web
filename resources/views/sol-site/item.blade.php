@@ -71,7 +71,7 @@
                             @foreach($hostSlots as $slot)
                                 @php($s = $item['slots'][$slot] ?? null)
                                 <li class="sol-slot{{ $s ? '' : ' is-empty' }}" data-slot="{{ $slot }}"@if($s) data-flobit="{{ $s['flobit_id'] }}" data-template="{{ $s['template_id'] }}"@endif>
-                                    <span class="sol-slot__img">@if($s)<img src="{{ \App\Chain\Solana\Art::templateImage($s['template_id']) }}" alt="" loading="lazy">@endif</span>
+                                    <span class="sol-slot__img">@if($s)<img src="{{ \App\Chain\Solana\Art::templateImage($s['template_id'], $program ?? null) }}" alt="" loading="lazy">@endif</span>
                                     <span class="sol-slot__label">{{ $slotNames[$slot] }}</span>
                                     <span class="sol-slot__value">@if($s)<a href="/components/{{ $s['flobit_id'] }}">{{ $tname($s['template_id']) }}</a>@else Empty @endif</span>
                                 </li>

@@ -78,6 +78,8 @@ class AssetData
             'kind' => $kind,
             'flow_id' => $flowId,
             'collection' => $collection,
+            // the program (instance) the item belongs to: its PDAs and txs use it (Addresses::instances)
+            'program' => Addresses::programOf($collection),
             'owner' => $owner,
             'name' => $name,
             'attributes' => $attrs,

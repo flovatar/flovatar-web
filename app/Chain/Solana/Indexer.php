@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Log;
  */
 class Indexer
 {
+    /** @var array<string, CategoryMap> program => map */
+    private array $maps = [];
+
     public function __construct(private ChainReader $reader, private ?CategoryMap $map = null) {}
 
     public static function make(): self
@@ -27,9 +30,15 @@ class Indexer
         return new self(ChainReader::make());
     }
 
-    private function map(): CategoryMap
+    /** Category map of an instance (the injected map, when given, serves every instance: tests). */
+    private function map(?string $program = null): CategoryMap
     {
-        return $this->map ??= CategoryMap::load($this->reader->rpc());
+        if ($this->map) {
+            return $this->map;
+        }
+        $program = $program ?: Addresses::program();
+
+        return $this->maps[$program] ??= CategoryMap::load($this->reader->rpc(), $program);
     }
 
     /** @return array{assets: int, equips: int, burnt: int, kinds: array} */
@@ -56,9 +65,9 @@ class Indexer
                 $this->store($a);
                 $n++;
             }
-            $stats['kinds'][$kind] = $n;
+            $stats['kinds'][$kind] = ($stats['kinds'][$kind] ?? 0) + $n; // summed over the instances
             $stats['assets'] += $n;
-            $log("{$kind}: {$n} live, collection {$collection}");
+            $log("{$kind}: {$n} live, collection {$collection} (program ".Addresses::programOf($collection).')');
         }
         $stats['equips'] = SolEquip::count();
 
@@ -71,11 +80,12 @@ class Indexer
         $now = Carbon::now();
         $row = DB::transaction(function () use ($a, $now) {
             // a re-mint after a burn reuses the PDA address: (kind, flow_id) and address both identify the row
+            // (same collection: two instances may both have a #N of a kind)
             $row = SolAsset::where('address', $a['address'])->first()
-                ?? SolAsset::where('kind', $a['kind'])->where('flow_id', $a['flow_id'])->first()
+                ?? SolAsset::where('kind', $a['kind'])->where('flow_id', $a['flow_id'])->where('collection', $a['collection'])->first()
                 ?? new SolAsset;
-            $worn = $a['kind'] === 'flobit' ? SolEquip::where('flobit_flow_id', $a['flow_id'])->first() : null;
-            $equipPda = $worn ? Addresses::equip($worn->host_address) : null;
+            $worn = $a['kind'] === 'flobit' ? SolEquip::where('flobit_address', $a['address'])->first() : null;
+            $equipPda = $worn ? Addresses::equip($worn->host_address, $a['program'] ?? null) : null;
             // a listed asset sits in Tensor Marketplace escrow: owner = its ListState PDA ["list_state", asset]
             $holder = $worn && $equipPda === $a['owner'] ? 'equip' : ($a['owner'] === Listings::listStatePda($a['address']) ? 'listing' : 'wallet');
             $row->fill([
@@ -110,14 +120,15 @@ class Indexer
     private function storeEquips(array $host): void
     {
         $keep = [];
+        $program = $host['program'] ?? null;
         foreach ($host['equipped'] as $flobitId => $templateId) {
-            $flobitAddr = Addresses::asset('flobit', $flobitId);
+            $flobitAddr = Addresses::asset('flobit', $flobitId, $program);
             SolEquip::updateOrCreate(
                 ['host_address' => $host['address'], 'flobit_flow_id' => $flobitId],
-                ['host_kind' => $host['kind'], 'host_flow_id' => $host['flow_id'], 'slot' => $this->map()->slot($templateId) ?? 'other',
+                ['host_kind' => $host['kind'], 'host_flow_id' => $host['flow_id'], 'slot' => $this->map($program)->slot($templateId) ?? 'other',
                     'flobit_address' => $flobitAddr, 'template_id' => $templateId]
             );
-            SolAsset::where('address', $flobitAddr)->update(['holder' => 'equip', 'equip_host' => $host['address'], 'owner' => Addresses::equip($host['address'])]);
+            SolAsset::where('address', $flobitAddr)->update(['holder' => 'equip', 'equip_host' => $host['address'], 'owner' => Addresses::equip($host['address'], $program)]);
             $keep[] = (string) $flobitId;
         }
         $gone = SolEquip::where('host_address', $host['address'])->get()->filter(fn ($e) => ! in_array((string) $e->flobit_flow_id, $keep, true));
