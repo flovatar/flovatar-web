@@ -96,6 +96,9 @@
 @endif
                 </li>
             </ul>
+@if(\App\Support\Chain::showPill())
+            @include('partials.v2.chain-pill')
+@endif
             <div class="user-menu" x-show="loggedIn() || userCheckLoading">
                 <button class="menu-opener" aria-label="Account"><i class="icon-user"></i></button>
                 <div class="menu-drop">
