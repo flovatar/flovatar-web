@@ -26,6 +26,15 @@
                     @include('sol-site.partials.badge', ['chain' => $item ? 'solana' : 'flow'])
                     @if($item && ($item['listing'] ?? null))<span class="v2-tag v2-tag--new" data-sol-listed>Listed for sale</span>@endif
                 </p>
+                @if($item && ($item['listing'] ?? null))
+                    <div class="v2-card sol-listing" data-sol-listing>
+                        <p class="sol-listing__price">{{ \App\Chain\Solana\SolSite::price($item['listing']['amount'], $item['listing']['currency']) }}</p>
+                        <p class="sol-note">Listed on the Tensor Marketplace. Its worn Flobits stay on it while it is listed and go to the buyer with it.</p>
+                        @if(\App\Chain\Solana\SolSite::marketEnabled())<p><a class="v2-btn" href="/market/item/{{ $item['address'] }}" data-sol-market-link>Buy or manage on the market</a></p>@endif
+                    </div>
+                @elseif($item && \App\Chain\Solana\SolSite::marketEnabled() && ! ($item['worn_by'] ?? null))
+                    <p class="sol-market-cta"><a class="v2-lnk" href="/market/item/{{ $item['address'] }}" data-sol-market-link>Sell it on the market</a></p>
+                @endif
 
                 @if($item)
                     <dl class="sol-facts">

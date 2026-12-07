@@ -11,5 +11,5 @@ class SolListing extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['expiry' => 'datetime', 'chain_seen_at' => 'datetime'];
+    protected $casts = ['expiry' => 'datetime', 'chain_seen_at' => 'datetime', 'data' => 'array'];
 }

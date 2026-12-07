@@ -24,7 +24,9 @@ class Market
 
     public static function make(): self
     {
-        return new self(new Rpc((string) config('solana_market.rpc_url')));
+        $url = (string) config('solana_market.rpc_url');
+
+        return new self(new Rpc($url !== '' ? $url : \App\Chain\Solana\SolanaRpc::resolveUrl()));
     }
 
     public function collections(): array
@@ -71,7 +73,28 @@ class Market
             Cache::forget($key);
         }
 
+        if (config('solana_market.source') === 'index') {
+            $indexed = \App\Chain\Solana\Listings::fromIndex($this);
+            if ($indexed !== null) {
+                return $indexed;
+            }
+        }
+
         return Cache::remember($key, max(5, (int) config('solana_market.listings_ttl')), fn () => $this->scan());
+    }
+
+    /** The chain scan without cache (sol:backfill --listings, App\Chain\Solana\Listings::sync). */
+    public function scanFresh(): array
+    {
+        return $this->scan();
+    }
+
+    /** Card + listing fields from indexed rows (App\Chain\Solana\Listings::fromIndex): same shape as scan(). */
+    public function cardFromIndex(string $asset, array $core, array $listState): array
+    {
+        $info = $this->collectionInfo();
+
+        return $this->card($asset, $core, $info[$core['collection']] ?? null) + $this->listingFields($listState);
     }
 
     private function scan(): array

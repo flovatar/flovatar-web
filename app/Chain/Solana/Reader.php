@@ -62,6 +62,22 @@ class Reader
             $a['worn_by'] = DB::table('sol_equips')->where('flobit_flow_id', $flowId)->first(['host_kind', 'host_flow_id', 'host_address', 'slot']);
         }
         $a['listing'] = $this->listing($a['address']);
+        if ($a['listing'] && $a['owner'] !== $a['listing']['list_state']) {
+            // the asset left escrow (sold / delisted) since the row was written: drop the stale listing
+            SolListing::where('asset_address', $a['address'])->delete();
+            DB::table('sol_assets')->where('address', $a['address'])->where('holder', 'listing')->update(['holder' => 'wallet', 'owner' => $a['owner']]);
+            $a['listing'] = null;
+        }
+        if (! $a['listing'] && $a['owner'] === Listings::listStatePda($a['address'])) {
+            // in Tensor escrow but not indexed yet: read the ListState now
+            try {
+                if (Listings::make()->syncAsset($a['address'])) {
+                    $a['listing'] = $this->listing($a['address']);
+                }
+            } catch (Throwable $e) {
+                Log::warning('sol listing not read: '.$e->getMessage());
+            }
+        }
 
         return $a;
     }

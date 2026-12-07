@@ -116,8 +116,11 @@
         &.is-off { opacity: .45; cursor: not-allowed; }
         &:focus-visible { outline: 2px solid var(--v2-sky); outline-offset: 2px; } }
     .sol-pick__img { display: block; aspect-ratio: 1; overflow: hidden; background: var(--sol-tile); img { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; } }
-    .sol-pick__name { font: 700 16px/1 var(--v2-f-head); }
+    .sol-pick__name { font: 700 16px/1 var(--v2-f-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sol-pick__slot { font: 400 12px/1 var(--v2-f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--v2-muted); }
+    .sol-listing { margin: 0 0 var(--v2-s5); border-color: var(--v2-yellow); p { margin: 0 0 var(--v2-s3); } p:last-child { margin: 0; } }
+    .sol-listing__price { font: 700 clamp(28px, 3vw, 40px)/1 var(--v2-f-head); color: var(--v2-yellow); }
+    .sol-market-cta { margin: 0 0 var(--v2-s4); }
     .sol-onflow { margin-top: var(--v2-s5); border-color: var(--v2-flow); .sol-onflow__ctas { display: flex; flex-wrap: wrap; gap: var(--v2-s3); margin: var(--v2-s4) 0 0; } }
 
     // collection page

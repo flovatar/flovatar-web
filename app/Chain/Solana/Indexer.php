@@ -76,7 +76,8 @@ class Indexer
                 ?? new SolAsset;
             $worn = $a['kind'] === 'flobit' ? SolEquip::where('flobit_flow_id', $a['flow_id'])->first() : null;
             $equipPda = $worn ? Addresses::equip($worn->host_address) : null;
-            $holder = $worn && $equipPda === $a['owner'] ? 'equip' : ($row->holder === 'listing' && $row->owner === $a['owner'] ? 'listing' : 'wallet');
+            // a listed asset sits in Tensor Marketplace escrow: owner = its ListState PDA ["list_state", asset]
+            $holder = $worn && $equipPda === $a['owner'] ? 'equip' : ($a['owner'] === Listings::listStatePda($a['address']) ? 'listing' : 'wallet');
             $row->fill([
                 'address' => $a['address'],
                 'kind' => $a['kind'],
@@ -162,6 +163,13 @@ class Indexer
                 }
                 if ($a) {
                     $this->store($a);
+                    if (in_array($type, ['list', 'delist', 'buy', 'edit', 'transfer'], true) || ($row = SolAsset::where('address', $k)->first()) && $row->holder === 'listing') {
+                        try {
+                            Listings::make()->syncAsset($k);
+                        } catch (\Throwable $e) {
+                            Log::warning('sol webhook listing not refreshed: '.$e->getMessage());
+                        }
+                    }
                 } else {
                     $this->markBurnt($k, null);
                 }

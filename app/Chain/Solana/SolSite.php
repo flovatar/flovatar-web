@@ -66,6 +66,23 @@ class SolSite
         return 'https://explorer.solana.com/'.$type.'/'.$id.($c === 'mainnet-beta' ? '' : '?cluster='.$c);
     }
 
+    /** "1.25 SOL" / "12,000 ĐUST" from base units (SOL 9 decimals; the market's ĐUST mint 8; other mints: raw units). */
+    public static function price(string $amount, ?string $currency): string
+    {
+        $dust = (string) config('solana_market.dust.mint', '');
+        [$dec, $sym] = $currency === null ? [9, 'SOL'] : ($currency === $dust ? [8, 'ĐUST'] : [0, 'units']);
+        $amount = ltrim(preg_replace('/\D/', '', $amount), '0') ?: '0';
+        $int = strlen($amount) > $dec ? substr($amount, 0, -$dec ?: null) : '0';
+        $frac = $dec ? rtrim(substr(str_pad($amount, $dec + 1, '0', STR_PAD_LEFT), -$dec), '0') : '';
+
+        return number_format((float) $int, 0, '.', ',').($frac !== '' ? '.'.$frac : '').' '.$sym;
+    }
+
+    public static function marketEnabled(): bool
+    {
+        return (bool) config('solana_market.enabled');
+    }
+
     public static function short(?string $a): string
     {
         $a = (string) $a;

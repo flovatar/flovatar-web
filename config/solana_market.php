@@ -10,7 +10,8 @@
  *
  * Off by default: without SOLANA_MARKET=true no route, markup or script of these pages exists.
  *   SOLANA_MARKET             true = /market, /market/*, /get-dust on SOLANA_MARKET_HOST
- *   SOLANA_MARKET_HOST        default PORTAL_HOST (solana.flovatar.com)
+ *   SOLANA_MARKET_HOST        default: first SOLANA_SITE_HOST, else PORTAL_HOST (solana.flovatar.com)
+ *   SOLANA_MARKET_SOURCE      chain (default) | index (sol_listings, docs/SOLANA-SITE.md §F5)
  *   SOLANA_MARKET_RPC_URL     server-side keyed RPC (default SOLANA_ISLANDS_RPC_URL); never sent to the browser
  *   SOLANA_MARKET_CLUSTER     devnet (default) | mainnet-beta
  *   SOLANA_MARKET_DUST_MINT   ĐUST mint (Token-2022, 8 decimals); devnet default = the portal instance's
@@ -23,8 +24,15 @@ $collections = json_decode((string) env('SOLANA_MARKET_COLLECTIONS', ''), true);
 
 return [
     'enabled' => (bool) env('SOLANA_MARKET', false),
-    'host' => strtolower(trim((string) env('SOLANA_MARKET_HOST', env('PORTAL_HOST', '')))),
+    // default host: the first Solana site host (config/solana_site.php), else the Portal host
+    'host' => strtolower(trim((string) env('SOLANA_MARKET_HOST', trim(explode(',', (string) env('SOLANA_SITE_HOST', ''))[0]) ?: env('PORTAL_HOST', '')))),
+    // empty = the Solana site's RPC (config/solana_chain.php: SOLANA_CHAIN_RPC_URL or the Helius key file)
     'rpc_url' => (string) env('SOLANA_MARKET_RPC_URL', env('SOLANA_ISLANDS_RPC_URL', '')),
+    // where /market reads listings: 'chain' = the gPA / escrow scan (always right, slow on mainnet); 'index' = the
+    // sol_listings table kept by sol:backfill --listings + the webhook (falls back to the scan when the index is empty
+    // or older than index_max_age seconds)
+    'source' => (string) env('SOLANA_MARKET_SOURCE', 'chain'),
+    'index_max_age' => (int) env('SOLANA_MARKET_INDEX_MAX_AGE', 900),
     'cluster' => (string) env('SOLANA_MARKET_CLUSTER', 'devnet'),
     'trading' => (bool) env('SOLANA_MARKET_TRADING', true),
     'jupiter' => (bool) env('SOLANA_MARKET_JUPITER', false),
