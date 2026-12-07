@@ -38,9 +38,27 @@ class SolWalletAuth
         return $host." wants you to sign in with your Solana account:\n".$address."\n\n"
             ."Sign in to the FUB studio. This is free and sends no transaction.\n\n"
             .'URI: https://'.$host."\n"
-            .'Cluster: '.config('solfub.cluster')."\n"
+            .'Version: 1'."\n"
+            .'Chain ID: '.self::chainId()."\n"
             .'Nonce: '.$nonce."\n"
             .'Issued At: '.$issued;
+    }
+
+    /**
+     * SIWS "Chain ID" for the configured cluster. Wallets (Phantom) parse any message that starts with
+     * "<domain> wants you to sign in with your Solana account:" as Sign In With Solana and refuse to show it
+     * ("invalid formatting") when it carries a field outside the spec (we had "Cluster:") or misses "Version: 1".
+     */
+    public static function chainId(): string
+    {
+        $c = strtolower((string) config('solfub.cluster', 'devnet'));
+
+        return match ($c) {
+            'mainnet', 'mainnet-beta' => 'mainnet',
+            'testnet' => 'testnet',
+            'localnet', 'localhost' => 'localnet',
+            default => 'devnet',
+        };
     }
 
     /** Verifies the signature (base58 or base64, 64 bytes) of the pending challenge; signs the wallet in. */

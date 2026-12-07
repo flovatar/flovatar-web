@@ -183,7 +183,7 @@ class SolFubTest extends TestCase
         $c = $this->postJson($this->url('api/solfub/auth/challenge'), ['address' => $this->wallet])->assertOk()->json();
         $this->assertStringContainsString($this->wallet, $c['message']);
         $this->assertStringContainsString('URI: https://'.self::HOST, $c['message']);
-        $this->assertStringContainsString('Cluster: devnet', $c['message']);
+        $this->assertStringContainsString("Version: 1\nChain ID: devnet", $c['message']);
         // a signature of another message / by another key is refused (and burns the challenge)
         $other = sodium_crypto_sign_keypair();
         $bad = base64_encode(sodium_crypto_sign_detached($c['message'], sodium_crypto_sign_secretkey($other)));
@@ -356,5 +356,9 @@ class SolFubTest extends TestCase
         $this->assertStringStartsWith('fub-sol-terms-1', SolFub::termsText());
         $this->assertSame(1, preg_match('/^[\x20-\x7E\n]+$/', SolFub::termsText()));
         $this->assertSame(SolWalletAuth::message('h', 'a', 'n', 'i'), SolWalletAuth::message('h', 'a', 'n', 'i'));
+        // SIWS shape wallets accept (Phantom refuses unknown fields such as "Cluster:" with "invalid formatting")
+        $m = SolWalletAuth::message('solana.flovatar.com', self::PROGRAM, 'abcDEF123456abcDEF123456', '2026-12-07T01:00:00Z');
+        $this->assertMatchesRegularExpression('/\\Asolana\\.flovatar\\.com wants you to sign in with your Solana account:\\n[1-9A-HJ-NP-Za-km-z]{32,44}\\n\\n[^\\n]+\\n\\nURI: https:\\/\\/solana\\.flovatar\\.com\\nVersion: 1\\nChain ID: (mainnet|testnet|devnet|localnet)\\nNonce: [A-Za-z0-9]{8,}\\nIssued At: \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z/', $m);
+        $this->assertStringNotContainsString('Cluster:', $m);
     }
 }
