@@ -16,6 +16,9 @@
     $hvTestnet = (string) config('services.flow.network') === 'testnet';
     $hvSubmit = (string) config('site_v2.fotw_submit_url');
     $hvFirst = $lineup ? $picks[$lineup[0]] : null;
+    // Solana host (App\Support\Chain, SOLANA_HOME_V2): the page leads with the Portal (Flow -> Solana) instead of the builder
+    $hvSolana = \App\Support\Chain::isSolana();
+    $hvPortal = $hvSolana && config('portal.enabled');
     try {
         $hvScript = (string) mix('js/home-v2.js');
     } catch (\Throwable $e) {
@@ -26,6 +29,9 @@
     <div class="hv" id="hv">
         @include('partials.v2.home-icons')
         @include('partials.v2.home-hero')
+@if($hvPortal)
+        @include('partials.v2.home-portal')
+@endif
         @include('partials.v2.home-live')
         @include('partials.v2.home-wall')
         @include('partials.v2.home-series')

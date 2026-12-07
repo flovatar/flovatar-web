@@ -45,10 +45,13 @@ class HomeController extends Controller
         return view('home')->with(['flovatars' => $flovatars, 'templates' => []]);
     }
 
-    /** Site v2 homepage (SITE_V2_MODE): the stage line-up + community wall. */
+    /**
+     * Site v2 homepage (SITE_V2_MODE): the stage line-up + community wall. On the Solana host (App\Support\Chain,
+     * SOLANA_HOME_V2) the same page leads with the Portal; its cache entries are kept apart per chain (Chain::cacheKey).
+     */
     private function v2()
     {
-        $picks = Cache::remember('home-v2-picks-v1', now()->addMinutes(10), fn () => self::v2Picks());
+        $picks = Cache::remember(\App\Support\Chain::cacheKey('home-v2-picks-v1'), now()->addMinutes(10), fn () => self::v2Picks());
         $lineup = self::v2Lineup($picks);
 
         return view('home-v2')->with(['picks' => $picks, 'lineup' => $lineup]);

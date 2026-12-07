@@ -62,8 +62,11 @@ use \App\Http\Controllers\DustTokenController;
 
 // The Portal (one-way Flow -> Solana migration, config/portal.php, docs/PORTAL.md): /portal everywhere it is enabled, and
 // the root of the portal host (e.g. solana.flovatar.com). Registered before 'home' so the host route wins there.
+// With SOLANA_HOME_V2=true (config/solana_site.php) the root of the Solana host is the v2 homepage instead ('home', with
+// the Portal call to action) and the Portal lives at /portal only.
 if (config('portal.enabled')) {
-    if (config('portal.host')) {
+    $portalHomeIsV2 = \App\Support\Chain::solanaHomeV2() && \App\Support\Chain::forHost(config('portal.host')) === \App\Support\Chain::SOLANA;
+    if (config('portal.host') && ! $portalHomeIsV2) {
         Route::domain(config('portal.host'))->get('/', \App\Http\Controllers\PortalController::class)->name('portal.home');
     }
     Route::get('portal', \App\Http\Controllers\PortalController::class)->name('portal');

@@ -63,7 +63,11 @@
     <div class="hv-hero__pitch">
         <p class="hv-umbrella">Your creativity powers the Megaverse. <b>Again.</b></p>
         <div class="hv-hero__ctas">
+@if($hvPortal ?? false)
+            <a class="hv-btn" href="/portal" data-portal-cta="hero">Bring your Flovatars to Solana</a>
+@else
             <a class="hv-btn" href="{{ route('builder') }}">Create your Flovatar</a>
+@endif
             <a class="hv-btn hv-btn--ghost" href="#hv-community">Explore</a>
         </div>
     </div>
