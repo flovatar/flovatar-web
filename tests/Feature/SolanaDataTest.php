@@ -363,4 +363,114 @@ class SolanaDataTest extends TestCase
         $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'sendTransaction', 'params' => []])->assertStatus(400);
         $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'getLatestBlockhash', 'params' => []])->assertOk()->assertJsonPath('result.value.blockhash', 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi');
     }
+
+    // ------------------------------------------------------------------------------------------ builders (F6)
+
+    private const BUILDERS = 'BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS';
+
+    private function builderTables(): void
+    {
+        Schema::table('flovatar_templates', function (Blueprint $t) {
+            $t->integer('series')->default(1);
+            $t->integer('burned')->default(0);
+            $t->integer('max_mintable')->default(0);
+            $t->string('flow_address')->nullable();
+            $t->timestamps();
+        });
+        // the Likee builder's Flow data (dust series / templates version: MySQL-only SQL) is not what these tests check
+        $this->app->bind(\App\Http\Controllers\DustBuilderController::class, fn () => new class
+        {
+            public function __invoke()
+            {
+                return view('builder-dust')->with(['templatesScript' => '/templates/dust.js', 'series' => collect()]);
+            }
+        });
+    }
+
+    private function builderConfig(bool $on, array $extra = []): array
+    {
+        return $extra + ['solana_builders.enabled' => $on, 'solana_builders.program' => self::BUILDERS, 'solana_market.enabled' => false];
+    }
+
+    public function test_builders_off_the_flow_only_note_stays(): void
+    {
+        $this->builderTables();
+        $this->loadRoutes($this->builderConfig(false));
+        foreach (['/builder', '/builder/flobot', '/flobot/builder', '/builder/dust'] as $path) {
+            $html = (string) $this->get('http://'.self::SOL.$path)->assertOk()->getContent();
+            $this->assertStringContainsString('This feature lives on Flow', $html, $path);
+            $this->assertStringNotContainsString('data-sol-page="builder"', $html, $path);
+        }
+        $this->get('http://'.self::SOL.'/dust/claim')->assertNotFound();
+        $this->assertStringNotContainsString('"builders":{', (string) $this->get('http://'.self::SOL.'/flovatars/15')->getContent());
+    }
+
+    public function test_builders_on_the_solana_builders_win_over_the_flow_only_list(): void
+    {
+        $this->builderTables();
+        $this->loadRoutes($this->builderConfig(true));
+        $this->assertSame('sol.builder', $this->routeName('http://'.self::SOL.'/builder'));
+        $this->assertSame('sol.builder.flobot', $this->routeName('http://'.self::SOL.'/builder/flobot'));
+        $this->assertSame('sol.builder.dust', $this->routeName('http://'.self::SOL.'/builder/dust'));
+        $this->assertSame('sol.dust.claim', $this->routeName('http://'.self::SOL.'/dust/claim'));
+        foreach (['/builder' => 'builderData', '/builder/flobot' => 'flobotBuilderData', '/flobot/builder' => 'flobotBuilderData', '/builder/dust' => 'dustBuilderData'] as $path => $component) {
+            $html = (string) $this->get('http://'.self::SOL.$path)->assertOk()->getContent();
+            $this->assertStringNotContainsString('This feature lives on Flow', $html, $path);
+            $this->assertStringContainsString('x-data="'.$component, $html, $path);           // the Flow builder view, reused
+            $this->assertStringContainsString('data-sol-page="builder"', $html, $path);       // + the Solana strip
+            $this->assertStringContainsString('"builders":{"program":"'.self::BUILDERS.'"', $html, $path);
+            $this->assertLessThan(strpos($html, '<body'), (int) strpos($html, 'js/sol-site.js'), $path); // in <head>: mixins before app.js starts Alpine
+            $this->assertStringNotContainsString('api-key', $html, $path);
+        }
+        $dust = (string) $this->get('http://'.self::SOL.'/dust/claim')->assertOk()->getContent();
+        $this->assertStringContainsString('data-sol-page="dust"', $dust);
+        $this->assertStringContainsString('href="https://jup.ag" data-sol-get-dust', $dust);   // market off: Jupiter
+        $this->loadRoutes($this->builderConfig(true, ['solana_market.enabled' => true, 'solana_market.host' => self::SOL]));
+        $this->assertStringContainsString('href="/get-dust" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/dust/claim')->getContent());
+        // the item page passes the attributes the customisations need (name / flags)
+        $this->fakeRpc();
+        $this->assertStringContainsString('"attributes":{', (string) $this->get('http://'.self::SOL.'/flovatars/15')->getContent());
+    }
+
+    public function test_builders_on_the_flow_host_is_unchanged(): void
+    {
+        $this->builderTables();
+        $this->loadRoutes($this->builderConfig(false));
+        $before = (string) $this->get('http://'.self::FLOW.'/builder')->assertOk()->getContent();
+        $this->loadRoutes($this->builderConfig(true));
+        $this->assertSame('builder', $this->routeName('http://'.self::FLOW.'/builder'));
+        $after = (string) $this->get('http://'.self::FLOW.'/builder')->assertOk()->getContent();
+        $strip = fn ($h) => preg_replace('/name="csrf-token" content="[^"]*"|_token" value="[^"]*"|nonce="[^"]*"/', '', $h);
+        $this->assertSame($strip($before), $strip($after));
+        $this->assertStringNotContainsString('SOL_SITE', $after);
+        $this->get('http://'.self::FLOW.'/dust/claim')->assertNotFound();
+    }
+
+    public function test_relay_allows_the_builders_and_tcmp_only_when_their_flags_are_on(): void
+    {
+        $w = json_decode((string) file_get_contents(base_path('tests/Fixtures/sol-builders-relay.json')), true)['wires'];
+        $this->fakeRpc();
+        $send = fn (string $wire) => $this->postJson('http://'.self::SOL.'/sol/api/send', ['tx' => $wire]);
+
+        $this->loadRoutes($this->builderConfig(false));
+        foreach (['mint_likee', 'claim_drip', 'set_name', 'tcmp'] as $n) {
+            $send($w[$n])->assertStatus(422)->assertJsonFragment(['error' => 'refused: instruction outside the allowed programs']);
+        }
+        $send($this->fx['transactions']['gift']['wire'])->assertOk();
+
+        $this->loadRoutes($this->builderConfig(true));
+        foreach (['mint_likee', 'claim_drip', 'set_name'] as $n) {
+            $send($w[$n])->assertOk()->assertJsonStructure(['signature']);   // builders + Token-2022 / ATA helpers
+        }
+        // helpers alone (an ATA create, no builders / flovatar / mpl-core instruction) are not relayed
+        $send($w['ata_only'])->assertStatus(422)->assertJsonFragment(['error' => 'refused: no allowed instruction']);
+        $send($w['tcmp'])->assertStatus(422);
+
+        $this->loadRoutes($this->builderConfig(false, ['solana_market.enabled' => true, 'solana_market.host' => self::SOL]));
+        $send($w['tcmp'])->assertOk()->assertJsonStructure(['signature']);   // market on: Tensor TCMP
+        $send($w['mint_likee'])->assertStatus(422);
+        [$main, $helpers] = \App\Http\Controllers\Solana\ApiController::relayPrograms();
+        $this->assertContains('TCMPhJdwDryooaGtiocG1u3xcYbRpiJzb283XfCZsDp', $main);
+        $this->assertSame([], $helpers);
+    }
 }

@@ -16,6 +16,12 @@ class SolSite
         return (bool) config('solana_chain.enabled') && Chain::solanaSiteConfigured();
     }
 
+    /** Builders on the Solana site (config/solana_builders.php): needs the data pages too. */
+    public static function buildersEnabled(): bool
+    {
+        return self::enabled() && (bool) config('solana_builders.enabled') && (string) config('solana_builders.program') !== '';
+    }
+
     /** Register routes/solana-site.php on every Solana host (called from routes/web.php before the Flow routes). */
     public static function routes(string $file): void
     {
@@ -56,6 +62,12 @@ class SolSite
             'api' => '/sol/api',
             'artHost' => Art::host(),
             'explorer' => 'https://explorer.solana.com/{type}/{id}'.(config('solana_chain.cluster') === 'mainnet-beta' ? '' : '?cluster='.config('solana_chain.cluster')),
+            // builders (SOLANA_BUILDERS): null = off; the page script then installs no builder mixin
+            'builders' => self::buildersEnabled() ? [
+                'program' => (string) config('solana_builders.program'),
+                'likeeSeries' => (array) config('solana_builders.likee_series'),
+                'getDust' => \App\Http\Controllers\Solana\BuilderController::getDustUrl(),
+            ] : null,
         ];
     }
 

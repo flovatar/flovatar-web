@@ -72,6 +72,18 @@ class SolanaMarketTest extends TestCase
         }
     }
 
+    public function test_market_routes_win_over_the_flow_only_list(): void
+    {
+        // host-bound + sol-market.* names: even with /market on the Flow-only list the Solana market answers; the Flow
+        // storefront /marketplace keeps the "lives on Flow" note
+        $only = ['solana_site.hosts' => [self::HOST], 'solana_site.flow_only' => ['market', 'market/*', 'get-dust', 'marketplace', 'marketplace/*']];
+        $this->loadRoutes(['solana_market.enabled' => true, 'solana_market.host' => self::HOST] + $only);
+        foreach (['/market', '/market/me', '/market/activity', '/get-dust'] as $path) {
+            $this->assertStringNotContainsString('This feature lives on Flow', (string) $this->get('http://'.self::HOST.$path)->assertOk()->getContent(), $path);
+        }
+        $this->assertStringContainsString('This feature lives on Flow', (string) $this->get('http://'.self::HOST.'/marketplace')->getContent());
+    }
+
     public function test_list_state_decoder_on_real_devnet_bytes(): void
     {
         $l = MarketDecoder::listState($this->fx['listState']['address'], base64_decode($this->fx['listState']['data']));

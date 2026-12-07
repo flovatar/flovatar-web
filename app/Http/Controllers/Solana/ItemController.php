@@ -88,6 +88,7 @@ class ItemController extends Controller
                     'kind' => $kind, 'flowId' => $id, 'address' => $item['address'], 'owner' => $item['owner'],
                     'series' => $item['series'] ?? 1, 'slots' => $item['slots'], 'templateId' => $item['template_id'],
                     'wornBy' => $item['worn_by'] ?? null, 'listed' => (bool) ($item['listing'] ?? null),
+                    'attributes' => SolSite::buildersEnabled() ? (array) ($item['attributes'] ?? []) : null,
                 ] : null,
             ]),
         ];

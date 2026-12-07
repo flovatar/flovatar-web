@@ -12,6 +12,8 @@ use InvalidArgumentException;
  * allowed programs (flovatar program: equip/unequip; mpl-core: gift = TransferV1) or ComputeBudget, with at least one
  * non-ComputeBudget instruction, and whose signatures verify over the message. Same rules as
  * App\Services\SolanaIslands\TxGuard, for a list of programs. The server adds no signature (the user pays the fee).
+ * `$helpers` = programs allowed next to them that never count as the transaction's purpose (Token-2022 / Associated
+ * Token: the ĐUST account create + burn of the builders); a tx of helpers + ComputeBudget only is refused.
  */
 class TxGuard
 {
@@ -34,8 +36,8 @@ class TxGuard
     }
 
     /** @return array{payer: string, signatures: string[], version: string, programs: string[], keys: string[]} */
-    /** @param array<string> $programs */
-    public static function check(string $wire, array $programs): array
+    /** @param array<string> $programs @param array<string> $helpers */
+    public static function check(string $wire, array $programs, array $helpers = []): array
     {
         if (strlen($wire) < 66 || strlen($wire) > 1232) {
             throw new InvalidArgumentException('transaction size');
@@ -80,7 +82,9 @@ class TxGuard
             throw new InvalidArgumentException('instruction count');
         }
         $cb = Decoder::b58decode(self::COMPUTE_BUDGET);
-        $allowed = array_merge(array_map(fn ($p) => Decoder::b58decode($p), $programs), [$cb]);
+        $main = array_map(fn ($p) => Decoder::b58decode($p), array_values(array_filter($programs, 'strlen')));
+        $help = array_map(fn ($p) => Decoder::b58decode($p), array_values(array_filter($helpers, 'strlen')));
+        $allowed = array_merge($main, $help, [$cb]);
         $programs = [];
         $ours = 0;
         for ($i = 0; $i < $nix; $i++) {
@@ -88,7 +92,7 @@ class TxGuard
             if (! isset($keys[$pi]) || ! in_array($keys[$pi], $allowed, true)) {
                 throw new InvalidArgumentException('instruction outside the allowed programs');
             }
-            $ours += $keys[$pi] !== $cb ? 1 : 0;
+            $ours += in_array($keys[$pi], $main, true) ? 1 : 0;
             $programs[] = Decoder::b58encode($keys[$pi]);
             $na = self::shortvec($message, $m);
             $m += $na;

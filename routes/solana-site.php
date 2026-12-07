@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Solana\ApiController;
+use App\Http\Controllers\Solana\BuilderController;
 use App\Http\Controllers\Solana\CollectionController;
 use App\Http\Controllers\Solana\ItemController;
 use App\Http\Controllers\Solana\ShowroomController;
@@ -28,6 +29,16 @@ Route::get('sol/image/flovatar/{id}.svg', [ItemController::class, 'flovatarSvg']
 // base58 only: a Flow address or a name on this host still reaches the Flow collection routes
 Route::get('collection/{address}', [CollectionController::class, 'show'])->where('address', $b58)->name('sol.collection');
 Route::get('my-collection', [CollectionController::class, 'mine'])->name('sol.my-collection');
+
+// Builders (SOLANA_BUILDERS, config/solana_builders.php): sol.* names win over the Flow-only list (config/solana_site.php)
+if (\App\Chain\Solana\SolSite::buildersEnabled()) {
+    Route::get('builder', [BuilderController::class, 'flovatar'])->name('sol.builder');
+    Route::get('builder/flobot', [BuilderController::class, 'flobot'])->name('sol.builder.flobot');
+    Route::get('flobot/builder', [BuilderController::class, 'flobot'])->name('sol.flobot.builder');
+    Route::get('builder/dust', [BuilderController::class, 'likee'])->name('sol.builder.dust');
+    Route::get('builder/dust/{series}', [BuilderController::class, 'likee'])->whereNumber('series')->name('sol.builder.dust.series');
+    Route::get('dust/claim', [BuilderController::class, 'dust'])->name('sol.dust.claim');
+}
 
 Route::prefix('sol/api')->middleware('throttle:240,1')->group(function () use ($b58) {
     Route::get('showroom', [ShowroomController::class, 'api'])->name('sol.api.showroom');

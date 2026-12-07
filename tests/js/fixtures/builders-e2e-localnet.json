@@ -1,0 +1,1016 @@
+{
+  "cluster": "localnet",
+  "program": "BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS",
+  "programData": "CvM5khHeQHpKqZJqhoefeC9NWkf2b5FD5fx9xEiuHvcm",
+  "upgradeAuthority": "GR9uhyR8ohS7Xz7B3AZhrdUCtqxCGAAZiQsRULX6bkdh",
+  "config": "ANRgCbvwquMm1STUi3H9USHeAfDpvCShEctPhMUx3WJg",
+  "builders": "8LdbcyZS7jYec3HztohpUAsuNDjkCEQARgPfDjfxzUuS",
+  "rarityMap": "7tdPbrPUEaTyS5XshpGuGfydqgo8VEwY9ZHJhW2cYLkp",
+  "categoryMap": "2GLjvWNp2ycvLSCkXRFy8YbuhzxB3VXG4AVhcqmw5hnN",
+  "claimAuthority": "FvRo8KJrpadxJZxrTompcL2Nd9pmjH1XLLghnwHFdbam",
+  "portalAuthority": "E3YupGaPZfVrwib5giCG78n9mocaKRjon2mT9xoTLZAw",
+  "dustMint": "7NYN35ndUGW9XszE8khHCz2SSHUoC9qgvo19iD1x4Egr",
+  "dustVault": "EoZd93rkvdYJDR9wSDo3FJqXeqGG1PpXvDNBEjShUZE7",
+  "dripVault": "3guyDVaGrAtpNktq8XuuuTmaxSfnoWZQMXoccztbWWcg",
+  "treasury": "GR9uhyR8ohS7Xz7B3AZhrdUCtqxCGAAZiQsRULX6bkdh",
+  "collections": {
+    "1": "Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3",
+    "2": "QZKfy1KmhjzYaZh6DQRNgTRJzwMY6u8FSXZCuZjbkZz",
+    "3": "2gSh6Zi5pF5h8NosMHb1AMHcnF4BgsRrrcnBYAnr347r",
+    "4": "81RQJxbTJ22YXS4Lccf8LCjszNoPxnwpJt34DZwHhT9p",
+    "5": "4t9URb27vYwei37MF2CDNf3HsChKe1xwCNx9tmHsZGb2"
+  },
+  "likeeSeries1": "J9cVH8M5Xjx2ch1PP2ts5yG3a3vbYHjRmxuWa9gBvR8F",
+  "packSale1": "2KLYSz8nA9258LjfjVuM2LKU3RGPerCfaNBtajDozmRD",
+  "nextIds": {
+    "flovatar": "6722",
+    "flobot": "615",
+    "likee": "808"
+  },
+  "pauseFlags": 0,
+  "registriesLocked": 62,
+  "rarityMapSha256": "37ef0df1e9f3cef5cf3a9c9c4dbfddc1b454602e7ed14edf405eddef7d26f863",
+  "smoke": {
+    "flovatar": "6721 A5rXHuDktA9bSVtxyiGn9vNnjvHexbNNzoGjAkX87Se4",
+    "flobot": "614 FiJVR14Y7b8s4j5FqqYgK4tqvSA2vRtd3T9b5jwdt5Xn",
+    "likee": "807 6AvMZgpjG52mH4QeGovJxq7CdZQQ7PMdrLiJPxkf5qfp",
+    "drip": "3423.77568000 ĐUST",
+    "pack": "18192257 3vrxVJAhMuBMKbT8hV9G19XDTxxp2gBbDuvR5tSMhakZ"
+  },
+  "spentSol": 0.6924624,
+  "rows": [
+    {
+      "step": "initialize",
+      "sig": "NxdtrGAA7YsoJNKVszsb18cUdpfoLBuUBjff8w4JihzbVecj2V2d9tVcjMoaYNacW7zX5zCBXKnzF1C4Pxcz32F",
+      "size": 537,
+      "fee": 5000,
+      "cu": 29533
+    },
+    {
+      "step": "create_collections",
+      "sig": "5cXBqyQdLGeLnBvvdFANBCkoAv8G4mNHLtRBfBfFxTjxcNa2V6QbQuoNW4MmXzNYN1iwSrJodeUVWtsuSNqwxVe1",
+      "size": 379,
+      "fee": 5000,
+      "cu": 45479
+    },
+    {
+      "step": "create_kind_collection 3",
+      "sig": "66icByuPiJidcxzGuKEWQvpFVTtn9SwdfnU5rHui8aajAG6uGV4XAQmV5s6rDdp6VrK1JHrwAyoxwzSDfo4hmGhN",
+      "size": 376,
+      "fee": 5000,
+      "cu": 28835
+    },
+    {
+      "step": "create_kind_collection 4",
+      "sig": "3NbKEGUjzRJV4bZYfm7ZN9kaw2UwS6ny7EHAL8k7GfpiPei2MiH6tJnoEvQ7eBBdJDfALxQRE6CsK3QxjA8CjEBE",
+      "size": 375,
+      "fee": 5000,
+      "cu": 25862
+    },
+    {
+      "step": "create_kind_collection 5",
+      "sig": "44ds7gZWcTnVGn4V7sURppy2g26KbhavtS3Jz8CprKzK6mtjt4Au6xmdmXJ2ihBZFifktHbE9qJLKNbv9MbuoAPR",
+      "size": 374,
+      "fee": 5000,
+      "cu": 25858
+    },
+    {
+      "step": "ĐUST mint + vaults (500M, revoked)",
+      "sig": "4aH7zZ9potVNi3AAxF8WC2rg5ZGEnZ1X22hsZGDxv6FkKEei3AntuFs5mjRVbvNXpKeT7pxNfb562cX4rHrxboWP",
+      "size": 667,
+      "fee": 10000,
+      "cu": 57272
+    },
+    {
+      "step": "set_portal_authority",
+      "sig": "5PhnDnRqncscATvLQdnJZ9KWF1sjNXYdRs9EpEnfjypgmH1cJcijB9kq2p9JESaySesMwS1L61MUBB1Yk4MmXosJ",
+      "size": 245,
+      "fee": 5000,
+      "cu": 6409
+    },
+    {
+      "step": "set_paused(false)",
+      "sig": "4JeYvFMNnP6ZNq9K9EKBnasSHgqDUGJ3Krn8w6J1XJjeULBCtyRgfJ3skf3D6RnYCXERKarcjiwwepbYA8zp6qpJ",
+      "size": 214,
+      "fee": 5000,
+      "cu": 6332
+    },
+    {
+      "step": "write_categories 0..400",
+      "sig": "5t8WeYeLjUYQahw4G8E9yqxJ6Fia2SnQ4M9QEhoEJ9iQhqtyYrVv7b1nrutpXtYimyugL1DQejPbHtX1gGcZy6Bh",
+      "size": 1090,
+      "fee": 5000,
+      "cu": 21174
+    },
+    {
+      "step": "write_categories 400..800",
+      "sig": "3gZoeo14RtDqik3MNaZNLYG3kqQm8SV9vNWEmY5KdWvs2vmKsVxVNY5U3RkQS7FUdDyvqANd7Y9tguyujqszTxLU",
+      "size": 1090,
+      "fee": 5000,
+      "cu": 15847
+    },
+    {
+      "step": "write_categories 800..917",
+      "sig": "5dnKAkqJ9dNwT8b3rmcPdQRWtfzKM2a1Y3wRRTDsTgdsafFffgZ3PUt9zhcuH2sY1Y8Zt64NfSet9CGG4YUB9jPX",
+      "size": 524,
+      "fee": 5000,
+      "cu": 10780
+    },
+    {
+      "step": "write_rarities 0..800",
+      "sig": "2xvmPcjBZ88wchPRUurUq52tgmunDygosSPny7e8tTC6m8m7eMm1rSoEVFN2nRxF1TDnujxV8fDUXddQ9e4CfemM",
+      "size": 1090,
+      "fee": 5000,
+      "cu": 20354
+    },
+    {
+      "step": "write_rarities 800..917",
+      "sig": "4FMDA4uUsLGuwvvQw2Qob6X4YfQxvqHTsoxXvbCs9a4Vmj4WxWQBpNLzgdwCi1VKa5hC7ZMumDNhx8RmMPPhXBhZ",
+      "size": 439,
+      "fee": 5000,
+      "cu": 10134
+    },
+    {
+      "step": "init_builders",
+      "sig": "221HcenbUBSQU3KHRZCXr5LRqxjNgavEa3x7YgneqKj2A2SYcZUyABSqrdvMp7zvEW5TuLGouMeuKFwMrTp8gH4r",
+      "size": 304,
+      "fee": 5000,
+      "cu": 13822
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#0",
+      "sig": "2uuzS1W14LFSGizA7DYbAsSu8BiiXWiZML1dh2hPX9zT1j2shipuqz5EPVFPiugDJNcA5VB8cDANgibihDCtGCcm",
+      "size": 325,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 0..105",
+      "sig": "2TSoCU3Q8FFhV19eZLvCAe1c2wmXnv7zse3jdKHjVy7HyToa2V9bLfNVRWCHFHTKpqHvzbfHLKFtTVbD584AgGMV",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 105..210",
+      "sig": "45TBFZHqcw6wrq8mFZk5CfMjjporL84UE5uBifdvqWP2tc9cvcXxPjzrdgyy3XRJQsVFYd8ftMs8nGUuouTdW3bC",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 210..315",
+      "sig": "4hwT6B5wvSsPzH3Dr5M4QMa7tRB2phZcXdXP6LxqCyqBin3odFDZpPb5j5hdtc3CHw9eiShczQaYaTTWnB2Ek5nW",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 315..420",
+      "sig": "5XPhbyV8bSfctJ8LpFCCfwMQ8ZSu7PdYDxbmhjymPBghJiUNXTmefmHhivocjzH6rUJQNikxD7Co4ZwiyYnJc9oL",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 420..525",
+      "sig": "Nawqu2UqUSKvoEYDrpjW1iCejYgzYuRcYhjt9wsQzTd6tgFU69vfogGVaApXqi87sTaAqHTDY8uwB6MFcDngSZY",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 525..630",
+      "sig": "67KpcnEVK4RsGzRk32qxGcgybLr7ASdbon1ZuPWYyXy9MVbozzCanjj7YyW2xkEzFNEwWQpX1oLsBKmntcYqtFoA",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 630..735",
+      "sig": "4hx8534oJ5LmaNb7Ry5T3jjVWMFLndpc1DBvfcEWj37mxd718Y6zwVd5WDfeyM3G9Svp15rZQVojtqw8Df3nq4Gc",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 735..840",
+      "sig": "5aro7f6rjsN54g6fP2AGYyp7gCbGyejikFHTr71SHVYHzqwCs8pZGtTBaXPUspdzo62A5SPnmbPCqsTMPJdU1Qe1",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 840..945",
+      "sig": "37NhU5CCPSfeFsm9spQqGgfybP61eXrTmZHL8Ruxu2G5ecAHtVCTKQyNuXm7U6CmxvyWXYSDKKqwVBWyXm1Lm3Co",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 945..1050",
+      "sig": "4BPnfNjmPboKjMzahuezeEtAnNBXRNwn1u7MwdoRHQ7K8QkvmVojfkvtMx26r1yqdQRavE1zEdEib6WKUxwa5Dxv",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 1050..1155",
+      "sig": "4raKsWktPSGeB5Jfyqe5Lkf58qRjsF72ohngmGWv9XXrirL5phw7UEmwZpd5kQeiDEpjs9LttMM8Cr5KEBgdccY1",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#0 1155..1200",
+      "sig": "4bfXyqW7VBcmVrnSkJe2BA9aEdmb6vKoQADnkPXpFbUyWdNjALriv2eBcDioJTonUYbgwrugd714nYa8Ra5vV2Ld",
+      "size": 681,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#1",
+      "sig": "5ZxHZjPMAh8dHK7kJUJTTpPuJag3kmBepeCH4hESUhdGEpbQPpCTxKNHqdeovPLs6RarTD3BhNKKBa62xAChpiHf",
+      "size": 357,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 0..105",
+      "sig": "51aLWbvh5bnCCpfENe82HLuTqk7J9djXFmQ4xXtqkw8RTP3xNwyiy4vAGVshKmEYPtd64aKhZkWoSrhLjFkYcnXS",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 105..210",
+      "sig": "3dVxpuEzeRFWDgvvbKT4gDkWmeVFYCtG2nwbj5ugquWcbWWNyBsLgrNaLxAkvKfFTnzpgBfVdtS1GY36friy86XJ",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 210..315",
+      "sig": "2xgFoMvbRNociRi29vrNRR7d9eQeYRvhMW9huUc2PkHhLjokpLXaoDANq66LVoBpqMi13bCQzHCJgaqw5VB4SJrw",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 315..420",
+      "sig": "4SizPBivaFijCojc1ydwRCYDVGGfh5gyfdYor4AXYruyMdNesGsEkNF3NEGh1yxbdNta451BGWME6QCr8pmZyArq",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 420..525",
+      "sig": "4hntiUyMoggvkPMBK5F21V1piAZoxwyuBeBSAEousBMunxsF5pCnR3LaQMvKyPwHZpFHUvY7gg8pcdVpSC5Xu3cN",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 525..630",
+      "sig": "2ESztL8keXA1vMFF1bLYoY7CcPMrAQr49EqSQqnVgGxEzzrgJKZEfRUqp4tCJm6xaHDJnSPND7F2bbt9r4Cn6jLR",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 630..735",
+      "sig": "Zn84nnCXVtx5CkoCbPZf5KGTtKCxCH8X9GHaUuWCiPrmESUVwDBURkq5aKRdoaQ9ka8VjrDRSmoiYsoHdVfG6Ed",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 735..840",
+      "sig": "5aJoG7bki6ZZTjrUUn6w6chbZJRTfn3sizM9Zz9Cbrw7yDtXWaNbrSqBXHyRk7FfM3XnHzWPyac5izDkjdG9CRcT",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 840..945",
+      "sig": "2F5qGWbmUqwKhux23oHRX5XQmLyBCtz2TwYWKAPfxA5Nvp7FEMhh3jZSYzFcU8G9WPHjgMyg9rKLrswhZR37SvPQ",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 945..1050",
+      "sig": "4dtwmuPFyPxLttK5uVCVoJL8eso7UXF4ZrjnA6ZpgUFc6RACsBobyafMuyWm3n1Sv68z7pgQtru6beobj9utRo1U",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 1050..1155",
+      "sig": "5J5SymeMrWAqqfZA8Ns94sdQZUQcE82UGDHHfRy2ivuSNtdnpDJXsFZUqueCNSY97aBThaCYdy8ZoPtH2Rqoe8J9",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#1 1155..1200",
+      "sig": "2EEnBeNhoUKnu1Ey22kmbPBZ1QbLrPcvTwLpdyc5HKTsZxsAvDXe2NPq8NRnJt7k26TH3oGryEAn8jwu6n9NyGmk",
+      "size": 681,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#2",
+      "sig": "gU6Zhw9fVSUcfK2PY1EPzZBEExW3fFjUt3WNEWvsS1BgsBWwy28dMjfXBuWiNyJiBAst9fXD6TwJHA4j815Vod1",
+      "size": 357,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 0..105",
+      "sig": "Up2kzRWQKc3C3JEpdpTeVvmL9RsZeePB4ztZfkfrPEDxZCbHeevyyWtypqhepHZQjbPWjTKtYtEU7qnGhMFM6wW",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 105..210",
+      "sig": "nCp6aMsJXPd76LWZN8JgTqJuZYCStFe3SLVBGXE19JUFQVpAuut14gVHvMVxwmZ1PiPL9Z3kCHHPk69xKizo4Kf",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 210..315",
+      "sig": "2SHH5u9ZoJYNoi75h7FbmusKMWrqk612z3RiRDavcsva9mmTCYb1FZ8CfsW6vFmK9bL84wMioZ6auVucheLdHnb",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 315..420",
+      "sig": "42caWpgneLSR8NzzWCDM3BmxiB3KhkYowC4bWrfdi1bP96gCzVycsKhquZ3DdK93oXYFAXRfAuEF9Zry62BwgwNt",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 420..525",
+      "sig": "3fguScFwLju7Gd7o8GB1g6PZskHSLvbCJpgLHdwiLomJvLeLnzCFQJR8JA5AXEtdARYWDvKrQxznkc2xHKQfG45R",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 525..630",
+      "sig": "4sDpXhF6RP6CAdyepWvRG2pfGV4JcxSPds6WaKXR5JnQJpEfTRv44jwbej3TKA4MRJAGUe9d8x7gqsYnhgwPEwoM",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 630..735",
+      "sig": "3yK9VxChUN7mVLmBb1XhVVD6Mq7P1o52DyNnEin4x9PanuFQHGAfJRGWDa7xLyxMa9nvkY8MTnjwxksk8pP9jNTd",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 735..840",
+      "sig": "5TU6FAwGgoW54PYokUQDP5YnW1hDmDUJ45DSHMznmuw5th2Zr83Dxb1T1DKemEA8SKVg6rBHNY9ZR2DBpfE2fjEG",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 840..945",
+      "sig": "jmi2KicUDFKRU4eQR87XHfrXGpgySPAJTjjUM2WN3734c94roaWb36wCXnUKgGJeXhx6WYE22mzDbmhRxp7Lor1",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 945..1050",
+      "sig": "5ij7ZECNWSFXEwVNaNiWbNAWToK76vzHWrvsqEdQeGZdfvvaNCgWEfXK1s1nGPrLod3KnccHXm2THtYgPbNHwmpa",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 1050..1155",
+      "sig": "4ytx9krcmLkq8R3dK3wDzVQvz7ukANQgqAVBcoEXLzdgXT6v59pfhNCCC1Dhjmb9LVtxUfctuBToPP8CwAsoXiQ2",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#2 1155..1200",
+      "sig": "36fPaMwGEtqQ6RC9ptptNeDEdAoQi8EgGeHPGV2zFLZqJD2Cfg79MAgnEEfvWU4qUHmMaRBcFWSo7AYz8ikDCWDX",
+      "size": 681,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#3",
+      "sig": "3QQs1iyPPG6b9onNJMSxK7oMCrocrm6emDExzyd9ruape9RXDRu6qw6Ad36YPmZFagYcY22vRHonf2xPDRr8N8Ct",
+      "size": 357,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 0..105",
+      "sig": "42b3tBhimVFU2MmXJAK41zhJB3MjLX5KgpUpfS3kwbA2R1dgs9B28e81gUJcGR4jpeZCzBgcGXRJ6urFeBj2gXic",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 105..210",
+      "sig": "3JAGhhUQrNdwZN8RhMpeKnYWPH79TNAoo9CdSTxc1Samfu1yr8XuGwtkSWY2HTxVfmVneTpkWJ1TbxutAyyDz6Ye",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 210..315",
+      "sig": "454kp7PGR8yRsHQXBRrTYCFF8tu8LqTgwtSJJNoS8MPPQCjuBk85DtZQ1g8ktnYA5uJA3yHUoLjhGCxobDsJJp7S",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 315..420",
+      "sig": "4fiU1imDSe3MARjA6xXgvu2MqdjCefksVLXtmMTsnyviy8SoSeahJFbi7NW4oNan6mEkQHg3bjnWfrYFcGTjTbvJ",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 420..525",
+      "sig": "43jgsLedKoiJM2jjCUJAbaQQZhUdo1esLv73d6NKgPHYqj8dd9pLwgAoeVhFRLsdxD4t9ga5RbrnpQoiyZfodbXt",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 525..630",
+      "sig": "w9MDf4aPizQMmWvT1DugRv8bQS4Fc6Lf1Bh8DsLD7kdqzgvBwmnmD6k4GRg2CrYgHhD63qzGJe8Q87fwg1Kg4WG",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 630..735",
+      "sig": "VR3BeSab1YuQbMiizEbBZwTnXrftNMQ9NYsZ512XEZQhAKJsy4aWq2DwWhLvxWZLUAy5SHxXk8tbTbHKEY5nApz",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 735..840",
+      "sig": "2xANzfm9fa8Hu7S3wewD7gFiQn61dLPUC3V8mPpWebdkwMKpHnHokvWjNTQowBfAhrmqdFY33Z5z7HKUP1Y6wEEh",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 840..945",
+      "sig": "57XsRCFM6byJvUbTeBS9K7dUXsKbvFPPg3HzTtxi76UupavsDum4dr7Pm1wUmJcjfmpmbU58d6DrU35WZwkAMQtv",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 945..1050",
+      "sig": "5E5TF738MDwYEBgMNEbWJBdWYm3GRvvQZAutpmf1nJAQYQatApH8XTzBT6ULxGC6nXuSYjQVEhAkAEbn9stfjiJN",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 1050..1155",
+      "sig": "5SDQA8ASNV9W1BTbkqeTpMLMdcXt7aVPZUKFakKCcZcw3KCvabkDDnbP5aXZ4iBctwDD2KexGNL1Ebm4MXfowFse",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#3 1155..1200",
+      "sig": "4jBgBvD9fqduy2TpnMQMZxP3rWJ3VzaL5k1jLsTmm29CrEcakiEkfTJmvvVXGSLZdBGUSYtHSNJavY2xLDyc58tm",
+      "size": 681,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#4",
+      "sig": "pSvSNcUZfATWrpVpg73T217hMThcvwJXdYaD7cBnrdBuCwEbU9wotr8zQpVuXVyX9oV6Pjm8qcc4EnFhbb8Lahi",
+      "size": 357,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 0..105",
+      "sig": "3xioeDJoEmsSMpC7wco2dbs2aRDMuZTVrwWvhXoUsPCXXpAh16h3YrECEorneTbhcuUbFY2QZwbkiHkMgAuYjFFb",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 105..210",
+      "sig": "4JT3qSaaFtvfgVKgE4cdyEd2LjLHVnx4Z47KPPXAK2Shp6SQrq4NLmUVndWLwjECFEBTNkG3RGyYfbRKhsHWBGYD",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 210..315",
+      "sig": "4agcRgHQZvC4o7fqHVQGAnEq2t43Dd5PmaCu7pfpacdb6Ki4mfBnWagGiRwggHcyDF3PNyhw31FKALaEJ1NakZ65",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 315..420",
+      "sig": "5LMvuoEFdWvbkyuTRQ2pW3RMydGFxdQuKA5u68hBUrXQpqosfQ2kcQJdi1wwsnocbFswquZykts7X5hgDk7h1CeV",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 420..525",
+      "sig": "4GzmdM7BPUwYDBWZ4L3B2k2tg6GPQG94EwpXzR8sw3Hd6EXfiLnmfNTioRaAei4Prh41wC23zs5cm1XbG9Dvg97g",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 525..630",
+      "sig": "2jUTmTYzHs7e2uhPqDnvuTDAhKJjMsNNvPRJwD6GfzxsMz6dPhKbVN7TgmUtmuZ28SzP3wy8mXE5bh7cj8CZZFiY",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 630..735",
+      "sig": "62Z8wqQCfMpXoqbhi4xSXtXpKjgdgngjSxi5vDR6dbsSEmXWrvvGG4DoE2ke6XsBuLnkKUFqTongPe7Pm2SuLLB3",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 735..840",
+      "sig": "5LzgfSAEGayHa8C5ULapPF4JDsV1PJCgSzWbmSWALVvXZgjGTqmTFCKTBv4a4XigNdpLcHPDjUcztq38DQtQ57RG",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 840..945",
+      "sig": "58gHFtJjcqLhV98U6uMAumkNDuTzAGGyoqjy7sDX4NQo8c2NwbuXyGXcANDMr8Cx9YSAhgRE92dSFmKp49GGE6iv",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 945..1050",
+      "sig": "3BmVnYnNX6mtE3EzcsRAiAwmcmeHFkEUmbNFF4K4phCH9o5vDmeQ4PumJKeU6G7rMY5v2ZugBK9HpZtViL3BwytA",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 1050..1155",
+      "sig": "2bHscKtJNmTof9LpeXh6NZUSqiEpSAYqsi9wLS3nhjcu5rsmrroVUXYTBmmVzwCTcoG5uQmbocaFouSZhrf37DQB",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#4 1155..1200",
+      "sig": "3Pj7ZbttPFZJKHCbqprjuA1Q1x5KpXUbpWWQSQvk6qKUAkdm2Rw2if2Ck2STYMbKe8agV3RarMWaFNVvq5R3uyq1",
+      "size": 681,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "init_registry_chunk flovatar_combo#5",
+      "sig": "SoTxrLn4V3rBtEsThDFXsFGvcsBsUif8BN75ZiuSeUQNMwUs38LUEyz4CnLeUEyJC6B7krXYA9mYZaa769upHDu",
+      "size": 357,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 0..105",
+      "sig": "3aFyFDoq9yRb6pobtaf9W2fwCBTPgwGfb7cHydLDonaECN49KwoLusSh7oqytBjqPktH1JwnwWTLPXtceTTWQAPa",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 105..210",
+      "sig": "2FQmvnYRpMDBHWnG77TpcxRtvnvGniSLzPrT3gY8uWrtKYX6aPHuCnLgqd9Hm4h5jsznH2rVv59WzZjqbivduKMq",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 210..315",
+      "sig": "4ExeqL1WpTXWRfW571YM6uct5KMMuWaKm7jJB37ZdG4AzPa8s2QACNLTtTtmtTVxbPPGBkxFL5SmLx343NvDw5bs",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 315..420",
+      "sig": "5625eJ6N148mjGR13YvGeMyB4SuC53PGfCTesT9EzhhTVnZBrwXWE5LSG89ZqGHW6ooJ8nHCUYDor98QCwNCVsSh",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 420..525",
+      "sig": "2ndjNorwcFUa6FZqYDdfzrQPRfCKvEGmMEjAQJfS9Kh8XGFEZ6cBp2L2RApJjBpjHAxPoGKdmEzuU7xXBPJcXZoQ",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 525..630",
+      "sig": "2YUcBxpK3JDWKrcMew4JmEs2D3y79eTfJj9wDktJkcPqxQNgWKnDaUSi8qaDieBg1PWo9pLn8M8eBjRGHExvqjy6",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_combo#5 630..717",
+      "sig": "4ap9FYeof9g7DRdQ1aukdpVHA5inWRMzPKiQnpTD1MKFbhXHjJG7QVxiTA7e5hEjG5eBaqVXdC4azuZ27S6CzbFW",
+      "size": 1017,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "lock registry flovatar_combo",
+      "sig": "2SbAfJoou7kjJzrCkr4vj34Z2Mak33JiCw9eEojBJ2jn8SrCedsj3dZkHbcthGsqkewKkAorHqq32nFRyS7hNGhS",
+      "size": 253,
+      "fee": 5000,
+      "cu": 8125
+    },
+    {
+      "step": "init_registry_chunk flovatar_name#0",
+      "sig": "59EzJmwvVPAMWB3x2hwBvzWn2CEze18ub3zA7oudLFCXS7L6ExxKuTCSREMkzkPLfo3LXMMgNM8rxDLeyhKJ5Jb2",
+      "size": 325,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 0..105",
+      "sig": "5pSY8HGNBUAuP9MQWcvrwM4KqXEkT4USrXu6DETXrPcr1fh5QYQraxtpDhRCAJvjhDenczpr6q4BrVCg5xQuFrxa",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 105..210",
+      "sig": "5qeQf4brnoMM8Q6XtM9UvPsPye9xNGYZXS95RFewhpnCfUfWiH8F9RAZTB1mfFs37arYf3GdiqhZ3zPkgn7Yst86",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 210..315",
+      "sig": "DhZw1gr1Y1TEMsD7JwjGXz41s5YRc2HnyrD1sEQMVsgazWJPmq89u6FzGBPaTuzepuewYFtfdBECsKQ8FtKHWeG",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 315..420",
+      "sig": "2HY8YfLS5Mpcrdgf9vvR7A8sitYEC6DCTk1nAYazhxSt8AfQLJK3YVSa5g3S5g9KZmfeP1YmqrNG6eKMKBpthCEy",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 420..525",
+      "sig": "4SojyKTW4RMTbAQ8bt1FZbpotZw4ZCVXvE5U8hPjJzznUYjnNaZjpGfHpivfRjTVivX7m24immRrMs6RiNJgzNBY",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 525..630",
+      "sig": "jXC1QYvQ3VYJcDcyPAKmcaxgfAC42PGL6WE5MoxPe3kRuWBxNsdTCF8wv8J2vkGcmKVLk2Qi3StvFJ887kppA3m",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flovatar_name#0 630..692",
+      "sig": "58oduu6Yd7FNfrBJnPKXFiwJuDHhdXe1i8qDkyX4xrZFq2WCwZHM6RD2uwTzfrXesYEE9SdwmHCrWG7tvRzHEXtX",
+      "size": 817,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "lock registry flovatar_name",
+      "sig": "4Tw4hux658iy3HpktKi7GixYjVEiSmeT17KXcWEatYTuqRDrdAeeorYmUjDQE8Hi5hzxvsPBqSt5r6MRDUtueWdi",
+      "size": 253,
+      "fee": 5000,
+      "cu": 8125
+    },
+    {
+      "step": "init_registry_chunk flobot_combo#0",
+      "sig": "3Fc1FmC9oRp7pPAkAq4C7cy6gvNsWCuKy7eqo2rX1kpR2p7uzLBQ52VviQsNcaNwBUaGKHE265MscDB3JtSabjuY",
+      "size": 325,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 0..105",
+      "sig": "3HoD9dACJwkcad7nkESpqwypzTJ6K8gpGfSW2da62aF9AMZ4hw4nma4jBEEhKoMnFtmh3x3Fmz3VVTzzXPVnwm3f",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 105..210",
+      "sig": "4cVA9q84WjC5M1SykRQ3ytrJjLgVWf7A3vNPd3sEawC1z8eKx8MFZsDxQXMVQ82wteb8Bkmk11eJqaDUWbaC2doR",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 210..315",
+      "sig": "24R2EU4R41tHzptzCRjcSo6jKoSVBHPUNVGnahLdQhqNarYbekuQS1JTcVdE37G24WmiSjvRm5Rg2jD6GcpQjTHS",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 315..420",
+      "sig": "BpDVkBfEvq9xw97HHpJjJyk6sgUAVyZX2S6pUQsZRMLEGG6uVAnP4W8CTx7G9iRWo6G69aGDkUHmJjxsPNV5N1R",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 420..525",
+      "sig": "5AYEg7KEyFsb72Npz8JcHSUU3ggjxWxYAWQ8BLA5bazz5fnSX3AdPnjEGGfTTVgKtJ2DHUhaJ74C9VWQPVnrHLRw",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry flobot_combo#0 525..609",
+      "sig": "3xidjmJVtfFyfogm57Ex9tgquZfSiWu1V2XvV5W6utMSvcqcAwVg7Rgg3G7wptDTf7a1B9p9Y4uN4yuLYDaarKtL",
+      "size": 993,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "lock registry flobot_combo",
+      "sig": "4gnFouL18MgX4db4zvCGBDx1TGf4fSndZFeqtr5bJRdRvqjpQ5NoTBR8QG1jn4prBVWUN4Jg8RzWchQ8JvSQCJzv",
+      "size": 253,
+      "fee": 5000,
+      "cu": 8125
+    },
+    {
+      "step": "init_registry_chunk likee_combo#0",
+      "sig": "5U6exjPwBhFbL6rSqpqRAgxENjeEsLxDw25UmYFBUab4cN1RyzDkRSh7xueDykDt89YYoE67KzW7LUpYo4UrcDAk",
+      "size": 325,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 0..105",
+      "sig": "5JEZ4VWqFaYDsCnqmVq9Qz4R5yCkw8dLz57q1NCXwUVB4CfXZxsxZgmD9FxddW64Kc6xoCSW4AestKZYHDGKQrY5",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 105..210",
+      "sig": "4KfLieMHTXRv18HXvt8KjU4sAkXDEdmTeBKMv6reiKHyVdLYE7U7CoPhGZSwwPVn5zKKzxTJwva7xnosbzZo4PsB",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 210..315",
+      "sig": "BCNHQKzGT2dZQvZaKQSwQxYi9w9GR3fvZVTjkPWmpds7G3FRyQqhLAA5epo1Pvy7zq2JUyG45fEwufGioiwYCMc",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 315..420",
+      "sig": "ziZXjY7PeC5V4gApuvjcDeSoA6icZHKfygm8Cxjq7TFkRuQPrq456SMoG7kAAZqHW5QuR8AUxFbE9grMuQyKgDc",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 420..525",
+      "sig": "3di6NyJyLT6fovKz331f8Poxt6494ib7mLHGpkUE4C9ktgmn5sUhHESoDkD3Ed5MAfV1N1cpfD4FK74vz6yzgzCc",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 525..630",
+      "sig": "E2UyrCns3zy4D9LVJPaZcPxuXW6cLaybu1QhxXRnS5zZvgCcF95jfJMLnn4j3MG8fz9rxT7XheorqRRifTy4JZp",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 630..735",
+      "sig": "41PGeAVvJ8pY4gCcQguVgAfEFmPQPPfvZHiNG7wZJzeUxSZUmD2r82Evw7XdmGfF7DHKWJkv2mQiHVfV3KNNQjMF",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_combo#0 735..806",
+      "sig": "3HmfJwgd7oMEjGSjnJDBZihGnvG9CgXvgN1J9dNv9uLurAaJmKQwQS75ZbDbVz8gsXW3wAMrpMaZTxkeKRZatd9d",
+      "size": 889,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "lock registry likee_combo",
+      "sig": "2r7JrFDshsRtKXhZn9NMR9WaAmvRVxxUadRAMZNM5QEUx8kNcfeAx1PaYv2qRLGpbxzcYVFMyLt4pqHi8rs9ctbu",
+      "size": 253,
+      "fee": 5000,
+      "cu": 8125
+    },
+    {
+      "step": "init_registry_chunk likee_name#0",
+      "sig": "5BcXyShG7qK1s7mxXzyT6XHoqM2HgGUuXuBhFFfWmQSZ5ciumyfKoJGA7QgxjrBWnmJVkUaaKB9YYxHvztbDMY2D",
+      "size": 325,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_name#0 0..105",
+      "sig": "5DjKEMvDbosEhuW4UEgUngNtxK6z4Ewgj2ZxKA5qFZkrPH3zWAGVYpFhCawWZoY1cvjWWypYTsSVU6KESWJeH7zU",
+      "size": 1161,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "append_registry likee_name#0 105..110",
+      "sig": "4QKxfG9ZHKHHbnq6X2cHSsYyyDZq93XjTmC6w6rcBxW5Q27Zojs3w3q2MpQui8nyrE3WzfZgfu84kcd8TvFtsWkw",
+      "size": 360,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "lock registry likee_name",
+      "sig": "5dVo3dRmGaNxDhqP6cw9zTGfL9s8V62gTyd4cVX7eWpejhy3ifkgnpi2izPS99kt6tGnpLGqwaJbTECN7edL1D2r",
+      "size": 253,
+      "fee": 5000,
+      "cu": 8125
+    },
+    {
+      "step": "init_likee_series 1",
+      "sig": "2FvTedJQVd1k5KadvQXoWPf5jnXbFswZeiHNVTHCEpsozB8APposnMyTQpoeLJ5m99cRLXZA2AwzXNTqTot7bD2A",
+      "size": 305,
+      "fee": 5000,
+      "cu": 11292
+    },
+    {
+      "step": "append_likee_templates 1 0..30",
+      "sig": "2HtbkJ8A7YpG5xK7PCA6z4JsULNUwsVAKJukAnY7T1K3didwhPgPm5DZqxeWjTyNgx9hagL6zv9SfgdXyDSRtP9F",
+      "size": 1044,
+      "fee": 5000,
+      "cu": 15561
+    },
+    {
+      "step": "append_likee_templates 1 30..60",
+      "sig": "gMSTFDjsn3NWRpMwNRBZCBhXZ8L26xkC1PL9kN2rp1aTN3necUfnL4vGjWpD6JrUgNsWz1YfsfefLY466wrBpZK",
+      "size": 1044,
+      "fee": 5000,
+      "cu": 24777
+    },
+    {
+      "step": "append_likee_templates 1 60..90",
+      "sig": "3fcCV5n2XUnfky4PFL4WSXR9MpzSVgeePzfDghRT9PFP83Z5uFeUZkdHsxtUnBe3TQduujeJ9Wsm2YytNUScQPKs",
+      "size": 1044,
+      "fee": 5000,
+      "cu": 33780
+    },
+    {
+      "step": "append_likee_templates 1 90..120",
+      "sig": "2ZUrWj4rFFfth3Yzpinb99Ujt87U4dKCwgR81gJ7tLCec6Qd15NuGAhJ9ancE5HD6h4A4YTTTuepnPc1QB288dpr",
+      "size": 1044,
+      "fee": 5000,
+      "cu": 42783
+    },
+    {
+      "step": "append_likee_templates 1 120..150",
+      "sig": "41KS7xFwQo6HgMzN2JyPFqqXzsgfvKyvo1yQSZpUiRszfsTeUvgxk2oxoGr8t29X19SX7JyzGwvuRxRLd7U1Qq2N",
+      "size": 1044,
+      "fee": 5000,
+      "cu": 51786
+    },
+    {
+      "step": "append_likee_templates 1 150..154 (lock)",
+      "sig": "2P13iyegsrhs1WSGv4cxNkvmErCB6JZyF2MkhMnKq3svjcdyCo2sYMsWiAHvqR4KMx9oZ9MZnHoysRtoLPPEQr5K",
+      "size": 393,
+      "fee": 5000,
+      "cu": 16147
+    },
+    {
+      "step": "set_builders drip (Flow rules, cap 1M ĐUST/day)",
+      "sig": "2LvkbzXMJe3dFhyVqiDyWJiksJiwjodSWTtUZm3p4RDesVu5QbEaSf8dqLM5HUuuME19XVSo2moYuvCkPb3X8sZ3",
+      "size": 284,
+      "fee": 5000,
+      "cu": 8133
+    },
+    {
+      "step": "set_pack_sale 1 (0.01 SOL)",
+      "sig": "42Uz4RPTvquHpbn1bwFkspLahNS41We4fUj82PvMhNqKN3aFqFvwAGR8H4TxdAtKJ3EZQFHT1oBhVm5qwwbKLNvy",
+      "size": 333,
+      "fee": 5000,
+      "cu": 13710
+    },
+    {
+      "step": "set_builders unpause all",
+      "sig": "4M4c3b4Z5AdZwkQTmPApZpWcNE3UNXZqPrnem77vJ33FWBSacBHF4zZeQf87SShadb4NARqdBpUzYjE5XsnCTFpE",
+      "size": 256,
+      "fee": 5000,
+      "cu": 8119
+    },
+    {
+      "step": "fund smoke wallet 0.1 SOL + 20k ĐUST",
+      "sig": "4nBiwCCz1uvWLcfVGCyXwe2yvHraTAZMDAG479FDDRnsAj8F3yGeyJPHhALw3i6XPF7bBXvevQvANsZK1h5sjFDc",
+      "size": 404,
+      "fee": 5000,
+      "cu": 18256
+    },
+    {
+      "step": "claim Flobit 18191481 (template 458)",
+      "sig": "5bzKhRXfkbFtYzm4Uh5zpqiSMePgvrrrN6RbC9DTtzCZTHTHwofVcq6MrSyLQMdbPLyUUQEYDykrZ6uFpT2UWQc6",
+      "size": 770,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "mint_flovatar_from_spark #6721 B38H289FxE251N448M429C87",
+      "sig": "3DGBLjm6FraqeWw7id29GpCeGSr8zrK6SUfzMWYWosYoeGHn2yti9DHNL4iAkxx6Y97iGfZVqrPrcC8psYU28vyX",
+      "size": 754,
+      "fee": 5000,
+      "cu": 100136
+    },
+    {
+      "step": "claim Flobit 18191482 (template 586)",
+      "sig": "2JbemNRV1V4C3nGgexfok3yNJ7xxsCnwNuvSr7APd61i8eAZmgyxv2oe8vPkGyCeowUJibPsyoJQWBy1KUuDkJXa",
+      "size": 770,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "build_flobot #614 B622H681A596L708F648",
+      "sig": "Q5B26rjt4AUMEeN7vHzkr5wN7HYJBWx8jZy9j8tSaYwEaxrH6HyFrXC912heH8kC91SapiJdcrzKpkAxTFkxQ8k",
+      "size": 735,
+      "fee": 5000,
+      "cu": 95487
+    },
+    {
+      "step": "mint_likee #807 S1-L2_16-L3_58-L4_90-L5_116-L6_140 (1360.72949831 ĐUST)",
+      "sig": "KKHbPXKUnRMGo8Q198MuVcN8fhGo6Mh9KBgZ9qpKFJFNcEhCRksQpupCvy4VE5YXbX3eiXKe5TAxx5m2ZQi3CSR",
+      "size": 729,
+      "fee": 5000,
+      "cu": 85272
+    },
+    {
+      "step": "set_name Flovatar #6721 \"Builder0932069\"",
+      "sig": "2nzkf7jkX295DGe7kgUjUSsg5JHaTqXZC76eP5VRKpCXYCs8tDN8rBStW79d2mxBK6PpnsEetmBoWjMF9VbyPviL",
+      "size": 643,
+      "fee": 5000,
+      "cu": 113663
+    },
+    {
+      "step": "claim_drip Flovatar #6721 (crank pays)",
+      "sig": "4chX7JTkuiQzAnrujwFMFGw6N14aYRdY9NH69X9VpBnYYPqvNj82bX19dhHHZvmyP6o5ZtfgvRA1HzNriWPNujAg",
+      "size": 699,
+      "fee": 5000,
+      "cu": 102503
+    },
+    {
+      "step": "claim pack 18192257 to sale 1",
+      "sig": "3bLmMeWcy8rcvtgu6ZBmudm5g8xdXYyRLcUiZkZRM3CBAvLHXuHTZ1Q29s9AYc1o2b7SRnZMo4Ev4v62kDdo3U16",
+      "size": 787,
+      "fee": null,
+      "cu": null
+    },
+    {
+      "step": "buy_pack 18192257 (sale 1, SOL)",
+      "sig": "3KkqeiZ3WARGk6Z8Kbui72EsZmA93zCQYwvMyhPnS2F9mPxthgFybupzvBBeMuxtq5LUQ9wTGZbbmgcUtjX7y2Tb",
+      "size": 572,
+      "fee": 5000,
+      "cu": 27710
+    }
+  ]
+}
