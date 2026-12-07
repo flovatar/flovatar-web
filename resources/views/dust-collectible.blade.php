@@ -5,6 +5,7 @@
     @if(\App\Support\Blocklist::isBlocked($address ?? null) || \App\Support\Blocklist::isFlagged('App\Models\DustCollectible', $collectibleId ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xc = \App\Support\PortalLocks::crossed('collectible', $collectibleId))
 
     <script>
         @if(isset($templates))
@@ -20,7 +21,7 @@
 
 
     <section class="flovatar-detail"
-             x-data="collectibleData('{{$address}}', {{$collectibleId}}, window.templates, window.collectibleSaleOffer)"
+             x-data="{{ \App\Support\PortalLocks::xdataOpen($xc) }}collectibleData('{{$address}}', {{$collectibleId}}, window.templates, window.collectibleSaleOffer){{ \App\Support\PortalLocks::xdataClose($xc) }}"
              x-init="initCollectible($dispatch, '{{$address}}', {{$collectibleId}})"
              @item-owner-resolved.window="address = $event.detail.address"
              @fcollectible-loaded.window="loadCollectible($event.detail.collectible, $event.detail.fromIndex)"
@@ -286,6 +287,9 @@
                     @endif
                 </div>
                 <div class="col-r">
+@if($xc)
+                    @include('partials.crossed-item')
+@endif
                     <div class="content-box">
                         <div class="title-row">
                             <h2>Stats</h2>
@@ -306,7 +310,11 @@
                                 </li>
                                 <li>
                                     <strong>Owner Address</strong>
+@if($xc)
+                                    @include('partials.crossed-owner')
+@else
                                     <a x-bind:href="'/collection/'+ownerAddress()" x-text="ownerAddressName()" class="text-pink"></a>
+@endif
                                 </li>
                             </ul>
                             <div class="foot">

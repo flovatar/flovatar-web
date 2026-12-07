@@ -8,6 +8,7 @@
     @if(\App\Support\Blocklist::isBlocked($address ?? null) || \App\Support\Blocklist::isFlagged('App\Models\FlovatarComponent', $componentId ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xc = \App\Support\PortalLocks::crossed('flobit', $componentId))
 
     <script>
         @if(isset($templates))
@@ -25,7 +26,7 @@
     </script>
 
     <section class="flovatar-detail"
-             x-data="componentData('{{$address}}', window.templates, window.componentSaleOffer)"
+             x-data="{{ \App\Support\PortalLocks::xdataOpen($xc) }}componentData('{{$address}}', window.templates, window.componentSaleOffer){{ \App\Support\PortalLocks::xdataClose($xc) }}"
              x-init="initComponent($dispatch, '{{$address}}', {{$componentId}})"
              @fcomponent-loaded.window="component = $event.detail.component; fromIndex = !!$event.detail.fromIndex; isLoading = false;"
              @fcomponent-sale-loaded.window="sale = $event.detail.sale; isLoading = false; if($event.detail.sale) {currentPrice = parseFloat($event.detail.sale.price); currentPriceChange = currentPrice;}"
@@ -107,6 +108,9 @@
                     </div>
                 </div>
                 <div class="col-r" x-show="mint()">
+@if($xc)
+                    @include('partials.crossed-item')
+@endif
                     <div class="content-box">
                         <div class="title-row">
                             <h2>Stats</h2>
@@ -139,6 +143,12 @@
                                     <strong>Burned</strong>
                                     <span x-text="burned()"></span>
                                 </li>
+@if($xc)
+                                <li>
+                                    <strong>Owner Address</strong>
+                                    @include('partials.crossed-owner')
+                                </li>
+@endif
                             </ul>
                         </div>
                     </div>
