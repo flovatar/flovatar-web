@@ -158,6 +158,9 @@ function itemPage(root) {
                 panel.append(giftBox('Flobit #' + item.flowId));
             }
         }
+        if (item.kind === 'collectible' || item.kind === 'pack') {
+            panel.append(giftBox((item.kind === 'pack' ? 'Pack #' : 'Likee #') + item.flowId));
+        }
         // builders on (SOLANA_BUILDERS): name / story / position / unlock, ĐUST burned (../sol-builders/pages.js)
         if (cfg.builders && (item.kind === 'flovatar' || item.kind === 'collectible')) {
             panel.append(customBox({item, say, done}));

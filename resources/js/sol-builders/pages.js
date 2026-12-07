@@ -11,6 +11,7 @@
  * Config: window.SOL_SITE.builders (SolSite::clientConfig: program, getDust, likeeSeries) — null when the flag is off.
  */
 import * as B from './tx.mjs';
+import {marketHref} from './links.mjs';
 import {configPda} from '../sol-site/tx.mjs';
 import {api, accountData, accountsData, run} from '../sol-site/client.mjs';
 import {wallet, addressOf, requireWallet} from '../sol-site/wallet.mjs';
@@ -143,6 +144,7 @@ const mixins = {
             const sig = await act('Creating your Flovatar', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.flovatar)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 const spark = this.getSpark();
                 if (!spark || !this.hasAllComponents()) { throw new Error('You need a Spark, and one boost for each rare / epic / legendary trait.'); }
                 const traits = B.FLOVATAR_TRAITS.map((k) => Number(this.templateIds[k] || 0));
@@ -169,6 +171,7 @@ const mixins = {
             const sig = await act('Building your Flobot', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.flobot)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 const kits = this.getFlobotKit();
                 if (!kits || !this.hasAllComponents()) { throw new Error('You need a Flobot kit of this rarity (or 5 kits of the rarity below).'); }
                 const parts = B.FLOBOT_PARTS.map((k) => Number(this.templateIds[k] || 0));
@@ -215,6 +218,7 @@ const mixins = {
             const sig = await act('Minting your Likee', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.likee)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 await this.solLoadSeries();
                 const t = this.solTemplates();
                 const price = this.solCurrentPrice();
@@ -251,14 +255,15 @@ export function customBox({item, say, done}) {
     const kind = item.kind === 'flovatar' ? 1 : 4;
     const prefix = kind === 1 ? 'flovatar_' : 'likee_';
     const box = h('div', {class: 'sol-custom', 'data-sol-custom': true}, h('h3', {class: 'sol-h3'}, 'Customise'));
-    const note = h('p', {class: 'sol-note'}, 'Each change burns ĐUST from your wallet. ');
+    const note = h('p', {class: 'sol-note'}, 'Each change burns ĐUST from your wallet. ', h('a', {href: bcfg().getDust || '/get-dust', 'data-sol-get-dust': true}, 'Get ĐUST'), ' ');
     box.append(note);
     const priced = (key) => h('small', {class: 'sol-price', 'data-sol-price': prefix + key});
     const row = (label, key, input, build, extra = null) => {
         const btn = h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-sm', [`data-sol-custom-${key}`]: true, onclick: () => go(key, build)}, label);
         return h('div', {class: 'sol-custom__row'}, input, btn, priced(key), extra);
     };
-    const name = h('input', {class: 'sol-input', maxlength: '31', placeholder: 'Name (3–31 characters, once)', 'aria-label': 'Name'});
+    // maxlength counts UTF-16 units: leave room for emoji names, nameProblem() applies the real rule (graphemes + bytes)
+    const name = h('input', {class: 'sol-input', maxlength: kind === 1 ? '64' : '31', placeholder: 'Name (3–31 characters, once)', 'aria-label': 'Name'});
     const story = h('textarea', {class: 'sol-input', maxlength: '300', rows: '2', placeholder: 'Add a chapter to its story (up to 300 characters)', 'aria-label': 'Story'});
     const lat = h('input', {class: 'sol-input sol-input--sm', inputmode: 'decimal', placeholder: 'Latitude', 'aria-label': 'Latitude'});
     const lon = h('input', {class: 'sol-input sol-input--sm', inputmode: 'decimal', placeholder: 'Longitude', 'aria-label': 'Longitude'});
@@ -272,7 +277,7 @@ export function customBox({item, say, done}) {
             const ixs = await build(st);
             const price = st.builders.prices[prefix + PRICE_KEY[key]];
             const bal = await dustBalance(owner(), st.config.dustMint);
-            if (price != null && bal < price) { throw new Error('Not enough ĐUST: this costs ' + B.formatDust(price) + ' ĐUST, you have ' + B.formatDust(bal) + '.'); }
+            if (price != null && bal < price) { throw new Error('Not enough ĐUST: this costs ' + B.formatDust(price) + ' ĐUST, you have ' + B.formatDust(bal) + '. Get ĐUST: ' + (bcfg().getDust || '/get-dust')); }
             say('Preparing…');
             const sig = await run(ixs, B.CU.set_name, say, ERRORS);
             await done(sig, 'Saved. It shows on the item in a minute.');
@@ -281,7 +286,8 @@ export function customBox({item, say, done}) {
     if (!attrs.name || /^Flovatar #|^Stardust Collectible #/.test(String(attrs.name))) {
         box.append(row('Set name', 'name', name, async (st) => {
             const n = name.value.trim();
-            if ([...n].length < 3 || [...n].length > 31) { throw new Error(ERRORS[6072]); }
+            const bad = B.nameProblem(n, kind);
+            if (bad) { throw new Error(bad); }
             const reg = kind === 1 ? B.REG.flovatarName : B.REG.likeeName;
             const chk = await registryCheck(reg, n);
             if (!chk.free) { throw new Error(ERRORS[6062]); }
@@ -328,8 +334,25 @@ function builderBar(bar) {
     render();
 }
 
+/**
+ * Solana host: the Flow builder views link to the Flow storefront (/marketplace#templatecat=…). Point them at the Solana
+ * market (Flobits: /market?kind=flobit) — static links rewritten, dynamic (x-bind) ones caught on click.
+ */
+function solanaMarketLinks() {
+    const market = bcfg().market;
+    if (!market) { return; }
+    const fix = (a) => { const to = marketHref(a.getAttribute('href'), market); if (to) { a.setAttribute('href', to); } };
+    document.querySelectorAll('a[href^="/marketplace"]').forEach(fix);
+    document.addEventListener('click', (e) => {
+        const a = e.target && e.target.closest && e.target.closest('a[href]');
+        const to = a && marketHref(a.getAttribute('href'), market);
+        if (to) { e.preventDefault(); window.location.href = to; }
+    }, true);
+}
+
 export function bootBuilders() {
     if (!bcfg()) { return; }
+    if (document.querySelector('[data-sol-page="builder"]')) { solanaMarketLinks(); }
     const bar = document.querySelector('[data-sol-page="builder"]');
     if (bar) { builderBar(bar); }
 }

@@ -369,6 +369,10 @@
           "type": "u16"
         },
         {
+          "name": "expected_start",
+          "type": "u32"
+        },
+        {
           "name": "values",
           "type": {
             "vec": "u64"
@@ -3036,6 +3040,93 @@
       ]
     },
     {
+      "name": "lock_registry",
+      "docs": [
+        "Review M-3: lock one registry kind after a count + sha256 check over all its chunks (remaining accounts)."
+      ],
+      "discriminator": [
+        224,
+        114,
+        14,
+        205,
+        137,
+        43,
+        33,
+        232
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "builders",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  105,
+                  108,
+                  100,
+                  101,
+                  114,
+                  115
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "reg_kind",
+          "type": "u8"
+        },
+        {
+          "name": "expected_chunks",
+          "type": "u16"
+        },
+        {
+          "name": "expected_total",
+          "type": "u32"
+        },
+        {
+          "name": "expected_sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "lock_templates",
       "docs": [
         "Lock the index forever. Requires the manifest to be set and `count == expected_count`."
@@ -3244,6 +3335,9 @@
         },
         {
           "name": "rarity_map",
+          "docs": [
+            "review L-4: the rarity map must be complete and locked (it drives boosts and the drip score)"
+          ],
           "pda": {
             "seeds": [
               {
@@ -3563,6 +3657,74 @@
               "u8",
               32
             ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "reserve_marks",
+      "docs": [
+        "Review H-1: reserve name / combination markers for Flow items (late Flow names/combos). Idempotent."
+      ],
+      "discriminator": [
+        76,
+        136,
+        230,
+        182,
+        87,
+        79,
+        155,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "reg_kind",
+          "type": "u8"
+        },
+        {
+          "name": "entries",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "MarkReservation"
+              }
+            }
           }
         }
       ]
@@ -5322,6 +5484,7 @@
         },
         {
           "name": "sale",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -6643,6 +6806,16 @@
       "code": 6089,
       "name": "DripStartMayOnlyGrow",
       "msg": "A drip start may only grow"
+    },
+    {
+      "code": 6090,
+      "name": "FreezeNotRecorded",
+      "msg": "Flow freeze height not recorded (close the Flow mint first, then set freeze_flow_height)"
+    },
+    {
+      "code": 6091,
+      "name": "AttributesUnreadable",
+      "msg": "Asset attributes missing or unreadable"
     }
   ],
   "types": [
@@ -6813,11 +6986,19 @@
             "type": "i64"
           },
           {
+            "name": "freeze_flow_height",
+            "docs": [
+              "Flow block height the registries and `next_ids` were taken from, AFTER the Flow close-mint switch (review H-1).",
+              "0 = not recorded: Flovatar / Flobot / Likee builders refuse (FreezeNotRecorded). Admin, grow-only."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "reserved",
             "type": {
               "array": [
                 "u8",
-                56
+                48
               ]
             }
           }
@@ -7902,6 +8083,37 @@
       }
     },
     {
+      "name": "MarkReservation",
+      "docs": [
+        "One Flow name / combination produced after the freeze (or missed by the registry): reserve its `[\"uniq\"]`",
+        "marker for the Flow item `flow_id`, so no Solana mint or name can take it (review H-1 b)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "hash",
+            "docs": [
+              "sha256 of the exact Flow string (name, or the combination string)"
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "flow_id",
+            "docs": [
+              "the Flow item that owns it (marker.asset = [\\\"asset\\\", kind, flow_id])"
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "MintFlovatarArgs",
       "type": {
         "kind": "struct",
@@ -8136,6 +8348,14 @@
           {
             "name": "sold",
             "type": "u32"
+          },
+          {
+            "name": "epoch",
+            "docs": [
+              "review L-5: bumped by every set_pack_sale / withdraw_sale_pack and part of the reservation message, so a",
+              "reservation signed before a re-listing can't buy the pack again"
+            ],
+            "type": "u32"
           }
         ]
       }
@@ -8330,15 +8550,6 @@
             }
           },
           {
-            "name": "lock_registries",
-            "docs": [
-              "one-way: OR these bits into `registries_locked` (bit k = registry kind k complete)"
-            ],
-            "type": {
-              "option": "u8"
-            }
-          },
-          {
             "name": "drip",
             "type": {
               "option": {
@@ -8346,6 +8557,15 @@
                   "name": "DripArgs"
                 }
               }
+            }
+          },
+          {
+            "name": "freeze_flow_height",
+            "docs": [
+              "Flow freeze height (after the Flow mint/name switches closed); grow-only, > 0 (review H-1)"
+            ],
+            "type": {
+              "option": "u64"
             }
           }
         ]

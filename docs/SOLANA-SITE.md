@@ -448,7 +448,7 @@ Merged from `feat/dust-market` (pages, TCMP encoder, chain readers: `docs/SOLANA
 
 ## F7: builders on the Solana site (`SOLANA_BUILDERS`, default off)
 
-Program side = P1's spec v1.1 (flovatar-solana `feat/builders` @ c93dd21, `docs/BUILDERS.md`, IDL
+Program side = P1's spec v1.2 (flovatar-solana `feat/builders` @ b990109; v1.1 was c93dd21; `docs/BUILDERS.md`, IDL
 `scripts/builders/flovatar-builders.idl.json`, copied to `tests/js/fixtures/`). Devnet instance `BuwUzZ…` is **not deployed
 yet** (deployer out of SOL); the site was tested against P1's localnet (`scripts/builders/localnet-up.sh`).
 
@@ -467,7 +467,7 @@ yet** (deployer out of SOL); the site was tested against P1's localnet (`scripts
 - Tx builders `resources/js/sol-builders/tx.mjs`: `mint_flovatar_from_spark` (boosts then optional Flobits as remaining
   accounts), `build_flobot` (kits then background), `mint_likee` (`max_price` = the price read from the series account when
   the user signs: never burns more), `set_name` / `add_story` / `set_position` / `unlock`, `claim_drip` (+ idempotent ATA
-  create first: v1 needs the owner ĐUST account). CU 300k / 200k. Decoders: `BuilderConfig`, `Config.dust_mint`, registry
+  create first: v1 needs the owner ĐUST account). CU 400k (Flovatar from a Spark, v1.2) / 300k (Flobot) / 200k. Decoders: `BuilderConfig`, `Config.dust_mint`, registry
   chunk, Likee series; drip preview with Flow's FlovatarInbox rule.
 - Customisations: item page owner tools of a Flovatar / Likee (name once, story, position, unlock 3D / chat) with the ĐUST
   price from `["builders"].prices`.
@@ -482,7 +482,16 @@ yet** (deployer out of SOL); the site was tested against P1's localnet (`scripts
   exactly 100 + 50 + 10 + 150 burned); Flobot #614 (epic parts, 1 epic kit, 735 B); Likee #807 (series 1, max_price =
   5,027.44120933 ĐUST read from the series, burned exactly that) `5FJz473r…`; claim_drip of #6721 with W2's builder
   through the relay `5tnsAiZo…` (+31,034.87 ĐUST); an ATA-only tx is refused by the relay. Not proven on devnet (program
-  not deployed there yet). Likee customisations have no page yet (no Solana Likee item page).
+  not deployed there yet). Likee customisations: on the Likee item page `/collectibles/{id}` (8 Dec slice).
+- **Spec v1.2 (8 Dec)**: `BuilderConfig.freeze_flow_height` decoded (0 = mints refused, `FreezeNotRecorded` 6090: the UI
+  says so before signing), errors 6089–6091, `set_name` checked like the program (3..31 grapheme clusters, no control
+  characters, ≤ 64 B Flovatar / 31 B Likee: `nameProblem()`), CU 400k for `mint_flovatar_from_spark`. IDL + P1's localnet
+  measurements refreshed in `tests/js/fixtures/`. **Re-run on localnet with P1's v1.2 build** (`test-ledger/p1check`
+  .so, sha256 e844613355d7e7c7…, W2's own validator on 8999, stopped after): worst-case Flovatar (2 legendary + 3 epic +
+  2 rare boosts = 7 + 4 optional Flobits) `NHBpgkmy…` **275,578 CU, 1,206 B**; Likee `2TASHEWd…` 92,564 CU (a pick with a
+  sold-out template failed first with "Sold out." = MaxMinted, as it should); Flobot `FAkgAJgF…` 89,584 CU; Likee name
+  "Lumen Fox", story, position and a Flovatar emoji name (`Família 👨‍👩‍👧 Ok`) saved and shown as the item titles;
+  claim_drip via the relay `5f5yw3Wz…` 158,075 CU (+53,123.75 ĐUST); ATA-only via the relay → 422.
 - Tests: `tests/js/sol-builders.test.mjs` (every instruction vs the IDL: order, writable/signer, fixed addresses, PDAs from
   the IDL seeds, args with an independent borsh encoder; PDAs + tx sizes = P1's localnet run 754/735/729/643/732/1206 B;
   drip = 3,423.77568 ĐUST of the localnet smoke); `SolanaDataTest` builders + relay tests; `SolanaMarketTest` Flow-only.

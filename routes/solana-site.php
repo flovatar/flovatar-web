@@ -24,7 +24,10 @@ Route::get('flobots/{id}', [ItemController::class, 'flobot'])->whereNumber('id')
 Route::get('flobots/{id}/{address}', [ItemController::class, 'flobot'])->whereNumber('id')->name('sol.flobot.addr');
 Route::get('components/{id}', [ItemController::class, 'flobit'])->whereNumber('id')->name('sol.flobit');
 Route::get('components/{id}/{address}', [ItemController::class, 'flobit'])->whereNumber('id')->name('sol.flobit.addr');
+Route::get('collectibles/{id}', [ItemController::class, 'collectible'])->whereNumber('id')->name('sol.collectible');
+Route::get('collectibles/{id}/{address}', [ItemController::class, 'collectible'])->whereNumber('id')->name('sol.collectible.addr');
 Route::get('sol/image/flovatar/{id}.svg', [ItemController::class, 'flovatarSvg'])->whereNumber('id')->name('sol.image.flovatar');
+Route::get('sol/image/{kind}/{id}.svg', [ItemController::class, 'composedSvg'])->where('kind', 'flobot|collectible')->whereNumber('id')->name('sol.image.composed');
 
 // base58 only: a Flow address or a name on this host still reaches the Flow collection routes
 Route::get('collection/{address}', [CollectionController::class, 'show'])->where('address', $b58)->name('sol.collection');

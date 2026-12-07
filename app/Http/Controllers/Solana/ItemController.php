@@ -35,11 +35,28 @@ class ItemController extends Controller
         return $this->show('flobit', $id);
     }
 
-    /** Flovatar art as it looks on Solana (Flow face + Solana slots). */
+    public function collectible(string $id, ?string $address = null)
+    {
+        return $this->show('collectible', $id);
+    }
+
+    /** Flovatar art as it looks on Solana (Flow face + Solana slots; minted on Solana: composed from its templates). */
     public function flovatarSvg(string $id)
     {
         $item = $this->read('flovatar', $id);
-        $svg = $item ? Art::flovatarSvg($id, $item['slots']) : null;
+        $svg = $item ? (Art::flovatarSvg($id, $item['slots']) ?? Art::composedSvg('flovatar', (array) $item['attributes'], $item['slots'])) : null;
+        if ($svg === null) {
+            abort(404);
+        }
+
+        return response($svg)->header('Content-Type', 'image/svg+xml')->header('Cache-Control', 'public, max-age=15');
+    }
+
+    /** Flobot / Likee art composed from the asset's template attributes (+ the background worn on Solana). */
+    public function composedSvg(string $kind, string $id)
+    {
+        $item = $this->read($kind, $id);
+        $svg = $item ? Art::composedSvg($kind, (array) $item['attributes'], $item['slots']) : null;
         if ($svg === null) {
             abort(404);
         }
@@ -70,7 +87,7 @@ class ItemController extends Controller
         }
         $templates = $this->templateNames($item, $flow, $kind);
         $map = $item && in_array($kind, ['flovatar', 'flobot', 'flobit'], true) ? CategoryMap::load() : null;
-        $flowPath = ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'components'][$kind].'/'.$id.($flow && $flow->flow_address ? '/'.$flow->flow_address : '');
+        $flowPath = \App\Chain\CrossChainMap::ITEM_PATHS[$kind].'/'.$id.($flow && $flow->flow_address ? '/'.$flow->flow_address : '');
         // canonical = the host where the item lives now (Luca Q10 a; App\Support\CrossChain, track W1)
         \App\Support\CrossChain::setCanonical($item ? rtrim(Chain::solanaUrl(), '/').'/'.\App\Chain\CrossChainMap::ITEM_PATHS[$kind].'/'.$id : Chain::flowUrl().'/'.$flowPath);
         $data = [
@@ -79,6 +96,8 @@ class ItemController extends Controller
             'item' => $item,
             'flow' => $flow,
             'templates' => $templates,
+            'title' => self::title($item, $flow),
+            'layers' => $kind === 'collectible' ? $this->likeeLayers($item, $flow) : [],
             'image' => $this->image($kind, $id, $item, $flow),
             'flowUrl' => Chain::flowUrl().'/'.$flowPath,
             'portalUrl' => Chain::portalUrl(),
@@ -89,6 +108,7 @@ class ItemController extends Controller
                     'series' => $item['series'] ?? 1, 'slots' => $item['slots'], 'templateId' => $item['template_id'],
                     'wornBy' => $item['worn_by'] ?? null, 'listed' => (bool) ($item['listing'] ?? null),
                     'attributes' => SolSite::buildersEnabled() ? (array) ($item['attributes'] ?? []) : null,
+                    'name' => self::title($item, null),
                 ] : null,
             ]),
         ];
@@ -98,7 +118,7 @@ class ItemController extends Controller
 
     private function flowRow(string $kind, string $id): ?object
     {
-        $table = ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'flovatar_components'][$kind];
+        $table = ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'flovatar_components', 'collectible' => 'dust_collectibles'][$kind];
         try {
             $cols = $kind === 'flobit' ? ['flow_id', 'flow_address', 'flovatar_template_id as template_id'] : ['flow_id', 'flow_address', 'name'];
 
@@ -108,12 +128,63 @@ class ItemController extends Controller
         }
     }
 
+    /**
+     * Display name: the on-chain `name` attribute (set_name), else the part after " · " of the Core name
+     * ("Flovatar #6721 · Lumen"), else a Core name without "#", else the Flow row's name; '' = none.
+     */
+    public static function title(?array $item, ?object $flow): string
+    {
+        $attr = trim((string) ($item['attributes']['name'] ?? ''));
+        if ($attr !== '') {
+            return $attr;
+        }
+        $core = (string) ($item['name'] ?? '');
+        if (str_contains($core, ' · ')) {
+            return trim(substr($core, strrpos($core, ' · ') + strlen(' · ')));
+        }
+        if ($core !== '' && ! str_contains($core, '#')) {
+            return $core;
+        }
+
+        return trim((string) ($flow->name ?? ''));
+    }
+
+    /** Likee layers: [{layer, name (series layer name), template id, template name}] from the asset (or nothing). */
+    private function likeeLayers(?array $item, ?object $flow): array
+    {
+        if (! $item) {
+            return [];
+        }
+        $a = (array) $item['attributes'];
+        $sid = (int) ($a['series'] ?? 1);
+        $ids = [];
+        for ($l = 1; $l <= 8; $l++) {
+            if ((int) ($a['layer_'.$l] ?? 0) > 0) {
+                $ids[$l] = (int) $a['layer_'.$l];
+            }
+        }
+        try {
+            $layerNames = (array) optional(\App\Models\DustSeries::where('flow_id', $sid)->first(['layers']))->layers?->all();
+            $names = Art::host() === '' ? DB::table('dust_templates')->where('dust_series_id', $sid)->whereIn('flow_id', array_values($ids))->pluck('name', 'flow_id')->all() : [];
+        } catch (Throwable) {
+            $layerNames = [];
+            $names = [];
+        }
+        $out = [];
+        foreach ($ids as $l => $tid) {
+            $ln = $layerNames[$l] ?? $layerNames[(string) $l] ?? null;
+            $out[] = ['layer' => $l, 'label' => is_array($ln) ? (string) ($ln['name'] ?? 'Layer '.$l) : 'Layer '.$l, 'template' => $tid, 'name' => (string) ($names[$tid] ?? '')];
+        }
+
+        return $out;
+    }
+
     /** template id => name (the Flow template table; '' when unknown). */
     private function templateNames(?array $item, ?object $flow, string $kind): array
     {
         $ids = [];
         if ($item) {
-            foreach (['body', 'hair', 'facial_hair', 'eyes', 'nose', 'mouth', 'clothing'] as $k) {
+            foreach (['body', 'hair', 'facial_hair', 'eyes', 'nose', 'mouth', 'clothing', 'head', 'arms', 'legs', 'face'] as $k) {
                 if (isset($item['attributes'][$k]) && (int) $item['attributes'][$k] > 0) {
                     $ids[] = (int) $item['attributes'][$k];
                 }
@@ -121,7 +192,7 @@ class ItemController extends Controller
             foreach ($item['slots'] as $s) {
                 $ids[] = (int) $s['template_id'];
             }
-            if ($item['template_id']) {
+            if ($kind !== 'collectible' && $item['template_id']) {
                 $ids[] = (int) $item['template_id'];
             }
         }
