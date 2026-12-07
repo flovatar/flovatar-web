@@ -67,6 +67,13 @@ mix.sass('resources/scss/solfub.scss', 'css/');
 mix.js('resources/js/sol-islands/index.js', 'js/sol-islands.js');
 mix.sass('resources/scss/sol-islands.scss', 'css/');
 
+// Solana data pages (showroom / collection / item + owner tools on the Solana host, SOLANA_SITE_DATA, docs/SOLANA-SITE.md)
+mix.js('resources/js/sol-site/index.js', 'js/sol-site.js');
+mix.sass('resources/scss/sol-site.scss', 'css/');
+// Flovatar market on Solana (/market + /get-dust of the Solana host, docs/SOLANA-MARKET.md): own bundle + small sheet
+// on top of the islands stylesheet
+mix.js('resources/js/sol-market/index.js', 'js/sol-market.js');
+mix.sass('resources/scss/sol-market.scss', 'css/');
 // Wallet of the Solana host (window.FlovatarWallet + the v2 navigation wallet, docs/SOLANA-SITE.md §Wallet): own bundle,
 // loaded by the layout on the Solana host only, before app.js.
 mix.js('resources/js/sol-wallet/index.js', 'js/sol-wallet.js');

@@ -156,7 +156,97 @@ disconnect, signAndSend, RPC, CSRF).
 
 ## Not done yet
 
-Item/collection/showroom data from Solana (indexer, DAS: W2), "item lives on the other chain" redirects (need the
-flow_id ↔ mint map), sitemaps / `alternate` links and static builds for the Solana host, one shared wallet between the
-site bar and the FUB / Islands page wallets (they keep their own connection; the site sign-in already opens the FUB
-studio session).
+Sitemaps / `alternate` links and static builds for the Solana host, one shared wallet between the site bar and the
+FUB / Islands / market page wallets (they keep their own connection; the site sign-in already opens the FUB studio
+session). Solana data (indexer, DAS), the flow_id ↔ mint map (`App\Chain\CrossChainMap`) and the market: sections below.
+
+## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)
+
+Off by default. With `SOLANA_SITE_DATA=true` (and `SOLANA_SITE_HOST` set) the Solana host serves these paths itself
+(`routes/solana-site.php`, registered by `App\Chain\Solana\SolSite::routes()` before the Flow routes, Solana host only;
+the Flow host keeps every Flow route and page, `tests/Feature/SolanaDataTest.php`):
+
+| Path (Solana host) | What |
+|---|---|
+| `/showroom`, `/showroom/flobot`, `/showroom/dust-collectible` | the whole collection (Luca Q4 a): Flow tables LEFT JOIN `sol_assets`, plus Solana-only items; badge **On Solana / On Flow** per card; chain filter all / solana / flow with counts; search (# or name), sort, pages. Plain GET links (no JS, cacheable). |
+| `/flovatars/{id}[/{addr}]`, `/flobots/{id}[/{addr}]`, `/components/{id}[/{addr}]` | item read live from its PDA `["asset", kind, id]`: art, worn Flobits per slot, traits, owner, explorer link. Not on Solana → "On Flow" card (Flow page + Portal). |
+| `/sol/image/flovatar/{id}.svg` | the Flovatar as it looks on Solana: Flow face (`flovatars.svg`) + the Flobits worn **on Solana**, Flow's layer order |
+| `/collection/{base58}` | a Solana wallet (DAS + raw reads), hosts with their slots; **"Still on Flow: N → Portal"** for `?flow=0x…` (remembered per browser). A `0x…`/name still reaches the Flow collection routes. |
+| `/my-collection` | connect → `/collection/{address}` |
+| `/sol/api/showroom`, `/sol/api/item/{kind}/{id}`, `/sol/api/wallet/{addr}` | JSON of the same reads (`?fresh=1` skips the 15 s cache) |
+| `POST /sol/api/rpc` | read-only RPC proxy (blockhash, simulate, statuses, accounts) — the keyed URL stays on the server |
+| `POST /sol/api/send` | broadcast for sign-only accounts (Privy): `App\Chain\Solana\TxGuard` = signed, ≤ 1,232 B, no ALT, only flovatar program / mpl-core / ComputeBudget |
+| `POST /sol/api/webhook` | Helius webhook (raw or enhanced); `Authorization` = `SOLANA_CHAIN_WEBHOOK_SECRET`, else 404 |
+
+**Env** (`config/solana_chain.php`): `SOLANA_SITE_DATA`, `SOLANA_CHAIN_CLUSTER` (devnet), `SOLANA_CHAIN_RPC_URL` **or**
+`SOLANA_CHAIN_HELIUS_KEY_FILE` (file holding a Helius URL/key: the key is read at runtime, the cluster's Helius host
+is used; never commit either), `SOLANA_CHAIN_FLOVATAR_PROGRAM` (devnet default = the **portal instance** `5x55…`, the
+one with the crossed assets and the typed-slot category map; `xKLZ…` on devnet has no category map, so equip there
+fails), `SOLANA_CHAIN_COLLECTIONS` (JSON, mainnet), `SOLANA_CHAIN_ART_HOST` (template/Flow art host; devnet crossings
+come from Flow testnet → `https://testnet.flovatar.com`; when set, template names from this DB are not shown because
+the ids differ), `SOLANA_CHAIN_WEBHOOK_SECRET`, `SOLANA_CHAIN_DAS` (force DAS on/off; default auto = Helius URL).
+
+**Read layer** `app/Chain/Solana/`: `SolanaRpc` (URL resolution, DAS flag), `Addresses` (PDAs: asset, equip, catmap;
+collection ↔ kind), `AssetData` (one shape from DAS or raw Core bytes; `eq:<flobit>` = template), `ChainReader`
+(collection / wallet / asset reads; DAS confirmed by raw accounts because DAS keeps burned assets), `CategoryMap`
+(on-chain map → slot, wear rules), `Reader` (item, wallet, still-on-Flow counts; every live read also upserts the
+index), `Showroom`, `Art`, `Indexer`, `TxGuard`, `SolSite`.
+
+**Indexer v1** (tables from `2026_12_07_200001_create_sol_chain_tables`, additive): `sol_assets` (address unique,
+`(kind, flow_id)` unique = the flow_id ↔ mint map, owner, holder wallet|equip|listing, equip_host, attrs, burnt),
+`sol_equips` (host, slot, Flobit, template), `sol_listings` (F5), `sol_events` (signature, type, asset). Feed:
+`php artisan sol:backfill [--kind=] [--listings]` (idempotent; run after deploy and on a schedule) + the webhook
+(touched accounts re-read from chain; mints and burns included) + self-healing writes from item reads.
+Helius webhook to create (owner step, paid plan): type raw (or enhanced), account addresses = the flovatar program,
+the 5 collections and TCMP, URL `https://<solana host>/sol/api/webhook`, authHeader = `SOLANA_CHAIN_WEBHOOK_SECRET`.
+
+**Owner tools (F4)** `resources/js/sol-site/` (bundle `js/sol-site.js` + `css/sol-site.css`): on an item page the
+connected owner gets, per slot, **Equip / Change (swap) / Remove**, a visual Flobit picker (only the Flobits whose
+template fits that slot and series, from the on-chain map; others greyed with the reason) and a two-step **Gift**.
+Transactions: `equip_host` / `unequip_host` (swap = `prev_flobit`, Flow's `setX` semantics) and mpl-core `TransferV1`;
+one instruction + compute limit, v0 **without lookup table**, owner pays; simulated through `/sol/api/rpc` first;
+program errors shown as sentences. Sizes: equip/unequip 569 B, swap 601 B, gift 316 B.
+Wallet: `window.FlovatarWallet` (track W1) `{connect, disconnect, address, signMessage, signAndSend(tx) → signature}`
++ window event `sol-wallet-change` (§Wallet and sign-in: `public/js/sol-wallet.js`, loaded before app.js;
+`signAndSend` signs, broadcasts and waits for confirmation). No stand-in: without it the tools say the wallet is not
+available. `/sol/api/send` (TxGuard) remains as a relay for sign-only accounts.
+
+Tests: `php artisan test --filter=SolanaDataTest` (routing per host + flag, Flow host unchanged, PDAs + category map,
+showroom union/filter/search/sort, live item + index healing + Solana art, collection + still-on-Flow + wallet API,
+backfill + webhook with the real swap transaction, TxGuard + send/rpc), `node --test tests/js/sol-site.test.mjs`
+(builders byte-for-byte equal to the devnet transactions the page produced). Fixture: real devnet bytes
+`tests/Fixtures/sol-site-devnet.json` (public chain data).
+
+## flow_id ↔ mint map (`App\Chain\CrossChainMap`)
+
+For "this item now lives on the other chain" (§Between the hosts) and canonicals. The Solana address of an item is the
+PDA `["asset", kind, flow_id]` (deterministic); `sol_assets` says whether it exists now.
+
+| Call | Returns |
+|---|---|
+| `CrossChainMap::chainOf($kind, $flowId, $live = false)` | `'solana'` (live asset on Solana) · `'flow'` (Flow row, no Solana asset) · `null` (unknown id). `$live` also reads the PDA when the index has no row (1 RPC call, cached 60 s): item pages yes, lists no |
+| `CrossChainMap::mintOf($kind, $flowId)` | Solana asset address |
+| `CrossChainMap::flowIdOf($address)` | `['kind', 'flow_id']` from the index, or null |
+| `CrossChainMap::itemUrl($kind, $flowId, ?$chain)` | absolute item URL on the host where it lives (or of `$chain`) |
+
+Kinds: `flovatar`, `flobit` (Flow `components`), `flobot`, `collectible`, `pack`. Solana item pages also set the
+canonical (`CrossChain::setCanonical`) to the host where the item lives now.
+
+## F5: market on the Solana site (`SOLANA_MARKET`)
+
+Merged from `feat/dust-market` (pages, TCMP encoder, chain readers: `docs/SOLANA-MARKET.md`). On the site:
+- host default = the first `SOLANA_SITE_HOST` (else `PORTAL_HOST`); RPC default = the site's (`SOLANA_CHAIN_*`).
+- **Listings in the read model**: `App\Chain\Solana\Listings` keeps `sol_listings` (+ `data` json: card fields and
+  ListState extras, migration `2026_12_07_200002`). `sol:backfill --listings` = full refresh from the chain scan; the
+  webhook re-reads the listing of every touched asset on list / edit / buy / delist / transfer; `sol_assets.holder` =
+  `listing` when the owner is the ListState PDA `["list_state", asset]`; an item page drops a row whose asset left
+  escrow and reads a missing one.
+- `SOLANA_MARKET_SOURCE=index`: `/market` reads `sol_listings` (no gPA scan) while the index is fresh
+  (`SOLANA_MARKET_INDEX_MAX_AGE`, 900 s, or always with the webhook configured); else the chain scan as before.
+- Item pages: listing card (price, "Buy or manage on the market"), "Sell it on the market" link for the owner.
+- **Escrow keeps the equips (verified on devnet, 7 Dec 2026)**: Flovatar #16 with 3 worn Flobits listed (TCMP
+  `list_core`, `42NV3C69…`), price edited (`4KaGjeNf…`), bought by another wallet (`7u8u9jEJ…`), gifted back from the
+  item page (`3vtKwKDX…`). In escrow and after the sale the 3 Flobits stayed owned by the host's equip PDA with the
+  same `eq:` attributes; the buyer received them with the Flovatar.
+- Still separate: the market pages keep their own document + wallet store (Islands style); moving them into the v2
+  layout with `window.FlovatarWallet` is a follow-up.

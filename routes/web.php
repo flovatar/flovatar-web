@@ -87,11 +87,21 @@ if (config('solana_islands.enabled') && config('solana_islands.host')) {
     Route::domain(config('solana_islands.host'))->group(__DIR__.'/solana-islands.php');
 }
 
+// Flovatar market on Solana (config/solana_market.php, docs/SOLANA-MARKET.md): /market + /get-dust of the Solana host
+// only, registered before the Flow marketplace routes so every other host keeps the Flow pages.
+if (config('solana_market.enabled') && config('solana_market.host')) {
+    Route::domain(config('solana_market.host'))->group(__DIR__.'/solana-market.php');
+}
+
 // FUB on Solana (config/solfub.php, docs/SOLANA-FUB.md): host-only (SOLANA_FUB_HOST), off by default. Registered before
 // the Flow FUB routes so that host gets the Solana /fub pages while every other host keeps the Flow ones unchanged.
 if (\App\Support\SolFub::active()) {
     require __DIR__.'/solfub.php';
 }
+
+// Solana data pages (config/solana_chain.php, docs/SOLANA-SITE.md §F2/F4): showroom / collection / item pages of the
+// Solana host(s) read Solana. Off unless SOLANA_SITE_DATA=true; registered before the Flow routes, Solana host only.
+\App\Chain\Solana\SolSite::routes(__DIR__.'/solana-site.php');
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');

@@ -29,6 +29,14 @@ class VerifyCsrfToken extends Middleware
         // state; the signature is the authorisation; App\Services\SolanaIslands\TxGuard)
         'islands/api/rpc',
         'islands/api/send',
+        // Solana data pages (routes/solana-site.php): read-only RPC proxy, broadcast of an already signed flovatar /
+        // mpl-core transaction (App\Chain\Solana\TxGuard), Helius webhook (authHeader secret)
+        'sol/api/rpc',
+        'sol/api/send',
+        'sol/api/webhook',
+        // Solana market (read-only RPC allowlist + guarded broadcast of a signed TCMP transaction; no session state)
+        'market/api/rpc',
+        'market/api/send',
     ];
 
     /**
