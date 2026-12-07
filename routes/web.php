@@ -124,6 +124,13 @@ if (\App\Support\SolFub::active()) {
 \App\Chain\Solana\SolSite::routes(__DIR__.'/solana-site.php');
 // W1 Solana pages on the same switch: rankings, /transactions/{address} from the index, the ĐUST page's wallet JSON
 \App\Chain\Solana\SolSite::routes(__DIR__.'/solana-w1.php');
+// Wallet of the Solana host (SOLANA_WALLET_PAGE, default on; docs/SOLANA-SITE.md §Wallet page): /wallet, Send SOL / ĐUST
+// relay, devnet test-SOL faucet. Solana host(s) only: with SOLANA_SITE_HOST empty nothing is registered.
+if (\App\Chain\Solana\WalletKit::pageEnabled()) {
+    foreach (\App\Support\Chain::solanaHosts() as $solWalletI => $solWalletHost) {
+        Route::domain($solWalletHost)->name($solWalletI === 0 ? '' : 'h'.$solWalletI.'.')->group(__DIR__.'/solana-wallet.php');
+    }
+}
 // W1 Flow-host links to Solana (SOLANA_FLOW_CROSSLINKS, default off): "Moved to Solana" + "On Solana: N items" JSON
 if (\App\Support\FlowCrosslinks::enabled()) {
     require __DIR__.'/flow-crosslinks.php';

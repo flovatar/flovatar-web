@@ -243,6 +243,8 @@ class SolanaLogin
             'privy' => $privy,
             'flowUrl' => Chain::flowUrl(),
             'portalUrl' => Chain::portalUrl(),
+            // account menu, /wallet, "Add SOL" (App\Chain\Solana\WalletKit): funding mode, ĐUST mints, page routes
+            'kit' => \App\Chain\Solana\WalletKit::boot(),
         ];
     }
 }

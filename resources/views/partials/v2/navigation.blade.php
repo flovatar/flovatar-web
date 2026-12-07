@@ -131,12 +131,12 @@
                 </li>
 @endif
             </ul>
-@if(\App\Support\Chain::isSolana())
-            {{-- Solana host: Solana wallets + email sign-in instead of FCL and the Flow account menu --}}
-            @include('partials.v2.sol-wallet')
-@endif
 @if(\App\Support\Chain::showPill())
             @include('partials.v2.chain-pill')
+@endif
+@if(\App\Support\Chain::isSolana())
+            {{-- Solana host: Solana wallets + email sign-in instead of FCL; account menu like the Flow one below (avatar, after the pill) --}}
+            @include('partials.v2.sol-wallet')
 @endif
 @if(! \App\Support\Chain::isSolana())
             <div class="user-menu" x-show="loggedIn() || userCheckLoading">

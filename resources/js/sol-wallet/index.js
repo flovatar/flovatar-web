@@ -33,6 +33,8 @@ import {
 import {createRelayRpc, createNoSendRpc} from './rpc.mjs';
 import {createAuthApi} from './api.mjs';
 import {accountErrorMessage, reportAccountError, isEmail, createDemoAccount, sharedAccountProvider} from '../sol-account/account.mjs';
+import {createProxyRpc, readBalances, formatSol, formatUnits} from './balances.mjs';
+import {fundingAction, suggestLamports, privyAmount, faucetText, isNoSolText, walletAppHint} from './fund.mjs';
 
 const BOOT = window.SOL_WALLET || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -183,6 +185,27 @@ const FlovatarWallet = {
     signAndSend: (tx, opts) => core.signAndSend(tx, opts),
     explorerTx(sig) { return (BOOT.explorer || 'https://explorer.solana.com') + '/tx/' + sig + clusterQuery(); },
     explorerAddress(a) { return (BOOT.explorer || 'https://explorer.solana.com') + '/address/' + a + clusterQuery(); },
+    /**
+     * Opens the "Add SOL" dialog of the account menu (Privy card / Apple Pay on mainnet, free test SOL on devnet, else
+     * the address + wallet-app guidance). opts: {needed (lamports the pending action needs), lamports (exact suggestion),
+     * reason (one line shown on top)}.
+     */
+    addSol(opts = {}) { window.dispatchEvent(new CustomEvent('sol-fund-open', {detail: opts})); },
+    /** SOL + ĐUST (+ other tokens) of an address through the site's /sol/rpc proxy: ./balances.mjs readBalances. */
+    balances(address = core.address, {withOthers = true} = {}) {
+        const rpc = KIT.rpc ? createProxyRpc(KIT.rpc) : null;
+        if (!rpc || !address) { return Promise.reject(new Error('No wallet or no RPC proxy on this page.')); }
+        return readBalances(rpc, address, KIT.tokens || [], {withOthers});
+    },
+    kit: BOOT.kit || null,
+    /** The email account (Privy) can show its private key in Privy's own export screen (never to this page). */
+    get canExport() { return !!account && core.walletId === account.id && !MOCK; },
+    async exportKey() {
+        if (!FlovatarWallet.canExport) { throw new Error('Only the email account can export its key here: an extension wallet exports from its own settings.'); }
+        const p = await account.load();
+        if (!p || typeof p.exportKey !== 'function') { throw new Error('Key export is not available right now.'); }
+        return p.exportKey();
+    },
     _core: core,
 };
 function clusterQuery() {
@@ -194,18 +217,26 @@ function clusterQuery() {
 window.FlovatarWallet = FlovatarWallet;
 
 // ------------------------------------------------------------------------------------------------ navigation component
+const KIT = BOOT.kit || {funding: {mode: 'off'}, tokens: []};
+let readRpc = null;
+const proxyRpc = () => { if (!readRpc && KIT.rpc) { readRpc = createProxyRpc(KIT.rpc); } return readRpc; };
+
 function solWallet() {
     return {
         snap: core.snapshot(),
         pickerOpen: false, menu: false, notice: '', error: '', busy: '', copied: false,
         list: [],
         email: {can: !!account, stage: '', address: '', code: '', sent: ''},
+        bal: {loading: false, at: 0, address: '', sol: '', dust: [], error: ''},
+        fund: {open: false, action: 'off', lamports: 0, balance: null, busy: '', error: '', note: '', reason: ''},
         MOCK,
         short: shortAddress,
         init() {
-            core.on('change', (s) => { this.snap = s; });
+            core.on('change', (s) => { const was = this.snap.address; this.snap = s; if (s.address !== was) { this.bal = {loading: false, at: 0, address: '', sol: '', dust: [], error: ''}; } });
             refresh = () => { if (this.pickerOpen) { this.list = choices(); } };
             window.addEventListener('sol-wallet-open', (e) => this.open((e.detail && e.detail.notice) || ''));
+            window.addEventListener('sol-fund-open', (e) => this.openFund(e.detail || {}));
+            window.addEventListener('sol-wallet-balances-stale', () => { this.bal.at = 0; });
             this.list = choices();
             core.restore().then((s) => { this.snap = s; publish(s); markReady(s); }, () => markReady(core.snapshot()));
             // ?signup=1 (the Flow site's "Sign up" buttons with SOLANA_POINTERS): open the sign-in panel (email + Face ID)
@@ -213,8 +244,122 @@ function solWallet() {
                 try { const u = new URL(window.location.href); u.searchParams.delete('signup'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* keep the URL */ }
                 this.$nextTick(() => { if (!this.snap.address) { this.open('Sign up with your email. Face ID is optional, no wallet needed.'); } });
             }
+            // (not on the Portal page: its step 3 has its own "First, add SOL" panel)
+            if (KIT.funding && KIT.funding.mode !== 'off' && BOOT.addSolHints !== false && !document.querySelector('[x-data="portal"]')) { watchNoSol(); }
         },
         get explorer() { return this.snap.address ? FlovatarWallet.explorerAddress(this.snap.address) : '#'; },
+        get shortAddr() { return this.snap.address ? this.snap.address.slice(0, 4) + '\u2026' + this.snap.address.slice(-4) : ''; },
+        get solText() { return this.bal.sol === '' ? '' : formatSol(this.bal.sol); },
+        toggleMenu() { this.menu = !this.menu; if (this.menu) { this.loadBalances(); } },
+        escape() {
+            if (this.fund.open) { this.fundClose(); return; }
+            if (this.pickerOpen) { this.close(); return; }
+            if (this.menu) {
+                this.menu = false;
+                const opener = this.$root.querySelector('.v2-solw__avatar');
+                if (opener && this.$root.querySelector('.v2-solw__acct').contains(document.activeElement)) { opener.focus(); }
+            }
+        },
+        /** SOL + ĐUST of the connected wallet through the /sol/rpc proxy (cached 20 s; `force` after a send). */
+        async loadBalances(force = false) {
+            const address = this.snap.address;
+            const rpc = proxyRpc();
+            if (!address || !rpc || this.bal.loading) { return; }
+            if (!force && this.bal.address === address && Date.now() - this.bal.at < 20000) { return; }
+            this.bal.loading = true;
+            try {
+                const out = await readBalances(rpc, address, KIT.tokens || [], {withOthers: false});
+                if (this.snap.address !== address) { return; }
+                this.bal = {loading: false, at: Date.now(), address, error: '', sol: out.sol,
+                    dust: out.dust.map((t) => ({mint: t.mint, label: t.label, text: formatUnits(t.amount, t.decimals, {maxFrac: 2})}))};
+            } catch (e) {
+                this.bal.error = 'Balances could not be read right now.';
+                this.bal.at = Date.now() - 15000; // retry soon
+            } finally {
+                this.bal.loading = false;
+            }
+        },
+
+        // ---- Add SOL (docs/SOLANA-SITE.md §Add SOL; ./fund.mjs)
+        get fundAmountText() { return formatSol(this.fund.lamports, {maxFrac: 4}); },
+        get fundBalanceText() { return this.fund.balance === null ? '' : formatSol(this.fund.balance); },
+        get walletAppHint() { return walletAppHint(this.snap.wallet && this.snap.wallet.name); },
+        async openFund(opts = {}) {
+            this.menu = false;
+            if (!this.snap.address) { this.open('Connect your wallet first, then add SOL to it.'); return; }
+            const action = fundingAction(KIT.funding.mode, this.snap.wallet && this.snap.wallet.kind);
+            const cap = action === 'faucet' ? KIT.funding.capLamports : null;
+            this.fund = {open: true, action, balance: null, busy: '', error: '', note: '', reason: String(opts.reason || ''),
+                lamports: Number(opts.lamports) > 0 ? Math.min(Number(opts.lamports), cap || Infinity) : suggestLamports({needed: opts.needed, cap})};
+            setTimeout(() => {
+                const panel = this.$root.querySelector('.v2-solw__fund');
+                const b = panel && ([...panel.querySelectorAll('.v2-solw__fund-go')].find((el) => el.offsetParent !== null) || panel.querySelector('.v2-solw__close'));
+                if (b) { b.focus(); }
+            }, 120);
+            const rpc = proxyRpc();
+            if (rpc) {
+                try {
+                    const r = await rpc.call('getBalance', [this.snap.address, {commitment: 'confirmed'}]);
+                    this.fund.balance = Number((r && r.value) || 0);
+                    if (opts.needed) { this.fund.lamports = suggestLamports({needed: opts.needed, balance: this.fund.balance, cap}); }
+                } catch (e) { /* the balance line stays hidden */ }
+            }
+        },
+        fundClose() { if (this.fund.open) { this.fund.open = false; this.bal.at = 0; } },
+        async waitForSol(before, tries = 12) {
+            const rpc = proxyRpc();
+            for (let i = 0; rpc && i < tries; i++) {
+                await new Promise((r) => setTimeout(r, 1500));
+                try {
+                    const r = await rpc.call('getBalance', [this.snap.address, {commitment: 'confirmed'}]);
+                    const now = Number((r && r.value) || 0);
+                    if (now > before) { this.fund.balance = now; return now; }
+                } catch (e) { /* keep polling */ }
+            }
+            return null;
+        },
+        async getTestSol() {
+            if (this.fund.busy || !KIT.funding.faucet) { return; }
+            this.fund.error = ''; this.fund.note = '';
+            this.fund.busy = 'Asking for free test SOL\u2026';
+            const before = this.fund.balance || 0;
+            try {
+                const res = await fetch(KIT.funding.faucet, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+                    body: JSON.stringify({address: this.snap.address, lamports: this.fund.lamports})});
+                let data = null;
+                try { data = await res.json(); } catch (e) { data = null; }
+                if (!res.ok || !data || !data.ok) { this.fund.error = faucetText((data && data.error) || String(res.status), {retryAfter: data && data.retryAfter}); return; }
+                if (!data.lamports) { this.fund.note = 'This wallet already holds 1 SOL or more: the free test SOL is for emptier wallets.'; return; }
+                this.fund.busy = 'Test SOL sent. Waiting for it to arrive\u2026';
+                const now = await this.waitForSol(before);
+                this.fund.note = now !== null ? 'Added ' + formatSol(data.lamports) + ' test SOL. You now have ' + formatSol(now) + ' SOL.'
+                    : 'The test SOL is on its way (' + formatSol(data.lamports) + ' SOL). It can take a few seconds to show.';
+                window.dispatchEvent(new CustomEvent('sol-wallet-balances-stale'));
+            } catch (e) {
+                this.fund.error = faucetText(e);
+            } finally {
+                this.fund.busy = '';
+            }
+        },
+        async buySol() {
+            if (this.fund.busy || !account) { return; }
+            this.fund.error = ''; this.fund.note = '';
+            this.fund.busy = 'Opening the payment window\u2026';
+            const before = this.fund.balance || 0;
+            try {
+                const p = await account.load();
+                if (!p || typeof p.fundWallet !== 'function') { throw new Error('Funding is not available for this account.'); }
+                await p.fundWallet({address: this.snap.address, amount: privyAmount(this.fund.lamports)});
+                this.fund.busy = 'Checking your balance\u2026';
+                const now = await this.waitForSol(before, 4);
+                this.fund.note = now !== null ? 'SOL arrived. You now have ' + formatSol(now) + ' SOL.' : 'A purchase can take a few minutes to arrive. Your balance updates in the account menu.';
+                window.dispatchEvent(new CustomEvent('sol-wallet-balances-stale'));
+            } catch (e) {
+                this.fund.error = e && e.load ? 'The payment window could not load. Try again, or send SOL to your address.' : 'The payment window was closed. Try again, or send SOL to your address.';
+            } finally {
+                this.fund.busy = '';
+            }
+        },
         open(notice = '') {
             this.error = '';
             this.notice = notice;
@@ -295,6 +440,58 @@ function solWallet() {
             }
         },
     };
+}
+
+// ------------------------------------------------------------------------------------------------ "not enough SOL" → Add SOL
+/**
+ * Every page of the host that tells the user "Not enough SOL…" (asteroid builder, builders, FUB refill, market, …) gets
+ * an "Add SOL" button right after that message, which opens the account menu's Add SOL dialog. One observer here, so
+ * the pages' own transaction code stays untouched. The button goes away with the message.
+ */
+const HINT = 'sol-addsol-hint';
+function scanNoSol() {
+    const root = document.body;
+    if (!root) { return; }
+    // drop hints whose message is gone / hidden / changed
+    root.querySelectorAll('.' + HINT).forEach((b) => {
+        const prev = b.previousElementSibling;
+        if (!prev || !isNoSolText(prev.textContent) || prev.offsetParent === null) { b.remove(); }
+    });
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) => (n.nodeValue && n.nodeValue.length > 8 && isNoSolText(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+    });
+    const hosts = new Set();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement && n.parentElement.closest('p, li, div, span, small, strong, em');
+        if (!el || el.closest('.v2-solw, script, style, template, [data-no-addsol]') || el.offsetParent === null) { continue; }
+        hosts.add(el);
+    }
+    hosts.forEach((el) => {
+        const next = el.nextElementSibling;
+        if (next && next.classList.contains(HINT)) { return; }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = HINT;
+        b.setAttribute('data-sol-add-sol', '');
+        b.textContent = 'Add SOL';
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); FlovatarWallet.addSol({reason: String(el.textContent || '').trim().slice(0, 200)}); });
+        el.insertAdjacentElement('afterend', b);
+    });
+}
+let noSolWatching = false;
+function watchNoSol() {
+    if (noSolWatching || typeof MutationObserver === 'undefined') { return; }
+    noSolWatching = true;
+    let timer = null;
+    const later = () => { if (!timer) { timer = setTimeout(() => { timer = null; try { scanNoSol(); } catch (e) { /* never break the page */ } }, 600); } };
+    new MutationObserver((list) => {
+        // ignore our own insertions
+        const own = (m) => m.type === 'childList' && (m.addedNodes.length + m.removedNodes.length) > 0
+            && [...m.addedNodes, ...m.removedNodes].every((x) => x.classList && x.classList.contains(HINT));
+        if (list.every(own)) { return; }
+        later();
+    }).observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'hidden']});
+    later();
 }
 
 // ------------------------------------------------------------------------------------------------ boot

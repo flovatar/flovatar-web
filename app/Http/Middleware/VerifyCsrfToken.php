@@ -34,6 +34,12 @@ class VerifyCsrfToken extends Middleware
         'sol/api/rpc',
         'sol/api/send',
         'sol/api/webhook',
+        // wallet page of the Solana host (routes/solana-wallet.php): simulate / broadcast an already signed SOL / ĐUST
+        // transfer (App\Chain\Solana\WalletSendGuard; the signature is the authorisation) and the devnet test-SOL faucet
+        // (session-bound: only the signed-in wallet's own address; nothing of value on a test cluster)
+        'sol/api/wallet/simulate',
+        'sol/api/wallet/send',
+        'sol/api/faucet',
         // browser JSON-RPC proxy of the Solana host (App\Chain\Solana\RpcProxy allowlist; the route also skips the web
         // group's session/CSRF middleware)
         'sol/rpc',

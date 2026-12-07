@@ -175,6 +175,61 @@ a throwaway browser key, so email → code (any 6 digits except 000000) → SIWS
 Local serve: `php -S` with `SOLANA_SITE_HOST=127.0.0.1` (127.0.0.1 = Solana host, localhost = Flow host) and a DB with
 the users migrations.
 
+### Account menu (like the Flow v2 bar on testnet)
+
+`partials/v2/sol-wallet.blade.php` renders the Flow v2 `.user-menu` skeleton on the Solana host (same classes, so the same
+look): avatar button (`.menu-opener` + `icon-user`, status dot) AFTER the chain pill, outside the burger list; `.menu-drop`
+with `dl.user-info` (Wallet short + Copy, Signed in with Phantom / Solflare / Backpack / Email (Solana account), Status +
+Verify when not verified, Balance: SOL, ĐUST and on test clusters the other test mint(s) as "ĐUST (market/FUB test
+mint)") and `ul.sub-nav` (My collection, My transactions [SOLANA_SITE_DATA], Wallet, Add SOL, View on Solana explorer,
+Logout with the arrow icon). Opens on hover (desktop, like Flow) and on click / tap / Enter (`.is-open`); Esc and outside
+click close it; closed = `visibility: hidden` (out of the tab order). Balances: `getBalance` + `getTokenAccountsByOwner`
+(Token-2022, jsonParsed) through the `/sol/rpc` proxy when the menu opens (20 s cache). Disconnected = the old "Connect
+Solana wallet" button. Boot data: `window.SOL_WALLET.kit` (`App\Chain\Solana\WalletKit::boot()`: funding mode, ĐUST mints,
+page / relay / faucet routes). Flow host byte-identical (feature test `SolanaAccountMenuTest`).
+
+### Add SOL (`SOLANA_WALLET_FUNDING`, default `auto`)
+
+One dialog (`data-sol-wallet="fund"`), opened from the menu, the /wallet page, `FlovatarWallet.addSol({needed, lamports,
+reason})`, and automatically offered as an **"Add SOL" button next to any "Not enough SOL…" message** on the host
+(`watchNoSol` in `resources/js/sol-wallet/index.js`: one observer, the pages' tx code untouched; not on the Portal page,
+which has its own step). Mode (`WalletKit::fundingMode`) → action per wallet kind (`fund.mjs fundingAction`):
+
+| cluster / config | email account (Privy) | Phantom / Solflare / Backpack |
+|---|---|---|
+| mainnet + `PORTAL_PRIVY_APP_ID` + `PORTAL_PRIVY_FUNDING=true` (`privy`) | Privy `fundWallet` (card / Apple Pay / exchange), amount = need + 0.01 or 0.05 SOL | address + QR + "use your wallet app's Buy button" |
+| mainnet without Privy funding (`manual`) | address + QR + exchange hint | same + wallet-app hint |
+| devnet (`faucet`) | "Get 0.05 test SOL (free)" + address + faucet.solana.com, labelled "Test network: free test SOL. On mainnet this opens card / Apple Pay purchase." | same |
+| `off` | no menu entry, no dialog | — |
+
+Privy's onramps only fund a Privy-authenticated user's wallet and only deliver real (mainnet) tokens: Stripe's onramp
+"does not support testnets, even in sandbox", MoonPay "onramps cannot deliver testnet tokens"; `useFundWallet` (used by
+`resources/portal-privy`) is marked deprecated in @privy-io/react-auth 3.52 in favour of `useDepositFunds` and does not
+surface the Stripe onramp — MoonPay / Coinbase card + exchange only. Dashboard: Funding page → enable card onramps
+(+ exchange), Apple Pay via Stripe needs the domain whitelisted by Privy support.
+
+Devnet faucet = `POST /sol/api/faucet` (`App\Chain\Solana\WalletFaucet`; the Portal service's `/portal-api/faucet` only
+serves Portal crossing jobs): signed-in wallet's own address only, devnet only (config + genesis hash), adds the asked
+amount (≤ 0.1 SOL per drop, nothing for a wallet holding ≥ 1 SOL), 3 drops / address, 6 / IP, 1 SOL total per 24 h.
+Paid from `SOLANA_WALLET_FAUCET_KEY_FILE` (solana-keygen JSON, readable by PHP, NOT the relayer) — the public devnet RPC
+answers `410 The RPC faucet is closed on this cluster`, so without a funded key the dialog says "tap is empty, use
+faucet.solana.com".
+
+### Wallet page (`/wallet`, `SOLANA_WALLET_PAGE`, default on)
+
+`routes/solana-wallet.php` (Solana host(s) only), `WalletController`, view `sol-wallet/page.blade.php`, script
+`js/sol-wallet-page.js` (`resources/js/sol-wallet/page.js`, web3.js lazy). Signed-in only (anonymous / unverified: a
+connect / verify panel; `no-store`). Shows address + QR (`GET /sol/api/qr/{address}.svg`, chillerlan/php-qrcode) + Copy,
+SOL, every ĐUST mint, other SPL / Token-2022 tokens (mint, amount, program, NFT flag), item counts by kind
+(`/sol/api/wallet/{address}`, SOLANA_SITE_DATA) linking to the collection, and actions Add SOL, Send SOL, Send ĐUST,
+Export private key (email account only: Privy's own export screen). Sends: form → review (recipient check, balance, fee,
+the recipient's ĐUST account rent when it has none, simulation via `POST /sol/api/wallet/simulate`) → "Confirm and sign"
+→ `FlovatarWallet.signAndSend` (send.mjs) with the wallet relay `POST /sol/api/wallet/send`.
+`App\Chain\Solana\WalletSendGuard` (relay + simulation) accepts ONLY: one signer; System Transfer from the signer;
+Token-2022 TransferChecked of an allowed ĐUST mint with the signer as authority; Associated Token CreateIdempotent paid
+by the signer for that mint next to its transfer; ComputeBudget limit / price; Phantom's Lighthouse. Everything else 422.
+The general relays (`/sol/api/send`, `/sol/rpc`) are unchanged.
+
 ## Between the hosts (F6)
 
 `config/solana_nav.php`, `App\Support\CrossChain`, all inert without `SOLANA_SITE_HOST`:

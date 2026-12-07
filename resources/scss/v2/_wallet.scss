@@ -394,6 +394,162 @@
         }
     }
 
+    // ---- account menu: the Flow v2 .user-menu (avatar button + .menu-drop, v2/_nav.scss) with an open state for clicks,
+    // taps and the keyboard (Flow opens on hover / focus only), a status dot on the avatar and the balance rows
+    .user-menu.v2-solw__acct {
+        margin-left: 0;
+        position: relative;
+
+        .menu-opener {
+            position: relative;
+            box-sizing: border-box;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+
+            &:focus-visible {
+                @include v2-focus;
+            }
+
+            .v2-solw__dot {
+                position: absolute;
+                right: -5px;
+                top: -5px;
+                width: 11px;
+                height: 11px;
+                margin: 0;
+                border: 2px solid var(--v2-night);
+            }
+        }
+
+        &.is-open .menu-opener {
+            background: var(--v2-yellow);
+            border-color: var(--v2-yellow);
+            color: var(--v2-ink);
+        }
+
+        &.is-open .menu-drop {
+            margin-top: 12px;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        // closed = out of the tab order too (Flow opens it on :focus-within; here Enter / click opens it, Esc / outside
+        // click close it even while the focus is still on the avatar)
+        .menu-drop {
+            visibility: hidden;
+            transition: opacity .2s, margin-top .2s, visibility 0s linear .2s;
+        }
+
+        &:hover .menu-drop,
+        &.is-open .menu-drop {
+            visibility: visible;
+            transition-delay: 0s;
+        }
+
+        &:not(.is-open):not(:hover):focus-within .menu-drop {
+            margin-top: 10px;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .menu-drop {
+            z-index: 30;
+            max-width: calc(100vw - 2 * var(--v2-pad));
+        }
+
+        .v2-solw__dl-row {
+            display: contents;
+
+            dd {
+                white-space: normal;
+            }
+        }
+
+        .user-info dd {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        // the balance rows may wrap (long token labels)
+        .user-info .v2-solw__dl-row dd {
+            white-space: normal;
+        }
+
+        .v2-solw__copy small {
+            margin-left: 4px;
+        }
+
+        .sub-nav li .link-logout {
+            position: relative;
+            display: block;
+        }
+    }
+
+    @at-root .site-v2 .v2-chain + .v2-solw {
+        margin-left: 0;
+    }
+
+    // ---- Add SOL dialog (same panel as the picker)
+    .v2-solw__fund-lede {
+        margin-top: 12px;
+    }
+
+    .v2-solw__testnet {
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border-left: 3px solid var(--v2-yellow);
+        background: var(--v2-deep);
+        font-size: 15px;
+
+        b {
+            color: var(--v2-yellow);
+        }
+    }
+
+    .btn.v2-solw__fund-go {
+        width: 100%;
+        height: 50px;
+        margin: 0 0 10px;
+
+        .inner {
+            color: var(--v2-ink);
+        }
+    }
+
+    .v2-solw__addrbox {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        margin: 6px 0 10px;
+
+        .btn {
+            margin: 8px 0 0;
+        }
+    }
+
+    .v2-solw__qr {
+        flex: none;
+        width: 112px;
+        height: 112px;
+        background: #fff;
+        image-rendering: pixelated;
+    }
+
+    .v2-solw__full {
+        display: block;
+        font: 400 14px/1.35 var(--v2-f-mono, ui-monospace, Menlo, monospace);
+        color: var(--v2-paper);
+        overflow-wrap: anywhere;
+    }
+
+    .v2-solw__ok {
+        margin: 12px 0 0;
+        color: var(--v2-green, #5ef2a0);
+        font-size: 15px;
+    }
+
     @include media('<desktop') {
         position: static;
         padding-left: 10px;

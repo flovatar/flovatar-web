@@ -87,6 +87,9 @@ mix.sass('resources/scss/sol-market.scss', 'css/');
 // Wallet of the Solana host (window.FlovatarWallet + the v2 navigation wallet, docs/SOLANA-SITE.md §Wallet): own bundle,
 // loaded by the layout on the Solana host only, before app.js.
 mix.js('resources/js/sol-wallet/index.js', 'js/sol-wallet.js');
+// its /wallet page (balances, tokens, Add SOL, Send SOL / ĐUST; docs/SOLANA-SITE.md §Wallet page): own small bundle + sheet
+mix.js('resources/js/sol-wallet/page.js', 'js/sol-wallet-page.js');
+mix.sass('resources/scss/sol-wallet-page.scss', 'css/');
 // its picker on the Asteroid Islands pages (own document, no v2.css): v2 tokens + the wallet rules only
 mix.sass('resources/scss/sol-wallet-islands.scss', 'css/');
 // W1 Solana pages with SOLANA_SITE_DATA (ĐUST wallet panel + drip claim, rankings, activity, Solana home section)
