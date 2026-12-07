@@ -16,7 +16,6 @@
                             <li><a href="{{ route('builder') }}">Flovatars</a></li>
                             <li><a href="{{ route('builder.flobot') }}">Flobots</a></li>
                             <li><a href="{{ route('builder.dust') }}">Psyche Likee</a></li>
-                            <li><a href="{{ route('builder.asteroid') }}">Asteroid</a></li>
                         </ul>
                     </div>
                 </li>
