@@ -273,7 +273,10 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
   when the sale account has the v1.2 epoch (a set_pack_sale / withdraw voids outstanding reservations). The page
   rebuilds the message from its own fields and sends `[CU, Ed25519 verify (inline), buy_pack(…, expiry)]`. Expiry =
   now + `SOLANA_PACK_RESERVATION_TTL` (default 300 s). Without the key, or when the sale's signer is another key, the
-  reserved sale's button stays off (`reservable` in `/sol/api/pack-sales`). The relay must allow the builders
+  reserved sale's button stays off (`reservable` in `/sol/api/pack-sales`). End-to-end on a private v1.2 localnet (P1
+  b990109, 8 Dec): sale 1's signer set to the site key, the site's reservation + the page's transaction (856 B) SENT
+  and the pack moved to the buyer; the same reservation by another wallet is refused (Ed25519 precompile) and an old
+  reservation after a `set_pack_sale` (epoch bump) fails with `BadReservation`. The relay must allow the builders
   program (W2's allowlist) before a buy can be sent. Localnet simulation (8 Dec, private chain on port 8960): the
   page's buy_pack passes every account check (a wrong treasury fails `WrongTreasury`) and stops at PackNotForSale for
   the smoke pack that was already sold; no unsold pack was left to buy.

@@ -167,8 +167,9 @@ class SolanaData
 
     /**
      * Drip-start registry entries of the builders program (`["dripstart", u16 LE id / 2500]`: 16-byte header, then 2,500
-     * u32 LE Unix starts; 0 = none) for these Flovatar ids, and BuilderConfig.drip_unknown_start (last i64 before the
-     * 56 reserved bytes). Only with SOLANA_BUILDERS (the program must be on the cluster); cached.
+     * u32 LE Unix starts; 0 = none) for these Flovatar ids, and BuilderConfig.drip_unknown_start (the i64 at len − 64:
+     * v1.1 = before 56 reserved bytes, v1.2 = before freeze_flow_height u64 + 48 reserved — same offset, checked on a
+     * v1.2 localnet). Only with SOLANA_BUILDERS (the program must be on the cluster); cached.
      *
      * @return array{starts: array<string, int>, unknown: int}
      */
