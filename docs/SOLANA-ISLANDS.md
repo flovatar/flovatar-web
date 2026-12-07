@@ -48,6 +48,37 @@ Off by default. Without `SOLANA_ISLANDS=true`, no route, markup or script of the
   - a demo Solana account (any email, any code; `000000` = wrong code; `?passkey=1` shows the optional Face ID parts)
   - 12 demo TerraKits and 3 demo Flovatars, with the real program config and the real template art
 
+## Belt (/islands on the Solana site host)
+
+`/islands` of the Solana **site** host (`SOLANA_SITE_HOST`, `Chain::isSolana()`) is the WebGL Asteroid belt of testnet's
+Flow `/islands`, fed by this program, inside the site's v2 layout (nav, wallet, footer). `SolanaIslandsBeltController`:
+
+- **Page** `sol-islands/belt.blade.php` (`x-data="solBelt"`, `resources/js/sol-belt` + `resources/scss/sol-belt.scss`,
+  the Flow belt's classes): server-rendered, paginated island list (60 per page, links to `/islands/{serial}`, art
+  `/islands/{serial}/scene.svg`) that the 3D belt covers once it starts. List view = no WebGL, `prefers-reduced-motion`
+  (the 3D view stays one click away, in its calm mode), `?view=list`, no JS. `?demo=N` (off on mainnet) adds placeholder
+  islands, `?fps=1` the stats line, `?focus=N` flies to an island; `window.__belt` = the scene (QA). The central rock
+  stays under storm clouds: hovering it says "Nova City · Signal obscured" (`islands.belt.center_name`). Click an island
+  → details (`/islands/api/islands/{serial}`, residents' art via `/islands/api/art/{asset}`) → "Visit the island".
+  "My islands" + TerraKit counts follow the site wallet (`window.FlovatarWallet`, `sol-wallet-change`). The Terraform CTA
+  goes to `/builder/asteroid`.
+- **`GET /islands/api/belt`**: the Flow belt's compact manifest (`App\Services\SolanaIslands\Belt`, 10 s cache,
+  `Cache-Control: public, max-age=10, s-maxage=30`): rows `[serial, rarity, name, residents, owner index, terraformed,
+  has art, art key]`, owners, capacity, atlas grid, `art` URL template, no server atlases.
+- **`GET /islands/api/belt/art/{serial}-{key}.svg`**: the island scene WITHOUT its sky (the cut-out that floats in
+  space, no residents), 384×512 intrinsic size. `key` = hash of layers + tint + rarity (never the name), so a current
+  key is `immutable` for a year; an old key gets today's art with `max-age=60`. Not throttled (a big belt loads one per
+  island); cached by content key on the server.
+- **No server rasteriser on this side**: the scene (`resources/js/islands/belt/scene.js`, shared with the Flow belt)
+  draws the atlas pages in the browser from those SVGs (`_composePage`, 4 at a time, the page texture refreshes while
+  they arrive, half-size pages on phones) and uses the same SVG for the close-up sprite. Fine for hundreds of islands;
+  for a full mainnet belt, pre-made atlas pages can be listed in `atlases` later and the scene uses them first.
+- The scene is a lazy chunk `js/sol-belt-scene.js` (three.js included: ~150 KB gzipped, loaded only when the 3D view
+  starts); the page bundle `js/sol-belt.js` is ~19 KB gzipped.
+- An islands host that is not the Solana site host, and `/islands?mock=1`, keep the islands' own page
+  (`SolanaIslandsController::index`). Tests: `tests/Feature/SolanaIslandsBeltTest.php`, `tests/js/sol-belt.test.mjs`,
+  `tests/js/islands-belt.test.mjs` (phone framing of a small belt).
+
 ## Integrator: deploy to solana.flovatar.com
 
 Branch `feature/solana-islands` sits on top of `feature/solana-portal` (local commits only; the repo is public).

@@ -202,7 +202,9 @@ class SolanaNavTest extends TestCase
     {
         $this->withoutMix();
         $this->loadRoutes(['solana_islands.enabled' => true, 'solana_islands.host' => self::SOL, 'solana_islands.art_file' => '', 'solana_islands.rpc_url' => 'https://rpc.example.test/?k=x']);
-        $html = $this->get(self::SOL_URL.'/islands')->assertOk()->getContent();
+        // (/islands itself is the WebGL belt in the site layout here: SolanaIslandsBeltTest; the other islands pages keep
+        // their own document)
+        $html = $this->get(self::SOL_URL.'/islands/7')->assertOk()->getContent();
         $this->assertStringContainsString('<a href="/" class="si-site" data-sol-nav="site">Flovatar</a>', $html);
         $this->assertStringContainsString('<details class="v2-chain v2-chain--solana" data-chain="solana"', $html);
         $this->assertStringContainsString('<span class="v2-chain__porthole" aria-hidden="true">', $html, 'porthole icon in the islands bar too');
@@ -301,7 +303,7 @@ class SolanaNavTest extends TestCase
     {
         $this->withoutMix();
         $this->loadRoutes(['solana_islands.enabled' => true, 'solana_islands.host' => self::SOL, 'solana_islands.art_file' => '', 'solana_islands.rpc_url' => 'https://rpc.example.test/?k=x']);
-        $html = $this->get(self::SOL_URL.'/islands')->assertOk()->getContent();
+        $html = $this->get(self::SOL_URL.'/islands/7')->assertOk()->getContent();
         // site wallet boot + script, then the islands bundle (mix URLs are empty under withoutMix)
         $this->assertMatchesRegularExpression('#<script>window\.SOL_WALLET = [^\n]*</script>\s*<script src="[^"]*" defer></script>\s*<script src="[^"]*" defer></script>\s*</head>#', $html, 'site wallet before the islands bundle');
         $this->assertStringContainsString('<div class="site-v2 chain-solana si-solw">', $html);

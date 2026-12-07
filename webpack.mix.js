@@ -69,6 +69,9 @@ mix.sass('resources/scss/solfub.scss', 'css/');
 // Asteroid Islands on Solana (/islands of the Solana host, docs/SOLANA-ISLANDS.md): own bundle + stylesheet, own Alpine
 mix.js('resources/js/sol-islands/index.js', 'js/sol-islands.js');
 mix.sass('resources/scss/sol-islands.scss', 'css/');
+// ...and its WebGL belt on the Solana site host (/islands in the site layout; scene = ../islands/belt/*, lazy chunk)
+mix.js('resources/js/sol-belt/index.js', 'js/sol-belt.js');
+mix.sass('resources/scss/sol-belt.scss', 'css/');
 
 // Solana data pages (showroom / collection / item + owner tools on the Solana host, SOLANA_SITE_DATA, docs/SOLANA-SITE.md)
 mix.js('resources/js/sol-site/index.js', 'js/sol-site.js');
