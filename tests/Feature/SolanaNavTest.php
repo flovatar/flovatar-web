@@ -148,7 +148,7 @@ class SolanaNavTest extends TestCase
         $this->assertSame(1, substr_count($html, 'data-sol-welcome>'));
         $this->assertStringContainsString(' x-show="show" x-cloak hidden x-bind:hidden="!show" ', $html, 'hidden until JS checks localStorage (edge-cache safe)');
         $this->assertStringContainsString("localStorage.getItem('flovatar.sol-welcome.v1')", $html);
-        $this->assertStringContainsString('You\'re on <b>Flovatar Solana</b>', $html);
+        $this->assertStringContainsString('You\'re on <b>Flovatar Solana</b>. Sign in with Phantom, Solflare, Backpack or another Solana wallet.', $html, 'no Privy in the test env: no email promise');
         $this->assertStringContainsString('href="/portal">Portal</a>', $html);
         $this->assertStringContainsString('href="https://testnet.flovatar.com/privacy">Flow site</a>', $html);
 
