@@ -100,7 +100,7 @@ class PortalPageTest extends CrmTestCase
         foreach (['CONTACT RESTORED', '<h1 class="pp-h1">The Portal</h1>', 'href="#notify" data-pp-cta="notify">Get notified</a>',
             'href="https://solana.flovatar.com" data-pp-cta="test-run">Try the test run</a>', 'Feel it first: the test run',
             'Open the test run</a>', 'Get a ping when it opens', 'placeholder="you@example.com"', 'name="hp"',
-            'Email me when the Portal opens and with Portal news. One click to unsubscribe.', 'Notify me</button>',
+            'Email me when the Portal opens. I also get the Flovatar newsletter. One click to unsubscribe.', 'Notify me</button>',
             "On the anniversary. Get notified above and we'll ping you.", 'In real life, the other side is <strong>Solana</strong>.',
             'One way, one to one', 'No rush', 'Nobody is left behind', 'Only here', 'never ask for your seed or recovery phrase',
             'data-phase="idle"'] as $s) {

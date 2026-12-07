@@ -22,7 +22,7 @@
                     </div>
                     <label class="pp-consent">
                         <input type="checkbox" name="consent" value="1" required>
-                        <span>Email me when the Portal opens and with Portal news. One click to unsubscribe.</span>
+                        <span>Email me when the Portal opens. I also get the Flovatar newsletter. One click to unsubscribe.</span>
                     </label>
                     <p class="pp-form__msg" data-pp-msg role="status" aria-live="polite" hidden></p>
                 </form>
