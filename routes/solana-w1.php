@@ -23,6 +23,7 @@ if (config('solana_packs.enabled')) {
     Route::get('sol/api/packs/{address}', [SolanaPagesController::class, 'ownedPacks'])->where('address', $b58)->middleware('throttle:120,1')->name('sol.api.packs');
     Route::get('sol/api/pack-open/{id}', [SolanaPagesController::class, 'packOpen'])->where('id', '[0-9]{1,20}')->middleware('throttle:30,1')->name('sol.api.pack-open');
     Route::get('sol/api/pack-sales', [SolanaPagesController::class, 'packSales'])->middleware('throttle:60,1')->name('sol.api.pack-sales');
+    Route::post('sol/api/pack-reserve', [SolanaPagesController::class, 'packReserve'])->middleware('throttle:10,1')->name('sol.api.pack-reserve');
 }
 
 // Twitter/X profile picture from a Flovatar on Solana (the Flow route only takes 0x… addresses)

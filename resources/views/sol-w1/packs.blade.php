@@ -63,7 +63,8 @@
                         <b x-text="s.packs.length ? s.packs[0].name.replace(/#\d+$/, '').trim() : 'Pack sale ' + s.sale_id"></b>
                         <span class="sw-pack__price" x-text="price(s)"></span>
                         <span class="sol-note" x-text="s.packs.length + ' left · ' + s.sold + ' sold'"></span>
-                        <span class="sol-note" x-show="s.reservation">Reserved sale: opens on the sale page.</span>
+                        <span class="sol-note" x-show="s.reservation && !s.reservable">Reserved sale: opens on the sale page.</span>
+                        <span class="sol-note" x-show="s.reservable">The site picks your pack and holds it for you for a few minutes.</span>
                         <button type="button" class="v2-btn sol-btn-sm" x-on:click="buy(s)" :disabled="!!busy || !canBuy(s)"
                             x-text="busy === 'buy:' + s.sale_id ? 'Buying…' : (s.paused ? 'Paused' : (s.packs.length ? 'Buy for ' + price(s) : 'Sold out'))" data-sol-packs="buy"></button>
                     </li>

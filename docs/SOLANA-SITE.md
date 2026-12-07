@@ -258,7 +258,16 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
   packs each holds (Core assets owned by the sale PDA via getProgramAccounts, kept only when the address is the pack PDA
   `["asset",5,id]`), plus the Config's treasury and ĐUST mint. "Buy" sends `buy_pack(sale_id, pack_id, max_price =
   the price shown, expiry 0)`; a raised price makes the program refuse (PriceTooHigh) and nothing is charged. Sales with a
-  reservation key need a backend signature (not built): their button stays off. The relay must allow the builders
+  reservation key (`sale.signer`, P1 review L-5) are sold through the site's reservation backend when it holds that key
+  (`SOLANA_PACK_RESERVATION_KEY_FILE`: Solana keypair JSON, mode 0600, outside the repo; refused when group/world
+  readable or when its halves don't match): `POST /sol/api/pack-reserve {sale_id}` (web session + CSRF, signed-in Solana
+  wallet only, 10/min per IP) re-reads the sale, picks a random pack nobody else holds a reservation on (CSPRNG; one
+  open reservation per buyer and sale, the same answer until it expires) and returns `{pack_id, expiry, epoch, signer,
+  signature}` — ed25519 over `"FLVPACK1" ‖ program ‖ sale_id u32 ‖ pack_id u64 ‖ buyer ‖ expiry i64` plus `‖ epoch u32`
+  when the sale account has the v1.2 epoch (a set_pack_sale / withdraw voids outstanding reservations). The page
+  rebuilds the message from its own fields and sends `[CU, Ed25519 verify (inline), buy_pack(…, expiry)]`. Expiry =
+  now + `SOLANA_PACK_RESERVATION_TTL` (default 300 s). Without the key, or when the sale's signer is another key, the
+  reserved sale's button stays off (`reservable` in `/sol/api/pack-sales`). The relay must allow the builders
   program (W2's allowlist) before a buy can be sent. Localnet simulation (8 Dec, private chain on port 8960): the
   page's buy_pack passes every account check (a wrong treasury fails `WrongTreasury`) and stops at PackNotForSale for
   the smoke pack that was already sold; no unsold pack was left to buy.

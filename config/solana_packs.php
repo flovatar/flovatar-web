@@ -9,6 +9,10 @@
  *                              (GET <api>/pack/{id}; served only once the pack asset exists). Default: the devnet Portal.
  *   SOLANA_PACK_SALES          sale ids of the builders program shown under "Buy packs" (comma list, default "1"); only
  *                              with SOLANA_BUILDERS=true (buy_pack, P1 spec v1; SOLANA_BUILDERS_PROGRAM).
+ *   SOLANA_PACK_RESERVATION_KEY_FILE  Solana keypair JSON (mode 0600, outside the repo) = the `signer` of the reserved
+ *                              sales; with it, POST /sol/api/pack-reserve signs reservations (App\Support\PackReservation)
+ *                              and the reserved sales' Buy button turns on. Empty = reserved sales stay off.
+ *   SOLANA_PACK_RESERVATION_TTL  seconds a reservation stays valid (default 300; max 2 days − 60 s).
  *
  * Opening = `open_pack(pack_id, items, salt)` of the flovatar program (SOLANA_CHAIN_FLOVATAR_PROGRAM): the owner signs,
  * the pack is burned, its Flobits are minted to the owner. Contents commitment = sha256(salt · n · (flow_id, template)×n).
@@ -23,6 +27,8 @@ return [
     'buy' => (bool) env('SOLANA_BUILDERS', false),
     'builders_program' => trim((string) env('SOLANA_BUILDERS_PROGRAM', 'BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS')),
     'sales' => array_slice($sales, 0, 10),
+    'reservation_key_file' => trim((string) env('SOLANA_PACK_RESERVATION_KEY_FILE', '')),
+    'reservation_ttl' => (int) env('SOLANA_PACK_RESERVATION_TTL', 300),
 
     // pack art of the site per pack type (sealed packs have no per-pack image)
     'images' => [

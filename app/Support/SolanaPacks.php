@@ -141,7 +141,7 @@ class SolanaPacks
         return Cache::rememberForever('sol-pda:psale:'.$program.':'.$saleId, fn () => Pda::find(['psale', pack('V', $saleId)], $program)[0]);
     }
 
-    /** PackSale account bytes → fields (null when not a PackSale). */
+    /** PackSale account bytes → fields (null when not a PackSale). `epoch` = null for the v1 layout (66 B, no epoch). */
     public static function parseSale(string $d): ?array
     {
         if (strlen($d) < 66 || array_values(unpack('C8', substr($d, 0, 8))) !== self::SALE_DISCRIMINATOR) {
@@ -149,9 +149,12 @@ class SolanaPacks
         }
         $u64 = fn (int $o) => gmp_strval(gmp_import(strrev(substr($d, $o, 8)), 1, GMP_MSW_FIRST | GMP_BIG_ENDIAN));
         $signer = substr($d, 30, 32);
+        $reserved = $signer !== str_repeat("\0", 32);
 
         return ['sale_id' => unpack('V', substr($d, 8, 4))[1], 'paused' => ord($d[13]) === 1, 'price_lamports' => $u64(14), 'price_dust' => $u64(22),
-            'reservation' => $signer !== str_repeat("\0", 32), 'sold' => unpack('V', substr($d, 62, 4))[1]];
+            'reservation' => $reserved, 'signer' => $reserved ? Decoder::b58encode($signer) : null, 'sold' => unpack('V', substr($d, 62, 4))[1],
+            // spec v1.2 (review L-5): sale epoch u32 after `sold`, part of the reservation message
+            'epoch' => strlen($d) >= 70 ? unpack('V', substr($d, 66, 4))[1] : null];
     }
 
     /**
@@ -185,7 +188,9 @@ class SolanaPacks
                     if (! $sale) {
                         continue;
                     }
-                    $out['sales'][] = $sale + ['address' => $pdas[$i], 'packs' => self::packsHeldBy($rpc, $pdas[$i], $program)];
+                    $out['sales'][] = $sale + ['address' => $pdas[$i], 'packs' => self::packsHeldBy($rpc, $pdas[$i], $program),
+                        // a reserved sale can be bought here only when this site holds its reservation key
+                        'reservable' => $sale['reservation'] && PackReservation::publicKey() === $sale['signer']];
                 }
             } catch (Throwable) {
                 // RPC down / program absent: no sale shown
@@ -196,7 +201,7 @@ class SolanaPacks
     }
 
     /** Core assets owned by $holder (AssetV1: key 1, owner at byte 1) that are pack PDAs ["asset", 5, id] of $program. */
-    private static function packsHeldBy(SolanaRpc $rpc, string $holder, string $program): array
+    public static function packsHeldBy(SolanaRpc $rpc, string $holder, string $program): array
     {
         $packs = [];
         foreach ($rpc->programAccounts(self::MPL_CORE, [['memcmp' => ['offset' => 0, 'bytes' => '2']], ['memcmp' => ['offset' => 1, 'bytes' => $holder]]]) as $address => $data) {

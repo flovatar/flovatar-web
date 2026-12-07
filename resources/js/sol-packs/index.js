@@ -106,24 +106,47 @@ function solPacks() {
             }
         },
         price(sale) { return BigInt(sale.price_lamports) > 0n ? formatSol(sale.price_lamports) : formatDust(sale.price_dust); },
-        canBuy(sale) { return !sale.paused && !sale.reservation && sale.packs.length > 0; },
+        canBuy(sale) { return !sale.paused && (!sale.reservation || sale.reservable) && sale.packs.length > 0; },
+        /** Reserved sale: the site picks the pack and signs the reservation for the signed-in wallet. */
+        async reserve(sale) {
+            const w = window.FlovatarWallet;
+            if (!w.signedIn) { await w.signIn(); }
+            const tok = await getJson('/csrf-token?t=' + Date.now());
+            const res = await fetch('/sol/api/pack-reserve', {method: 'POST', credentials: 'same-origin',
+                headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': tok.token || ''},
+                body: JSON.stringify({sale_id: sale.sale_id})});
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) { throw new Error(d.message || ('Reservation failed (' + res.status + ').')); }
+            if (d.buyer !== this.address || Number(d.sale_id) !== Number(sale.sale_id) || d.signer !== sale.signer) { throw new Error('The reservation does not match this wallet or sale.'); }
+            const bin = atob(d.signature);
+            return {...d, signature: Uint8Array.from(bin, (c) => c.charCodeAt(0))};
+        },
         async buy(sale) {
             if (this.busy || !window.FlovatarWallet) { return; }
             if (!this.address) { this.connect(); return; }
-            const pack = sale.packs.find((x) => !this.bought[x.flow_id]);
-            if (!pack) { return; }
             this.error = ''; this.busy = 'buy:' + sale.sale_id;
             try {
+                let pack = null;
+                let resv = null;
+                if (sale.reservation) {
+                    resv = await this.reserve(sale);
+                    pack = {flow_id: resv.pack_id};
+                } else {
+                    pack = sale.packs.find((x) => !this.bought[x.flow_id]);
+                }
+                if (!pack) { throw new Error('No pack left in this sale.'); }
                 const dust = BigInt(sale.price_dust) > 0n;
                 const w3 = await web3();
                 const tx = buildBuyPackTx(w3, {program: this.sales.program, buyer: this.address, saleId: sale.sale_id, packId: pack.flow_id,
-                    price: dust ? sale.price_dust : sale.price_lamports, dust, treasury: this.sales.treasury, dustMint: this.sales.dust_mint, blockhash: await blockhash()});
+                    price: dust ? sale.price_dust : sale.price_lamports, dust, treasury: this.sales.treasury, dustMint: this.sales.dust_mint, blockhash: await blockhash(),
+                    expiry: resv ? resv.expiry : 0, reservation: resv ? {signer: resv.signer, signature: resv.signature, epoch: resv.epoch} : null});
                 const sig = await window.FlovatarWallet.signAndSend(tx);
                 this.bought = {...this.bought, [pack.flow_id]: sig};
                 setTimeout(() => { this.load(); this.loadSales(); }, 3000);
             } catch (e) {
                 const m = (e && e.message) || String(e);
-                this.error = cancelled(e) ? 'You cancelled in your wallet. Nothing was sent.' : (/PriceTooHigh/.test(m) ? 'The price changed. Reload the page to see the new one; nothing was charged.' : m);
+                this.error = cancelled(e) ? 'You cancelled in your wallet. Nothing was sent.' : (/PriceTooHigh/.test(m) ? 'The price changed. Reload the page to see the new one; nothing was charged.'
+                    : (/BadReservation/.test(m) ? 'Your reservation expired or the sale changed. Try again; nothing was charged.' : m));
             } finally {
                 this.busy = '';
             }
