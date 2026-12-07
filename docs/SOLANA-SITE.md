@@ -196,14 +196,20 @@ on both hosts get `<link rel="alternate" href="…">` to the same item on the ot
   the featured Flovatar (one of the 12 rarest by Flow rarity score, a different one each UTC day, preferring ones with
   art), the latest 8 arrivals, a Portal call to action and links to ĐUST / rankings / activity.
 - **ĐUST page** (`/dust`, `sol-w1/dust-panel`, `js/sol-dust.js`): for the connected site wallet, the ĐUST balance, the
-  drip waiting for each of its Flovatars and the per-day rate. Rule = the builders program (`claim_drip`, P1 spec v1;
-  FlovatarInbox): claimable when more than one day passed since `last_drip` (0 = 2023-07-07 22:21:55 UTC); amount =
-  days × (3 + rarityScore) × 0.91447, rarityScore from the `rare` / `epic` / `legendary` attributes; assets without
-  `last_drip` (before the builders upgrade) show "Starts after the drip upgrade". **Claim** button only with
+  drip waiting for each of its Flovatars and the per-day rate. Rule = the builders program (`claim_drip`, P1 spec v1.1;
+  FlovatarInbox): claimable when more than one day passed since the start; amount = days × (3 + rarityScore) × 0.91447,
+  rarityScore from the `rare` / `epic` / `legendary` attributes. Start (v1.1, as the program takes it): the later of the
+  `last_drip` attribute (0 = 2023-07-07 22:21:55 UTC) and the drip-start registry entry (`["dripstart", u16 LE id /
+  2500]`, 16-byte header + 2,500 u32 Unix starts, admin-seeded from Flow `lastClaimedDust`), else the registry entry,
+  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". The registry and
+  `drip_unknown_start` are read from the builders program only with `SOLANA_BUILDERS` (`SolanaData::dripStarts`,
+  cached 60 s; checked against P1's localnet: chunk PDAs = its `public.json`). **Claim** button only with
   `SOLANA_BUILDERS=true` (`SOLANA_BUILDERS_PROGRAM`, default the devnet builders id BuwUz…): the page reads the program's
   Config (ĐUST mint) and a blockhash through `/sol/api/rpc`, builds `[CU limit 200k, idempotent owner ATA (Token-2022),
-  claim_drip(id)]` (plain v0, no ALT, `resources/js/sol-dust/claim.mjs`) and sends it with `FlovatarWallet.signAndSend`
-  (server relay; the relay's allowlist must include the builders program). JSON: `GET /sol/api/dust/{address}`.
+  claim_drip(id)]` (plain v0, no ALT, `resources/js/sol-dust/claim.mjs`; v1.1 account `drip_start_chunk` after
+  `flovatar_collection`) and sends it with `FlovatarWallet.signAndSend` (server relay; the relay's allowlist must include
+  the builders program). Localnet simulation (8 Dec): passes every account check and stops at NothingToClaim for a
+  Flovatar claimed minutes before. JSON: `GET /sol/api/dust/{address}`.
 - **Rankings** (`/rankings`): rarest Flovatars on Solana, wallets with the most Flovatars (worn / listed items not
   counted), largest ĐUST holders (token account owners; program vaults can appear).
 - **Activity** (`/transactions`, `/transactions/{solana address}`): from `sol_events` (events whose new owner is the
@@ -253,7 +259,9 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
   `["asset",5,id]`), plus the Config's treasury and ĐUST mint. "Buy" sends `buy_pack(sale_id, pack_id, max_price =
   the price shown, expiry 0)`; a raised price makes the program refuse (PriceTooHigh) and nothing is charged. Sales with a
   reservation key need a backend signature (not built): their button stays off. The relay must allow the builders
-  program (W2's allowlist) before a buy can be sent.
+  program (W2's allowlist) before a buy can be sent. Localnet simulation (8 Dec, private chain on port 8960): the
+  page's buy_pack passes every account check (a wrong treasury fails `WrongTreasury`) and stops at PackNotForSale for
+  the smoke pack that was already sold; no unsold pack was left to buy.
 - Tests: `tests/Feature/SolanaPacksTest.php`, `node --test tests/js/sol-packs.test.mjs` (data layouts, account order vs
   the IDLs when `~/work/fs-builders` is present, PDAs of devnet pack #16355 and localnet sale 1).
 
