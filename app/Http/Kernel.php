@@ -22,6 +22,8 @@ class Kernel extends HttpKernel
         \App\Http\Middleware\ChainContext::class,
         // Visitor IP + origin-host noindex for requests proxied by the headless Worker (before any throttle)
         \App\Http\Middleware\HeadlessProxyRequest::class,
+        // Deep links with the other chain's address format -> same path on the other host (App\Support\CrossChain)
+        \App\Http\Middleware\CrossChainRedirect::class,
         // Stealth features: anonymous requests to their routes get a plain 404 before sessions/throttles (App\Support\Stealth)
         \App\Http\Middleware\StealthRoutes::class,
         \App\Http\Middleware\PreventRequestsDuringMaintenance::class,

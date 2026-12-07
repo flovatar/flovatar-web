@@ -71,6 +71,8 @@ class ItemController extends Controller
         $templates = $this->templateNames($item, $flow, $kind);
         $map = $item && in_array($kind, ['flovatar', 'flobot', 'flobit'], true) ? CategoryMap::load() : null;
         $flowPath = ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'components'][$kind].'/'.$id.($flow && $flow->flow_address ? '/'.$flow->flow_address : '');
+        // canonical = the host where the item lives now (Luca Q10 a; App\Support\CrossChain, track W1)
+        \App\Support\CrossChain::setCanonical($item ? rtrim(Chain::solanaUrl(), '/').'/'.\App\Chain\CrossChainMap::ITEM_PATHS[$kind].'/'.$id : Chain::flowUrl().'/'.$flowPath);
         $data = [
             'kind' => $kind,
             'id' => $id,

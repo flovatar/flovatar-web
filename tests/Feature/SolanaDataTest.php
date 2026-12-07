@@ -78,6 +78,7 @@ class SolanaDataTest extends TestCase
             $t->longText('svg')->nullable();
         });
         (require base_path('database/migrations/2026_12_07_200001_create_sol_chain_tables.php'))->up();
+        (require base_path('database/migrations/2026_12_07_200002_add_data_to_sol_listings.php'))->up();
     }
 
     private function loadRoutes(array $config = []): void
@@ -287,6 +288,49 @@ class SolanaDataTest extends TestCase
         $this->assertSame('15', (string) $ev->flow_id);
         $this->assertSame('transfer', Indexer::eventType('', "Program CoREENx invoke [1]\nProgram log: Instruction: Transfer"));
         $this->assertSame('unequip', Indexer::eventType('', 'Program log: Instruction: UnequipHost'));
+    }
+
+    // ------------------------------------------------------------------------------------------ cross-chain map + listings
+
+    public function test_cross_chain_map(): void
+    {
+        $this->seedFlow();
+        DB::table('sol_assets')->insert(['address' => 'HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6', 'kind' => 'flovatar', 'flow_id' => 15, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false]);
+        config(['solana_site.hosts' => [self::SOL], 'solana_site.url' => 'https://'.self::SOL, 'solana_site.flow_url' => 'https://'.self::FLOW]);
+        $this->assertSame('solana', \App\Chain\CrossChainMap::chainOf('flovatar', 15));
+        $this->assertSame('flow', \App\Chain\CrossChainMap::chainOf('flovatar', 12));
+        $this->assertNull(\App\Chain\CrossChainMap::chainOf('flovatar', 424242));
+        $this->assertNull(\App\Chain\CrossChainMap::chainOf('nope', 1));
+        $this->assertSame($this->fx['accounts']['flovatar15']['address'], \App\Chain\CrossChainMap::mintOf('flovatar', 15));
+        $this->assertSame(['kind' => 'flovatar', 'flow_id' => '15'], \App\Chain\CrossChainMap::flowIdOf('HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6'));
+        $this->assertSame('https://'.self::SOL.'/flovatars/15', \App\Chain\CrossChainMap::itemUrl('flovatar', 15));
+        $this->assertSame('https://'.self::FLOW.'/flovatars/12', \App\Chain\CrossChainMap::itemUrl('flovatar', 12));
+        // live: no index row for #12 on Solana, but the PDA exists on chain (fixture) -> solana
+        $this->fakeRpc();
+        $this->assertSame('solana', \App\Chain\CrossChainMap::chainOf('flovatar', 12, true));
+    }
+
+    public function test_listings_from_the_index_and_stale_rows(): void
+    {
+        $this->seedFlow();
+        $this->fakeRpc();
+        $this->assertNull(\App\Chain\Solana\Listings::fromIndex(\App\Services\SolanaMarket\Market::make())); // never synced
+        DB::table('sol_listings')->insert(['asset_address' => 'HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6', 'list_state' => '87K5ZtGkw6gHAaK4GQMEvv6HvrFRyUS7CkW7LD16e26A',
+            'kind' => 'flovatar', 'flow_id' => 15, 'seller' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'currency' => null, 'amount' => '500000000',
+            'data' => json_encode(['name' => 'Flovatar #15', 'collection' => 'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', 'attributes' => ['series' => '1']])]);
+        Cache::forever(\App\Chain\Solana\Listings::SYNC_MARK, time());
+        $r = \App\Chain\Solana\Listings::fromIndex(\App\Services\SolanaMarket\Market::make());
+        $this->assertSame('index', $r['source']);
+        $this->assertSame('15', $r['listings'][0]['flowId']);
+        $this->assertSame('500000000', $r['listings'][0]['amount']);
+        $this->assertSame('500000000', $r['floor']->flovatar['sol']);
+        $this->assertSame('0.5 SOL', \App\Chain\Solana\SolSite::price('500000000', null));
+
+        // the live asset is in the owner's wallet, not in escrow: the item page drops the stale row
+        $this->loadRoutes();
+        $html = (string) $this->get('http://'.self::SOL.'/flovatars/15')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-sol-listing', $html);
+        $this->assertSame(0, DB::table('sol_listings')->count());
     }
 
     // ------------------------------------------------------------------------------------------ relay

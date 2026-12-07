@@ -74,6 +74,9 @@ mix.sass('resources/scss/sol-site.scss', 'css/');
 // on top of the islands stylesheet
 mix.js('resources/js/sol-market/index.js', 'js/sol-market.js');
 mix.sass('resources/scss/sol-market.scss', 'css/');
+// Wallet of the Solana host (window.FlovatarWallet + the v2 navigation wallet, docs/SOLANA-SITE.md §Wallet): own bundle,
+// loaded by the layout on the Solana host only, before app.js.
+mix.js('resources/js/sol-wallet/index.js', 'js/sol-wallet.js');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,

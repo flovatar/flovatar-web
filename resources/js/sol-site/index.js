@@ -2,11 +2,11 @@
  * Solana data pages (docs/SOLANA-SITE.md §F2/F4): owner tools on item pages (equip / swap / unequip Flobits, gift),
  * the collection page's "Still on Flow" address memory, /my-collection. Server-rendered pages; this script only adds the
  * wallet-dependent parts. Config: window.SOL_SITE (SolSite::clientConfig: program, collections, api — no RPC URL).
- * Wallet: window.FlovatarWallet (track W1) or the stand-in of ./wallet.mjs.
+ * Wallet: window.FlovatarWallet (track W1, ./wallet.mjs).
  */
 import {PublicKey} from '@solana/web3.js';
 import {buildTx, equipHostIx, transferIx, planEquip, errorMessage, CU, HOST_SLOTS} from './tx.mjs';
-import {wallet, addressOf, signatureOf} from './wallet.mjs';
+import {wallet, addressOf, signatureOf, requireWallet} from './wallet.mjs';
 
 const cfg = window.SOL_SITE || {};
 const FLOW_KEY = 'flovatar.sol-site.flow-address';
@@ -41,7 +41,7 @@ async function rpc(method, params) {
 
 /** Simulate (no signature check), then ask the wallet to sign + send, then wait for confirmation. */
 async function run(instructions, units, say) {
-    const w = wallet();
+    const w = requireWallet();
     const owner = addressOf(w);
     if (!owner) { throw new Error('Connect your wallet first.'); }
     const {value: bh} = await rpc('getLatestBlockhash', [{commitment: 'confirmed'}]);
@@ -54,7 +54,18 @@ async function run(instructions, units, say) {
     }
     say('Approve it in your wallet…');
     window.__solLastTx = {size: tx.serialize().length, version: tx.version, lookups: tx.message.addressTableLookups.length};
-    const sig = signatureOf(await w.signAndSend(tx));
+    let sig;
+    if (typeof w.signTransaction === 'function') {
+        // sign only, then broadcast through this site's relay (keyed RPC on the server, TxGuard): no public-RPC rate limits
+        const signed = await w.signTransaction(tx);
+        const bytes = signed instanceof Uint8Array ? signed : (signed && typeof signed.serialize === 'function' ? signed.serialize() : new Uint8Array(signed));
+        say('Sending…');
+        const out = await api('/send', {method: 'POST', body: JSON.stringify({tx: toB64(bytes)})});
+        if (!out || !out.signature) { throw new Error(errorMessage((out && (out.error + ' ' + JSON.stringify(out.data || ''))) || 'Not sent.')); }
+        sig = out.signature;
+    } else {
+        sig = signatureOf(await w.signAndSend(tx));
+    }
     if (!sig) { throw new Error('The wallet did not return a signature.'); }
     say('Sent. Waiting for Solana…');
     for (let i = 0; i < 45; i++) {
@@ -67,8 +78,8 @@ async function run(instructions, units, say) {
     throw new Error('Not confirmed yet. Check the explorer and reload in a minute.');
 }
 
-/** W1's wallet fires `sol-wallet-change` (detail = snapshot); the stand-in fires `flovatar-wallet:change`. */
-const onWalletChange = (cb) => { window.addEventListener('sol-wallet-change', cb); window.addEventListener('flovatar-wallet:change', cb); };
+/** W1's wallet fires `sol-wallet-change` (detail = snapshot) on connect / sign-in / disconnect / account switch. */
+const onWalletChange = (cb) => { window.addEventListener('sol-wallet-change', cb); };
 
 const explorer = (type, id) => String(cfg.explorer || '').replace('{type}', type).replace('{id}', id);
 
@@ -251,7 +262,7 @@ function myCollectionPage(root) {
 function boot() {
     for (const b of $$('[data-sol-connect]')) {
         b.addEventListener('click', async () => {
-            try { await wallet().connect(); } catch (e) {
+            try { await requireWallet().connect(); } catch (e) {
                 const msg = $('[data-sol-msg]') || $('[data-sol-owner-cta]');
                 if (msg) { msg.append(h('span', {class: 'sol-status is-err', role: 'alert'}, ' ' + errorMessage(e))); }
             }

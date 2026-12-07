@@ -49,6 +49,96 @@ Typical Solana deploy (F1, Portal still the home): `SOLANA_SITE_HOST=solana.flov
 - noindex also in `layouts/guest` and `login` (`Chain::noindex()`). The Portal and the Solana Islands/FUB pages have their
   own documents and already carry `noindex` off mainnet; the header covers them on the Solana host in any case.
 
+## Wallet and sign-in (F3)
+
+On the Solana host the v2 navigation has **"Connect Solana wallet"** instead of the Flow "Sign up / Connect wallet" and
+the Flow account menu (`partials/v2/sol-wallet.blade.php`, column-0 `@if(Chain::isSolana())`, so the Flow host is
+unchanged). The picker offers, in this order: the Solana account made with an **email code** (Privy embedded wallet, the
+Portal's own package; only when `PORTAL_PRIVY_APP_ID` is set and `npm run portal:privy` has built
+`public/js/portal-privy/`), the **detected wallets** (Wallet Standard: Phantom, Solflare, Backpack and any other Solana
+wallet; the old injected providers as a fallback), then install / open-in-app links for the missing ones.
+
+Connecting also **signs in** (Sign In With Solana, free, no transaction): `GET /api/v2/auth/nonce?address=` → the wallet
+signs the message → `POST /api/v2/auth/login {address, signature}` → Laravel session. A refused signature leaves the
+wallet connected but "not verified", and the account menu shows **"Verify wallet (free signature)"**. The message carries
+only SIWS spec fields (Phantom refuses others): `<host[:port]> wants you to sign in with your Solana account:`, address,
+statement, `URI` (page origin), `Version: 1`, `Chain ID` (cluster), `Nonce`, `Issued At`. The page checks the message
+(host, origin, address, cluster, fields, age) before it asks the wallet to sign. Server (`App\Support\SolanaLogin`):
+nonce in the session, bound to address + origin, single-use, `SOLANA_WALLET_LOGIN_TTL` (600 s); ed25519 check with
+sodium. The same sign-in also opens the FUB studio session (`solfub.wallet`).
+
+`/api/v2/auth/*` on the Solana host = SIWS (`Api\V2\SolanaAuthController`); on the Flow host the FCL login is unchanged.
+`me` → `{chain: 'solana', authenticated, address}`. A Flow login never counts as a Solana login and vice versa.
+
+Users: additive migration `2026_12_07_400001_add_chain_to_users` → `users.chain` (NULL = Flow, `solana`) and
+`users.sol_address` (unique, `utf8mb4_bin` on MySQL: base58 is case-sensitive). `users.email` of a Solana user is
+`sol:` + sha256(address), never a Flow address. Until the migration runs, login answers 503.
+
+### `window.FlovatarWallet` (one API for every Solana-host page)
+
+`public/js/sol-wallet.js` (`resources/js/sol-wallet`, loaded by the layout on the Solana host only, before app.js):
+
+| | |
+|---|---|
+| `connect(id?, {signIn = true})` | no id: opens the picker, resolves with the address once signed in (rejects when the picker is closed) |
+| `disconnect()` | wallet + server session |
+| `address`, `signedIn`, `walletName`, `snapshot()` | state; `on('change', cb)` and the window event `sol-wallet-change` |
+| `signIn()` | SIWS again |
+| `signMessage(textOrBytes)` | → `Uint8Array(64)` |
+| `signTransaction(tx)` | → signed wire bytes, nothing sent |
+| `signAndSend(tx)` | the wallet signs, the PAGE sends to `SOLANA_WALLET_RPC` and waits for `confirmed` → signature |
+| `explorerTx(sig)`, `explorerAddress(a)` | links for the site cluster |
+
+`tx` = wire bytes, a web3.js `VersionedTransaction`/`Transaction` or base64. The page broadcasts itself so every wallet
+lands on the site's cluster (a wallet set to mainnet never sends a devnet transaction). Plain v0 without lookup tables,
+max 1232 bytes (Privy/Phantom social accounts refuse ALTs). On this host `fcl.authenticate()` (buttons shared with the
+Flow site) opens the Solana picker with a note instead of a Flow wallet.
+
+| `.env` | Default | |
+|---|---|---|
+| `SOLANA_WALLET_CLUSTER` | `SOLANA_FUB_CLUSTER`, else `devnet` | SIWS Chain ID + cluster of `signAndSend` |
+| `SOLANA_WALLET_RPC` | public endpoint of the cluster | RPC the BROWSER uses: never a keyed URL |
+| `SOLANA_WALLET_LOGIN_TTL` | `600` | seconds a sign-in message is valid |
+| `SOLANA_WALLET_EMAIL` | `true` | offer the email account when the Privy package is built |
+| `SOLANA_SITE_BANNER` | empty | test deploys (`APP_BANNER` set): banner text on the Solana host; empty = "TESTNET - Solana <cluster>, …" |
+
+Footer on the Solana host: "Powered by Solana", works with Phantom / Solflare / Backpack / email sign-in.
+
+### Wallet QA without Phantom
+
+`tests/e2e/sol-wallet-qa-wallet.js` registers a Wallet Standard test wallet ("QA Wallet") with a throwaway Ed25519 key
+made by WebCrypto in the tab: inject it before the page scripts (CDP `Page.addScriptToEvaluateOnNewDocument`,
+Playwright `addInitScript`) or paste it in the console. It runs the real path (picker → connect → SIWS checked by the
+server → session) and signs transactions for real (fund its address with devnet SOL first). `window.__qaWallet.reject =
+true` refuses the next signature. `?mock=1` (never on mainnet) turns the email entry into a demo account that signs with
+a throwaway browser key, so email → code (any 6 digits except 000000) → SIWS → session runs without Privy.
+Local serve: `php -S` with `SOLANA_SITE_HOST=127.0.0.1` (127.0.0.1 = Solana host, localhost = Flow host) and a DB with
+the users migrations.
+
+## Between the hosts (F6)
+
+`config/solana_nav.php`, `App\Support\CrossChain`, all inert without `SOLANA_SITE_HOST`:
+
+- **Deep links** (`CrossChainRedirect`, global middleware before routing): an item / collection / transactions URL whose
+  last segment is the OTHER chain's address format (a `0x…` Flow address on the Solana host, a base58 Solana public key
+  on the Flow host) answers **302 to the same path + query on the other host** (item ids are the same on both chains).
+  GET/HEAD only; paths in `solana_nav.address_paths`; `SOLANA_SITE_REDIRECTS=false` turns it off. Names (`/collection/luca`)
+  and own-chain addresses are never redirected. Set `SOLANA_SITE_URL` when the Solana origin is not `https://<host>`.
+  With W2's data pages on (`SOLANA_SITE_DATA`), item pages of the Solana host are not redirected (they show any item by
+  id with its chain badge); collections / transactions still are.
+- **Canonical**: Solana-host pages get the same path on the Flow site (`SOLANA_SITE_CANONICAL=flow`, until the public
+  launch) or on themselves (`self`). Item pages call `CrossChain::setCanonical($url)` with the host where the item lives
+  now. The Flow host's canonical is untouched.
+- **First-visit banner** (`partials/v2/chain-welcome`, `SOLANA_SITE_WELCOME`): a floating card at the bottom ("You're on
+  Flovatar Solana…", Portal + Flow site links), hidden in the markup and shown by JS until "Got it"
+  (`localStorage['flovatar.sol-welcome.v1']`), so edge-cached pages are the same for everyone.
+- **Islands + FUB in the v2 navigation** of the Solana host: one entry ("Islands", or "FUB" when only FUB is served)
+  with Asteroid belt / Terraform / Universe Builder / FUB studio, shown only when those pages are served on this host
+  (`SOLANA_ISLANDS` + `SOLANA_ISLANDS_HOST`, `SolFub::active()` + `SOLANA_FUB_HOST`); the Flow islands entry is hidden on
+  the Solana host. Footer links too. The FUB pages already use the site layout (v2 bar, wallet, pill). The Islands pages
+  keep their own document and get "← Flovatar" (site home), the chain pill and the first-visit banner when their host is
+  the Solana site host (styles in `sol-islands.scss`).
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages
@@ -57,13 +147,18 @@ markup change sits behind a column-0 `@if(...)` so the off path emits exactly th
 
 ## Tests
 
-`php artisan test --filter=SolanaSiteTest` (host → chain, cache keys, Flow byte-identity, forced v2, pill markup and
-placement, noindex meta + header and their flags, Portal on `/` and `/portal`, `SOLANA_HOME_V2`, Flow-only pages).
+`php artisan test --filter='SolanaSiteTest|SolanaWalletTest|SolanaNavTest'` (host → chain, cache keys, Flow byte-identity, forced v2,
+pill markup and placement, noindex meta + header and their flags, Portal on `/` and `/portal`, `SOLANA_HOME_V2`,
+Flow-only pages; SIWS nonce/login/replay/expiry/host binding, users migration, Solana nav/footer/banner; deep-link
+redirects, canonical, first-visit banner, Islands/FUB entries, Islands layout) and
+`node --test tests/js/sol-wallet.test.mjs` (SIWS checks, Wallet Standard discovery, connect → sign-in → restore →
+disconnect, signAndSend, RPC, CSRF).
 
-## Not in F1
+## Not done yet
 
-Wallet button that says what it connects ("Connect Solana wallet"), first-visit banner, deep-link redirects between
-hosts, per-host canonical/sitemaps and static builds for the Solana host, Islands/FUB inside the v2 navigation (track W1).
+Sitemaps / `alternate` links and static builds for the Solana host, one shared wallet between the site bar and the
+FUB / Islands / market page wallets (they keep their own connection; the site sign-in already opens the FUB studio
+session). Solana data (indexer, DAS), the flow_id ↔ mint map (`App\Chain\CrossChainMap`) and the market: sections below.
 
 ## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)
 
@@ -112,13 +207,46 @@ Transactions: `equip_host` / `unequip_host` (swap = `prev_flobit`, Flow's `setX`
 one instruction + compute limit, v0 **without lookup table**, owner pays; simulated through `/sol/api/rpc` first;
 program errors shown as sentences. Sizes: equip/unequip 569 B, swap 601 B, gift 316 B.
 Wallet: `window.FlovatarWallet` (track W1) `{connect, disconnect, address, signMessage, signAndSend(tx) → signature}`
-+ window event `sol-wallet-change` (W1 landed in `feature/solana-site-w1`: `public/js/sol-wallet.js`, loaded before
-app.js, `signAndSend` signs, broadcasts and waits for confirmation); without W1's script `wallet.mjs` installs a
-stand-in over the injected Phantom / Solflare / Backpack providers (no Privy). For Privy accounts the relay
-`/sol/api/send` (TxGuard) is available.
++ window event `sol-wallet-change` (§Wallet and sign-in: `public/js/sol-wallet.js`, loaded before app.js;
+`signAndSend` signs, broadcasts and waits for confirmation). No stand-in: without it the tools say the wallet is not
+available. `/sol/api/send` (TxGuard) remains as a relay for sign-only accounts.
 
 Tests: `php artisan test --filter=SolanaDataTest` (routing per host + flag, Flow host unchanged, PDAs + category map,
 showroom union/filter/search/sort, live item + index healing + Solana art, collection + still-on-Flow + wallet API,
 backfill + webhook with the real swap transaction, TxGuard + send/rpc), `node --test tests/js/sol-site.test.mjs`
 (builders byte-for-byte equal to the devnet transactions the page produced). Fixture: real devnet bytes
 `tests/Fixtures/sol-site-devnet.json` (public chain data).
+
+## flow_id ↔ mint map (`App\Chain\CrossChainMap`)
+
+For "this item now lives on the other chain" (§Between the hosts) and canonicals. The Solana address of an item is the
+PDA `["asset", kind, flow_id]` (deterministic); `sol_assets` says whether it exists now.
+
+| Call | Returns |
+|---|---|
+| `CrossChainMap::chainOf($kind, $flowId, $live = false)` | `'solana'` (live asset on Solana) · `'flow'` (Flow row, no Solana asset) · `null` (unknown id). `$live` also reads the PDA when the index has no row (1 RPC call, cached 60 s): item pages yes, lists no |
+| `CrossChainMap::mintOf($kind, $flowId)` | Solana asset address |
+| `CrossChainMap::flowIdOf($address)` | `['kind', 'flow_id']` from the index, or null |
+| `CrossChainMap::itemUrl($kind, $flowId, ?$chain)` | absolute item URL on the host where it lives (or of `$chain`) |
+
+Kinds: `flovatar`, `flobit` (Flow `components`), `flobot`, `collectible`, `pack`. Solana item pages also set the
+canonical (`CrossChain::setCanonical`) to the host where the item lives now.
+
+## F5: market on the Solana site (`SOLANA_MARKET`)
+
+Merged from `feat/dust-market` (pages, TCMP encoder, chain readers: `docs/SOLANA-MARKET.md`). On the site:
+- host default = the first `SOLANA_SITE_HOST` (else `PORTAL_HOST`); RPC default = the site's (`SOLANA_CHAIN_*`).
+- **Listings in the read model**: `App\Chain\Solana\Listings` keeps `sol_listings` (+ `data` json: card fields and
+  ListState extras, migration `2026_12_07_200002`). `sol:backfill --listings` = full refresh from the chain scan; the
+  webhook re-reads the listing of every touched asset on list / edit / buy / delist / transfer; `sol_assets.holder` =
+  `listing` when the owner is the ListState PDA `["list_state", asset]`; an item page drops a row whose asset left
+  escrow and reads a missing one.
+- `SOLANA_MARKET_SOURCE=index`: `/market` reads `sol_listings` (no gPA scan) while the index is fresh
+  (`SOLANA_MARKET_INDEX_MAX_AGE`, 900 s, or always with the webhook configured); else the chain scan as before.
+- Item pages: listing card (price, "Buy or manage on the market"), "Sell it on the market" link for the owner.
+- **Escrow keeps the equips (verified on devnet, 7 Dec 2026)**: Flovatar #16 with 3 worn Flobits listed (TCMP
+  `list_core`, `42NV3C69…`), price edited (`4KaGjeNf…`), bought by another wallet (`7u8u9jEJ…`), gifted back from the
+  item page (`3vtKwKDX…`). In escrow and after the sale the 3 Flobits stayed owned by the host's equip PDA with the
+  same `eq:` attributes; the buyer received them with the Flovatar.
+- Still separate: the market pages keep their own document + wallet store (Islands style); moving them into the v2
+  layout with `window.FlovatarWallet` is a follow-up.

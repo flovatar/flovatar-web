@@ -12,6 +12,7 @@
         <div class="nav-wrap">
             <button class="nav-opener" aria-label="Menu"><i class="icon-menu"></i></button>
             <ul class="nav">
+@if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
@@ -20,6 +21,7 @@
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>
 @endif
                 </li>
+@endif
                 <li class="{{request()->routeIs('builder', 'builder.*', 'flobot.builder') ? 'active ' : ''}}" id="nav-builder">
                     <a href="{{ route('builder') }}">Builder</a>
                     <div class="sub-menu menu-drop" id="sub-nav-builder">
@@ -58,7 +60,7 @@
                         </ul>
                     </div>
                 </li>
-@if(\App\Support\Islands::enabled())
+@if(\App\Support\Islands::enabled() && ! \App\Support\Chain::isSolana())
                 <li class="{{ request()->routeIs('islands.*') ? 'active ' : '' }}" id="nav-islands" data-islands="nav">
                     <a href="/islands">Islands</a>
                     <div class="sub-menu menu-drop" id="sub-nav-islands">
@@ -66,6 +68,23 @@
                             <li><a href="/islands">Asteroid belt</a></li>
                             <li><a href="/islands#mine">My islands</a></li>
                             <li><a href="/islands/build">Redeem TerraKits</a></li>
+                        </ul>
+                    </div>
+                </li>
+@endif
+@if(\App\Support\Chain::isSolana() && (\App\Support\CrossChain::islandsHere() || \App\Support\CrossChain::fubHere()))
+                <li class="{{ request()->is('islands', 'islands/*', 'fub', 'fub/*') ? 'active ' : '' }}" id="nav-sol-worlds" data-sol-nav="worlds">
+                    <a href="{{ \App\Support\CrossChain::islandsHere() ? '/islands' : '/fub' }}">{{ \App\Support\CrossChain::islandsHere() ? 'Islands' : 'FUB' }}</a>
+                    <div class="sub-menu menu-drop" id="sub-nav-sol-worlds">
+                        <ul class="sub-nav">
+@if(\App\Support\CrossChain::islandsHere())
+                            <li><a href="/islands">Asteroid belt</a></li>
+                            <li><a href="/islands/terraform">Terraform</a></li>
+@endif
+@if(\App\Support\CrossChain::fubHere())
+                            <li><a href="/fub">Universe Builder (FUB)</a></li>
+                            <li><a href="/fub/studio">FUB studio</a></li>
+@endif
                         </ul>
                     </div>
                 </li>
@@ -87,6 +106,7 @@
                     <a href="/dust#swap" class="dust-rate-chip" x-bind:class="{'is-low': chipLow()}" x-bind:title="chipTitle()"><span x-text="chipLabel()"></span><em x-show="chipLow()">low liquidity</em></a>
                 </li>
 @endif
+@if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
@@ -95,10 +115,16 @@
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm"><span class="inner">Connect wallet</span></button>
 @endif
                 </li>
+@endif
             </ul>
+@if(\App\Support\Chain::isSolana())
+            {{-- Solana host: Solana wallets + email sign-in instead of FCL and the Flow account menu --}}
+            @include('partials.v2.sol-wallet')
+@endif
 @if(\App\Support\Chain::showPill())
             @include('partials.v2.chain-pill')
 @endif
+@if(! \App\Support\Chain::isSolana())
             <div class="user-menu" x-show="loggedIn() || userCheckLoading">
                 <button class="menu-opener" aria-label="Account"><i class="icon-user"></i></button>
                 <div class="menu-drop">
@@ -143,6 +169,7 @@
                 </div>
 
             </div>
+@endif
         </div>
     </div>
 </nav>
