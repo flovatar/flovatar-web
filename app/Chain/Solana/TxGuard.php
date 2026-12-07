@@ -36,8 +36,11 @@ class TxGuard
     }
 
     /** @return array{payer: string, signatures: string[], version: string, programs: string[], keys: string[]} */
-    /** @param array<string> $programs @param array<string> $helpers */
-    public static function check(string $wire, array $programs, array $helpers = []): array
+    /**
+     * @param array<string> $programs @param array<string> $helpers
+     * @param bool $verify false = programs/shape only (simulation of an UNSIGNED tx: the browser RPC proxy, RpcProxy)
+     */
+    public static function check(string $wire, array $programs, array $helpers = [], bool $verify = true): array
     {
         if (strlen($wire) < 66 || strlen($wire) > 1232) {
             throw new InvalidArgumentException('transaction size');
@@ -113,7 +116,7 @@ class TxGuard
         if ($m !== strlen($message)) {
             throw new InvalidArgumentException('trailing bytes');
         }
-        for ($i = 0; $i < $nsig; $i++) {
+        for ($i = 0; $verify && $i < $nsig; $i++) {
             if (! sodium_crypto_sign_verify_detached($sigs[$i], $message, $keys[$i])) {
                 throw new InvalidArgumentException('signature '.($i + 1).' does not verify');
             }

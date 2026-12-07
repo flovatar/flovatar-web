@@ -42,12 +42,26 @@ class SolFub
         return [
             'cluster' => (string) config('solfub.cluster'),
             'programId' => (string) config('solfub.program_id'),
-            'rpc' => (string) config('solfub.rpc'),
+            'rpc' => self::browserRpc(),
             'explorer' => (string) config('solfub.explorer'),
             'dustDecimals' => (int) config('solfub.dust_decimals', 8),
             'privy' => self::privy(),
             'terms' => ['version' => (string) config('solfub.terms_version'), 'text' => self::termsText(), 'hash' => self::tosHash()],
         ];
+    }
+
+    /**
+     * JSON-RPC URL for the BROWSER: the site's proxy path (/sol/rpc, same origin; the page resolves it) on devnet, so no
+     * page calls a public RPC (429 to home IPs) and the keyed server RPC stays on the server. Localnet, or
+     * SOLANA_FUB_RPC_PROXY=false / SOLANA_RPC_PROXY=false: SOLANA_FUB_RPC as configured.
+     */
+    public static function browserRpc(): string
+    {
+        if (config('solfub.cluster') === 'devnet' && config('solfub.rpc_proxy', true) && config('solana_rpc_proxy.enabled', true)) {
+            return '/'.ltrim((string) config('solana_rpc_proxy.path', 'sol/rpc'), '/');
+        }
+
+        return (string) config('solfub.rpc');
     }
 
     /** The Solana account (portal Privy package): public App ID + the built script + login methods, or null. */

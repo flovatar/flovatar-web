@@ -81,6 +81,26 @@ foreach (\App\Support\Chain::solanaHosts() as $solSeoHost) {
     });
 }
 
+// Browser JSON-RPC proxy of the Solana host(s) (config/solana_rpc_proxy.php, docs/SOLANA-SITE.md §RPC proxy): web3.js
+// Connections on those pages (FUB studio …) read/send through POST /sol/rpc and the server's keyed RPC, never a public
+// RPC from the browser. Host-bound, stateless (no session/CSRF: the allowlist + signatures are the gate).
+if (config('solana_rpc_proxy.enabled', true)) {
+    $solRpcHosts = \App\Support\Chain::solanaHosts();
+    if (\App\Support\SolFub::active()) {
+        $solRpcHosts[] = \App\Support\SolFub::host();
+    }
+    if (config('solana_islands.enabled') && config('solana_islands.host')) {
+        $solRpcHosts[] = strtolower((string) config('solana_islands.host'));
+    }
+    foreach (array_values(array_unique(array_filter($solRpcHosts))) as $solRpcI => $solRpcHost) {
+        Route::domain($solRpcHost)->post(config('solana_rpc_proxy.path', 'sol/rpc'), \App\Http\Controllers\Solana\RpcProxyController::class)
+            ->middleware('throttle:'.(int) config('solana_rpc_proxy.reads_per_minute', 600).',1')
+            ->withoutMiddleware([\App\Http\Middleware\StartSession::class, \Illuminate\Session\Middleware\AuthenticateSession::class,
+                \Illuminate\View\Middleware\ShareErrorsFromSession::class, \App\Http\Middleware\VerifyCsrfToken::class])
+            ->name($solRpcI === 0 ? 'sol.rpc' : 'sol.rpc.'.$solRpcI);
+    }
+}
+
 // Asteroid Islands on Solana (config/solana_islands.php, docs/SOLANA-ISLANDS.md): /islands of the Solana host only,
 // registered before the Flow islands routes so that host gets the Solana pages and every other host keeps the Flow ones.
 if (config('solana_islands.enabled') && config('solana_islands.host')) {

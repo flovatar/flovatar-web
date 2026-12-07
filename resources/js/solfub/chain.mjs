@@ -17,12 +17,27 @@ export async function assertCluster(conn, cluster) {
 }
 
 /**
- * opts = {rpc, programId, cluster: 'devnet'|'localnet', fetch?, commitment?}
+ * Absolute JSON-RPC URL for web3.js (it refuses relative endpoints). On the Solana host the page gets the site's proxy
+ * PATH (window.SOLFUB.rpc = '/sol/rpc', App\Support\SolFub::browserRpc): resolved against the page origin, so every read
+ * and send goes through the server's RPC (never a public endpoint from the browser: 429 from home IPs). Absolute URLs
+ * (localnet, CLI) pass unchanged.
+ */
+export function resolveRpcUrl(rpc, base) {
+    const u = String(rpc || '');
+    if (/^https?:\/\//i.test(u)) { return u; }
+    if (!base) { throw new Error('A relative RPC endpoint needs the page origin'); }
+    return new URL(u || '/sol/rpc', base).href;
+}
+
+/**
+ * opts = {rpc, programId, cluster: 'devnet'|'localnet', fetch?, commitment?, base?}
+ * No subscriptions (WebSocket) anywhere: confirmations poll getSignatureStatuses, so a plain HTTP proxy is enough.
  */
 export function createChain(opts) {
     const program = new PublicKey(opts.programId);
     const commitment = opts.commitment || 'confirmed';
-    const conn = opts.connection || new Connection(opts.rpc, {commitment, fetch: opts.fetch});
+    const base = opts.base || (typeof window !== 'undefined' && window.location ? window.location.href : undefined);
+    const conn = opts.connection || new Connection(resolveRpcUrl(opts.rpc, base), {commitment, fetch: opts.fetch});
     let cfgCache = null;
     let islandsCache = null;
 

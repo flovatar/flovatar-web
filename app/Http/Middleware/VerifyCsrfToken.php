@@ -34,6 +34,9 @@ class VerifyCsrfToken extends Middleware
         'sol/api/rpc',
         'sol/api/send',
         'sol/api/webhook',
+        // browser JSON-RPC proxy of the Solana host (App\Chain\Solana\RpcProxy allowlist; the route also skips the web
+        // group's session/CSRF middleware)
+        'sol/rpc',
         // Solana market (read-only RPC allowlist + guarded broadcast of a signed TCMP transaction; no session state)
         'market/api/rpc',
         'market/api/send',

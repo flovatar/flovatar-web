@@ -367,6 +367,36 @@ Needs the `sol_assets` index on the Flow host's DB (shared DB with the Solana si
 there). Checked locally against the devnet index + the real devnet Portal (Flow `0x27407eda8e2bb47c` → 3 Solana
 wallets, 56 items).
 
+## RPC proxy (`POST /sol/rpc`, `config/solana_rpc_proxy.php`)
+
+No page on the Solana host calls a public Solana RPC from the browser: `api.devnet.solana.com` answers **429** to home
+IPs (the FUB studio then showed "Could not read your vouchers and islands", Đ0, no refill). Browser-side `web3.js`
+`Connection`s point at `POST /sol/rpc` on the page origin (`App\Http\Controllers\Solana\RpcProxyController`), which
+forwards to the server's RPC (`SolanaRpc`: `SOLANA_CHAIN_RPC_URL` / Helius key file; the keyed URL never reaches the
+browser, a response or a log line). The answer is the upstream JSON-RPC envelope byte for byte.
+
+- **Where:** every Solana host (`SOLANA_SITE_HOST`, `SOLANA_FUB_HOST` while the FUB is active, `SOLANA_ISLANDS_HOST`);
+  `SOLANA_RPC_PROXY=false` removes it. Stateless (no session cookie, no CSRF). The Flow host has no such route.
+- **Methods** (`App\Chain\Solana\RpcProxy`, params rebuilt from known keys only): `getGenesisHash`, `getLatestBlockhash`,
+  `getMinimumBalanceForRentExemption`, `getFeeForMessage`, `getBalance`, `getAccountInfo`, `getMultipleAccounts` (≤ 100),
+  `getProgramAccounts` (1–4 filters with ≥ 1 memcmp; only the site's programs — flovatar instances, builders, FUB,
+  islands — or mpl-core with a memcmp that pins a 32-byte key such as the owner), `getTokenAccountsByOwner` (mint or a
+  token program), `getSignatureStatuses` (≤ 256), `getSignaturesForAddress` (limit ≤ 1000), `getTransaction`,
+  `simulateTransaction` and `sendTransaction`. Everything else = JSON-RPC `-32601`.
+- **Transactions** (base64 only): `App\Chain\Solana\TxGuard` with `RpcProxy::programs()` = the relay's programs
+  (`ApiController::relayPrograms()`: flovatar instances, mpl-core, builders + TCMP when on) + FUB + islands; helpers
+  Token-2022, Associated Token, System (+ Ed25519 where the builders allow it) + ComputeBudget; at least one non-helper
+  instruction, no lookup table, ≤ 1,232 B. `sendTransaction` also needs valid signatures; `simulateTransaction` takes the
+  page's unsigned txs (`sigVerify: false`).
+- **Limits:** body ≤ 32 KB (413), batch ≤ 10 (400), throttle `SOLANA_RPC_PROXY_READS_PER_MINUTE` (600) per IP on the
+  route, `SOLANA_RPC_PROXY_SENDS_PER_MINUTE` (30) sends per IP (JSON-RPC `-32429`, HTTP 429: web3.js backs off and
+  retries). Upstream 429 → 429, unreachable → 503 `-32005`. No WebSocket: pages poll `getSignatureStatuses`.
+- **FUB:** `window.SOLFUB.rpc` = `/sol/rpc` on devnet (`SolFub::browserRpc()`, `resources/js/solfub/chain.mjs`
+  `resolveRpcUrl`), even when `SOLANA_FUB_RPC` still names the public endpoint; `SOLANA_FUB_RPC_PROXY=false` or a localnet
+  cluster hands the page `SOLANA_FUB_RPC` again. Islands / asteroid / belt already use `/islands/api/rpc|send`, the
+  market `/market/api/*`, the wallet + builders `/sol/api/rpc|send` (unchanged).
+- Tests: `tests/Feature/SolanaRpcProxyTest.php`, `tests/js/solfub-rpc-proxy.test.mjs`.
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages

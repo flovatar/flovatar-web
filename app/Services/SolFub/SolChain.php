@@ -24,8 +24,13 @@ class SolChain
     protected function url(): string
     {
         $u = (string) config('solfub.server_rpc');
+        if ($u !== '') {
+            return $u;
+        }
+        $u = (string) config('solfub.rpc');
 
-        return $u !== '' ? $u : (string) config('solfub.rpc');
+        // SOLANA_FUB_RPC may be the browser proxy path (/sol/rpc): the server then uses the site's own RPC
+        return preg_match('#^https?://#i', $u) ? $u : \App\Chain\Solana\SolanaRpc::resolveUrl();
     }
 
     /** @return mixed the JSON-RPC result */

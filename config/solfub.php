@@ -10,7 +10,10 @@
  *   SOLANA_FUB_CLUSTER    devnet | localnet (mainnet is refused in this build)
  *   SOLANA_FUB_PROGRAM_ID the FUB program (defaults to the devnet instance on devnet)
  *
- * SOLANA_FUB_RPC is PUBLIC (the browser reads the chain through it). SOLANA_FUB_SERVER_RPC (optional) is used by the server
+ * The BROWSER reads and sends through the site's JSON-RPC proxy (POST /sol/rpc, config/solana_rpc_proxy.php: the server's
+ * keyed RPC behind a method/program allowlist) on devnet: public RPCs answer 429 to home IPs. SOLANA_FUB_RPC_PROXY=false
+ * (or a localnet cluster) hands the browser SOLANA_FUB_RPC instead, which must then be PUBLIC (never a keyed URL).
+ * SOLANA_FUB_SERVER_RPC (optional) is used by the server
  * only, never sent to the browser. SOLANA_FUB_OPERATOR_TOKEN (>= 32 chars) authenticates the operator CLI on
  * /api/solfub/operator/*; empty = those endpoints don't exist. The operator KEY never comes near this site.
  *
@@ -23,7 +26,8 @@ return [
     'host' => strtolower(trim((string) env('SOLANA_FUB_HOST', ''))),
     'cluster' => $cluster,
     'program_id' => trim((string) env('SOLANA_FUB_PROGRAM_ID', $cluster === 'devnet' ? '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz' : '')),
-    'rpc' => trim((string) env('SOLANA_FUB_RPC', $cluster === 'devnet' ? 'https://api.devnet.solana.com' : 'http://127.0.0.1:8899')),
+    'rpc' => trim((string) env('SOLANA_FUB_RPC', $cluster === 'devnet' ? '/sol/rpc' : 'http://127.0.0.1:8899')),
+    'rpc_proxy' => (bool) env('SOLANA_FUB_RPC_PROXY', true),
     'server_rpc' => trim((string) env('SOLANA_FUB_SERVER_RPC', '')),
     'dust_decimals' => 8,
     'operator_token' => (string) env('SOLANA_FUB_OPERATOR_TOKEN', ''),
