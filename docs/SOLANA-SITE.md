@@ -549,3 +549,42 @@ yet** (deployer out of SOL); the site was tested against P1's localnet (`scripts
 - Tests: `tests/js/sol-builders.test.mjs` (every instruction vs the IDL: order, writable/signer, fixed addresses, PDAs from
   the IDL seeds, args with an independent borsh encoder; PDAs + tx sizes = P1's localnet run 754/735/729/643/732/1206 B;
   drip = 3,423.77568 ĐUST of the localnet smoke); `SolanaDataTest` builders + relay tests; `SolanaMarketTest` Flow-only.
+
+## Instances: the portal instance + the builders instance on one site (7 Dec)
+
+Devnet has two deployments of the flovatar program: the PORTAL instance `5x55…` (crossed devnet items, the market's
+listings) and the BUILDERS instance `BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS` (its own config, ĐUST mint
+`HKNGi5…`, catmap/raritymap v4, 5 collections, pack sale 1). Mainnet will have one program: there this is a no-op.
+
+- Config: `SOLANA_CHAIN_EXTRA_PROGRAMS` (comma list) + the builders program automatically while `SOLANA_BUILDERS` is on
+  and it differs from `SOLANA_CHAIN_FLOVATAR_PROGRAM`. Each extra program brings its 5 collections = its PDAs
+  `["collection", kind]` (`App\Chain\Solana\Addresses::instances()`; checked against P1's public.json).
+- Every item carries `program` (= the instance of its collection, `AssetData::shape`). Asset / equip / catmap PDAs take
+  the program; `Reader::item()` resolves `/flovatars/{id}` among the instances (indexed live row first, else the first
+  live PDA, default first); a `sol_equips` row is matched by the Flobit's address (ids can repeat across instances).
+- Item pages pass `program` + `collection` to the page script: equip / unequip / gift target the item's program and
+  collection; the wardrobe lists only Flobits of the same instance; the customisations (name / story / position /
+  unlock) only show on items of the builders program. The Flow builders' components = the builders instance's Flobits.
+- An extra instance's item is never a Flow item: no Flow twin on its page, not joined to the Flow row of the same number
+  in the showroom (the server's DB is Flow testnet's, whose #6722 is another Flovatar).
+- Relay `/sol/api/send`: every indexed program + mpl-core; helpers with the builders: Token-2022, Associated Token and
+  the Ed25519 precompile (buy_pack verifies the site's pack reservation in the same tx).
+- Market: the extra instances' collections are added to the market's (`Market::collections()`). ĐUST prices of the
+  market stay in the market's mint (`SOLANA_MARKET_DUST_MINT`, the portal instance's); the builders' ĐUST is another
+  devnet mint (`SOLANA_SITE_DUST_MINT` = `HKNGi5…` makes the ĐUST page show the builders' balance).
+- ĐUST page (W1): the drip list = the builders instance's Flovatars only (`SolanaData::dripCollection()`).
+- **Templates origin** (`SOLANA_BUILDERS_TEMPLATES_ORIGIN`, e.g. `https://flovatar.com`): the builders program's maps are
+  the MAINNET template ids (v4); solana.flovatar.com's DB is Flow testnet's (317 of 321 templates differ; checked with
+  the live /builder pages). With the origin set, the Solana builder pages load the origin's template sets
+  (`/templates/data/{set}.js`) and Likee series (`window.series` of its `/builder/dust`), and the builders instance's
+  item art / template images / Likee layer names come from the origin (`App\Chain\Solana\RemoteTemplates`, cached).
+  Local (mainnet DB copy): leave it empty.
+
+Devnet end-to-end (7 Dec, local server on devnet with the builders instance indexed, QA wallet `F2XD…` seeded like
+Luca's): Flovatar #6722 from a Spark + legendary/epic/rare boosts + a hat Flobit `2RYqj884…`; Flobot #615 `4ZQnMn6X…`;
+Likee #808 `5qSVuvvK…` (a first pick with a sold-out template answered "Sold out."); name "Luca Builder Test" on #6722;
+background Flobit equipped on #6722 (builders program); the portal instance's #15: eyeglasses off + on again (portal
+program, wardrobe without the builders' Flobits); drip of #6722 from the ĐUST page `7sbYH8YR…` (1,248 days);
+pack #31000047 bought from sale 1 with the site's reservation (AMa7…) `2ejZHCUN…`. Screenshots:
+`flovatar-kb/notes/assets/solana-builders-devnet-2026-12-07/`.
+

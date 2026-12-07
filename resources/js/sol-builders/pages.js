@@ -72,7 +72,8 @@ async function solComponents(addr, templates) {
     const w = await api('/wallet/' + addr + '?fresh=1');
     const rarityOf = {};
     for (const t of templates || []) { rarityOf[Number(t.flow_id)] = t.rarity; }
-    return ((w && w.items && w.items.flobit) || []).map((f) => ({
+    // only the builders instance's Flobits (the site may index other instances too)
+    return ((w && w.items && w.items.flobit) || []).filter((f) => !f.program || f.program === program()).map((f) => ({
         id: String(f.flow_id), templateId: Number(f.template_id), category: B.CAT_NAME[f.category] || String(f.category),
         rarity: rarityOf[Number(f.template_id)] || null, asset: f.address,
     }));

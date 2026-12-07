@@ -29,7 +29,7 @@ class Reader
      */
     public function item(string $kind, string $flowId, bool $fresh = false): ?array
     {
-        $address = Addresses::asset($kind, $flowId);
+        $address = $this->resolve($kind, $flowId, $fresh);
         $key = 'sol-chain:item:'.$address;
         if ($fresh) {
             Cache::forget($key);
@@ -50,16 +50,17 @@ class Reader
             return null;
         }
         $a['slots'] = [];
+        $program = $a['program'] ?? Addresses::program();
         if (in_array($kind, ['flovatar', 'flobot'], true)) {
-            $map = CategoryMap::load($this->chain->rpc());
+            $map = CategoryMap::load($this->chain->rpc(), $program);
             foreach ($a['equipped'] as $flobitId => $templateId) {
                 $slot = $map->slot($templateId) ?? 'other';
-                $a['slots'][$slot] = ['flobit_id' => (string) $flobitId, 'template_id' => (int) $templateId, 'address' => Addresses::asset('flobit', $flobitId)];
+                $a['slots'][$slot] = ['flobit_id' => (string) $flobitId, 'template_id' => (int) $templateId, 'address' => Addresses::asset('flobit', $flobitId, $program)];
             }
-            $a['equip_pda'] = Addresses::equip($a['address']);
+            $a['equip_pda'] = Addresses::equip($a['address'], $program);
         }
         if ($kind === 'flobit') {
-            $a['worn_by'] = DB::table('sol_equips')->where('flobit_flow_id', $flowId)->first(['host_kind', 'host_flow_id', 'host_address', 'slot']);
+            $a['worn_by'] = DB::table('sol_equips')->where('flobit_address', $a['address'])->first(['host_kind', 'host_flow_id', 'host_address', 'slot']);
         }
         $a['listing'] = $this->listing($a['address']);
         if ($a['listing'] && $a['owner'] !== $a['listing']['list_state']) {
@@ -80,6 +81,47 @@ class Reader
         }
 
         return $a;
+    }
+
+    /**
+     * Address of (kind, Flow id) among the instances: the default program's PDA when only one program is indexed; else
+     * the indexed live row, else the first live PDA in instance order (default first). Unknown everywhere = the default
+     * PDA (the caller reads it and finds nothing).
+     */
+    public function resolve(string $kind, string $flowId, bool $fresh = false): string
+    {
+        $programs = Addresses::programs();
+        if (count($programs) < 2) {
+            return Addresses::asset($kind, $flowId);
+        }
+        $cands = [];
+        foreach ($programs as $p) {
+            $cands[$p] = Addresses::asset($kind, $flowId, $p);
+        }
+        $key = 'sol-chain:resolve:'.$kind.':'.$flowId.':'.md5(implode(',', $programs));
+        if ($fresh) {
+            Cache::forget($key);
+        }
+
+        return Cache::remember($key, 60, function () use ($cands, $kind, $flowId) {
+            try {
+                $rows = DB::table('sol_assets')->where('kind', $kind)->where('flow_id', $flowId)->where('burnt', false)->whereIn('address', array_values($cands))->pluck('address')->all();
+                foreach ($cands as $addr) {
+                    if (in_array($addr, $rows, true)) {
+                        return $addr;
+                    }
+                }
+            } catch (Throwable) {
+            }
+            $live = $this->chain->assets(array_values($cands));
+            foreach ($cands as $addr) {
+                if (! empty($live[$addr])) {
+                    return $addr;
+                }
+            }
+
+            return reset($cands);
+        });
     }
 
     public function listing(string $assetAddress): ?array
@@ -105,12 +147,13 @@ class Reader
             Cache::forget($key);
         }
         $assets = Cache::remember($key, max(3, (int) config('solana_chain.wallet_ttl')), fn () => array_values($this->chain->wallet($owner)));
-        $map = null;
+        $maps = [];
         $groups = [];
         foreach ($assets as $a) {
             $a['slots'] = [];
             if ($a['equipped']) {
-                $map ??= CategoryMap::load($this->chain->rpc());
+                $p = $a['program'] ?? Addresses::program();
+                $map = $maps[$p] ??= CategoryMap::load($this->chain->rpc(), $p);
                 foreach ($a['equipped'] as $fid => $tid) {
                     $a['slots'][$map->slot($tid) ?? 'other'] = ['flobit_id' => (string) $fid, 'template_id' => (int) $tid];
                 }

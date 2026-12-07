@@ -49,16 +49,21 @@ class ApiController extends Controller
     {
         try {
             $w = Reader::make()->wallet($address, $r->boolean('fresh'));
-            $map = CategoryMap::load();
+            $maps = [];
+            foreach ($w['items']['flobit'] ?? [] as $f) {
+                $p = $f['program'] ?? Addresses::program();
+                $maps[$p] ??= CategoryMap::load(null, $p);
+            }
         } catch (Throwable $e) {
             report($e);
 
             return response()->json(['error' => 'chain_unavailable'], 503);
         }
         foreach ($w['items']['flobit'] ?? [] as $i => $f) {
+            $map = $maps[$f['program'] ?? Addresses::program()];
             $c = $map->template($f['template_id']);
             $w['items']['flobit'][$i] = array_merge($f, ['slot' => $map->slot($f['template_id']), 'category' => $c['category'] ?? null,
-                'templateSeries' => $c['series'] ?? null, 'image' => Art::templateImage($f['template_id'])]);
+                'templateSeries' => $c['series'] ?? null, 'image' => Art::templateImage($f['template_id'], $f['program'] ?? null)]);
         }
 
         return response()->json($w + ['owner' => $address])->header('Cache-Control', 'no-store');
@@ -86,11 +91,13 @@ class ApiController extends Controller
      */
     public static function relayPrograms(): array
     {
-        $main = [Addresses::program(), (string) config('solana_chain.mpl_core')];
+        $main = array_merge(Addresses::programs(), [(string) config('solana_chain.mpl_core')]);
         $helpers = [];
         if (config('solana_builders.enabled')) {
             $main[] = (string) config('solana_builders.program');
-            $helpers = [(string) config('solana_builders.token_program'), (string) config('solana_builders.ata_program')];
+            // helpers (never a tx's purpose): Token-2022 / Associated Token (ĐUST accounts) and the Ed25519 precompile
+            // (buy_pack verifies the site's pack reservation signature in the same tx)
+            $helpers = [(string) config('solana_builders.token_program'), (string) config('solana_builders.ata_program'), 'Ed25519SigVerify111111111111111111111111111'];
         }
         if (config('solana_market.enabled')) {
             $main[] = \App\Services\SolanaMarket\MarketDecoder::TCMP;

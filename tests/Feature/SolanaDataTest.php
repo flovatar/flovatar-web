@@ -515,4 +515,102 @@ class SolanaDataTest extends TestCase
         $this->assertStringContainsString('Stardust Collectibles', $html);
         $this->assertStringContainsString('<span class="sol-item__name" data-sol-name>Lulu</span>', $html);
     }
+
+    // ------------------------------------------------------------------------------------------ several instances
+
+    /**
+     * The site indexes the portal instance 5x55… AND the builders instance BuwUz… (devnet: two deployments of the flovatar
+     * program, each with its own 5 collections). Real devnet bytes: Flovatar #6722 minted from the builder UI by the QA
+     * wallet (tests/Fixtures/sol-builders-devnet.json) next to the portal instance's #15.
+     */
+    public function test_two_instances_items_carry_their_program_and_its_pdas(): void
+    {
+        $bx = json_decode((string) file_get_contents(base_path('tests/Fixtures/sol-builders-devnet.json')), true);
+        $over = [];
+        foreach ($bx['accounts'] as $a) {
+            $over[$a['address']] = $a;
+        }
+        $this->seedFlow();
+        DB::table('flovatars')->insert(['flow_id' => 6722, 'name' => 'Flow testnet twin', 'svg' => '<g id="face-6722"/>', 'flow_address' => '0x0000000000006722']);
+        $this->fakeRpc($over);
+        $this->loadRoutes(['solana_chain.extra_programs' => [self::BUILDERS]]);
+
+        // instances: default first; the extra one's collections are its PDAs ["collection", kind]
+        $this->assertSame(['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', self::BUILDERS], Addresses::programs());
+        $this->assertSame('flovatar', Addresses::kindOfCollection('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3'));
+        $this->assertSame(self::BUILDERS, Addresses::programOf('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3'));
+        $this->assertSame('5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', Addresses::programOf('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg'));
+        $this->assertSame('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', Addresses::collectionOf('flovatar', self::BUILDERS));
+        $this->assertSame('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', Addresses::collectionOf('flovatar'));
+        $this->assertSame('PA6yUk6Y4oPD5hgjRfpCVRkwUbmWpZDwhyz5KUz1WXe', Addresses::asset('flovatar', 6722, self::BUILDERS));
+        $this->assertSame('2GLjvWNp2ycvLSCkXRFy8YbuhzxB3VXG4AVhcqmw5hnN', Addresses::catmap(self::BUILDERS));
+
+        // the builders' item: its program + collection go to the page script (equip / gift / customise target BuwUz…),
+        // its slots are its own instance's Flobits, the Flow testnet row #6722 is NOT its twin
+        $html = (string) $this->get('http://'.self::SOL.'/flovatars/6722')->assertOk()->getContent();
+        $this->assertStringContainsString('"program":"'.self::BUILDERS.'","collection":"Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3"', $html);
+        $this->assertStringContainsString('data-slot="hat" data-flobit="31000039"', $html);
+        $this->assertStringContainsString('data-slot="background" data-flobit="31000042"', $html);
+        $this->assertStringNotContainsString('/flovatars/6722/0x0000000000006722', $html);
+        $row = DB::table('sol_assets')->where('address', 'PA6yUk6Y4oPD5hgjRfpCVRkwUbmWpZDwhyz5KUz1WXe')->first();
+        $this->assertSame('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', $row->collection);
+        $this->assertSame(['31000039' => 'EKqPBaYhCEKDAxDL4CfDLFgNDEVG8MeZb3qNJN49WUSP', '31000042' => '7uqWvZUyh3Vo1VYsLgxBKv3gBmdtrEyWdW9yaTHnTSPZ'],
+            DB::table('sol_equips')->where('host_address', $row->address)->orderBy('flobit_flow_id')->pluck('flobit_address', 'flobit_flow_id')->map(fn ($v) => (string) $v)->all());
+        $this->assertSame(['background', 'hat'], DB::table('sol_equips')->where('host_address', $row->address)->orderBy('slot')->pluck('slot')->all()); // builders catmap
+        // the worn Flobit is held by the equip PDA of the BUILDERS program
+        $this->assertSame(Addresses::equip($row->address, self::BUILDERS), (string) (\App\Chain\Solana\ChainReader::make()->asset('7uqWvZUyh3Vo1VYsLgxBKv3gBmdtrEyWdW9yaTHnTSPZ')['owner'] ?? ''));
+
+        // the portal instance's item is unchanged: default program, its Flow twin, its own Flobits
+        $html15 = (string) $this->get('http://'.self::SOL.'/flovatars/15')->assertOk()->getContent();
+        $this->assertStringContainsString('"program":"5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K","collection":"GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg"', $html15);
+        $this->assertStringContainsString('data-slot="hat" data-flobit="4611686018427388865" data-template="296"', $html15);
+
+        // relay: both programs; market: the extra instance's collections too
+        [$main] = \App\Http\Controllers\Solana\ApiController::relayPrograms();
+        $this->assertContains(self::BUILDERS, $main);
+        $this->assertContains('5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', $main);
+        $this->assertArrayHasKey('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', \App\Services\SolanaMarket\Market::make()->collections());
+        $this->assertArrayHasKey('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', \App\Services\SolanaMarket\Market::make()->collections());
+
+        // showroom: the builders' #6722 is listed on its own (not joined to the Flow testnet #6722)
+        $show = Showroom::query('flovatar', 'solana', '', 'newest', 1, 50);
+        $this->assertContains('6722', array_column($show['items'], 'flow_id'));
+    }
+
+    public function test_one_instance_when_no_extra_program_and_builders_join_automatically(): void
+    {
+        config(['solana_chain.extra_programs' => [], 'solana_builders.enabled' => false]);
+        $this->assertSame(['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K'], Addresses::programs());
+        $this->assertCount(5, Addresses::collections());
+        $this->assertSame([], Addresses::extraCollections());
+        // builders on with another program: that program is indexed too; same program (mainnet): nothing added
+        config(['solana_builders.enabled' => true, 'solana_builders.program' => self::BUILDERS]);
+        $this->assertSame(['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', self::BUILDERS], Addresses::programs());
+        $this->assertCount(10, Addresses::collections());
+        config(['solana_builders.program' => '5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K']);
+        $this->assertSame(['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K'], Addresses::programs());
+        // the relay accepts the Ed25519 precompile as a helper (buy_pack verifies the site's reservation in the same tx)
+        [, $helpers] = \App\Http\Controllers\Solana\ApiController::relayPrograms();
+        $this->assertContains('Ed25519SigVerify111111111111111111111111111', $helpers);
+    }
+
+    public function test_remote_templates_for_the_builders_instance(): void
+    {
+        config(['solana_builders.templates_origin' => 'https://origin.example.test/', 'solana_chain.extra_programs' => [self::BUILDERS]]);
+        Http::fake([
+            'origin.example.test/api/image/template/387' => Http::response(config('flovatar.svgOpen').'<g id="hat-387"/>'.config('flovatar.svgClose')),
+            'origin.example.test/builder/dust' => Http::response("<script>\n window.series = [{\"flow_id\":1,\"name\":\"Psyche Likee\",\"svg_prefix\":\"<svg>\",\"svg_suffix\":\"</svg>\",\"layers\":{\"2\":{\"name\":\"Legs\"}}}];\n</script>"),
+            'origin.example.test/templates/data/dust.js' => Http::response('window.templates = [{"flow_id":7,"dust_series_id":1,"name":"Paws","layer":2,"svg":"<g id=\"paws\"/>"},{"flow_id":8,"dust_series_id":2,"name":"Other","layer":2,"svg":""}];'),
+        ]);
+        $this->assertSame('https://origin.example.test/templates/data/series1.js', \App\Chain\Solana\RemoteTemplates::script('/templates/data/series1.js?v=abc'));
+        $this->assertSame('/elsewhere.js', \App\Chain\Solana\RemoteTemplates::script('/elsewhere.js'));
+        $this->assertSame('<g id="hat-387"/>', \App\Chain\Solana\RemoteTemplates::templateSvg(387));
+        $this->assertSame('Psyche Likee', \App\Chain\Solana\RemoteTemplates::likeeSeriesRow(1)['name']);
+        $this->assertSame([7 => ['name' => 'Paws', 'layer' => 2, 'svg' => '<g id="paws"/>']], \App\Chain\Solana\RemoteTemplates::dustTemplates(1));
+        // art: the builders instance composes from the origin; the default instance keeps this site / SOLANA_CHAIN_ART_HOST
+        $this->assertSame('https://origin.example.test/api/image/template/5', \App\Chain\Solana\Art::templateImage(5, self::BUILDERS));
+        $this->assertSame('/api/image/template/5', \App\Chain\Solana\Art::templateImage(5));
+        $this->assertStringContainsString('<g id="paws"/>', (string) \App\Chain\Solana\Art::composedSvg('collectible', ['series' => '1', 'layer_2' => '7'], [], self::BUILDERS));
+        $this->assertStringContainsString('<g id="hat-387"/>', (string) \App\Chain\Solana\Art::composedSvg('flovatar', ['body' => '387'], [], self::BUILDERS));
+    }
 }

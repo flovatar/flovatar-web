@@ -23,7 +23,7 @@ class SolBackfill extends Command
     public function handle(): int
     {
         $rpc = SolanaRpc::make();
-        $this->info('cluster '.config('solana_chain.cluster').', program '.config('solana_chain.flovatar_program').', DAS '.($rpc->hasDas() ? 'yes' : 'no (gPA)'));
+        $this->info('cluster '.config('solana_chain.cluster').', programs '.implode(' + ', \App\Chain\Solana\Addresses::programs()).', DAS '.($rpc->hasDas() ? 'yes' : 'no (gPA)'));
         if ($this->option('events')) {
             // W1: past history (App\Chain\Solana\EventBackfill, docs/SOLANA-SITE.md §Past history)
             $ev = \App\Chain\Solana\EventBackfill::make((float) $this->option('rate'), max(1, min(1000, (int) $this->option('page'))));

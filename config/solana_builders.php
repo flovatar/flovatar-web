@@ -21,6 +21,9 @@ return [
     'enabled' => (bool) env('SOLANA_BUILDERS', false),
     'program' => $program !== '' ? $program : (string) env('SOLANA_CHAIN_FLOVATAR_PROGRAM', '5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K'),
     'get_dust_url' => trim((string) env('SOLANA_BUILDERS_GET_DUST_URL', '')),
+    // another site whose template table matches the builders program's maps (v4 = mainnet ids), for a server whose own DB
+    // is Flow testnet's (solana.flovatar.com on devnet): https://flovatar.com. '' = this site's DB (App\Chain\Solana\RemoteTemplates)
+    'templates_origin' => rtrim(trim((string) env('SOLANA_BUILDERS_TEMPLATES_ORIGIN', '')), '/'),
     'likee_series' => array_values(array_filter(array_map('intval', explode(',', (string) env('SOLANA_BUILDERS_LIKEE_SERIES', '1'))))),
     // programs the builder transactions use besides the builders program (relay helpers, App\Chain\Solana\TxGuard)
     'token_program' => 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',

@@ -11,6 +11,8 @@ import {api, run, explorer} from './client.mjs';
 import {bootBuilders, customBox} from '../sol-builders/pages.js';
 
 const cfg = window.SOL_SITE || {};
+/** The program (instance) of the page's item: its equip / unequip txs go there (SolSite::clientConfig item.program). */
+const itemProgram = () => ((cfg.item && cfg.item.program) || cfg.program);
 const FLOW_KEY = 'flovatar.sol-site.flow-address';
 const SLOT_LABEL = {accessory: 'Accessory', hat: 'Hat', eyeglasses: 'Eyeglasses', background: 'Background'};
 
@@ -75,7 +77,7 @@ function itemPage(root) {
             if (to === addressOf(wallet())) { say('That is your own wallet.', 'err'); return; }
             confirmRow.replaceChildren(
                 h('p', {}, 'Send ' + label + ' to ', h('span', {class: 'sol-mono'}, to), '? ' + (item.kind === 'flovatar' ? 'Its worn Flobits go with it. ' : '') + 'This can’t be undone.'),
-                h('button', {type: 'button', class: 'v2-btn sol-btn-sm', 'data-sol-gift-confirm': true, onclick: () => act(() => run([transferIx({asset: item.address, collection: cfg.collections[item.kind], owner: addressOf(wallet()), newOwner: to})], CU.transfer, say), 'Gift sent.')}, 'Confirm and sign'),
+                h('button', {type: 'button', class: 'v2-btn sol-btn-sm', 'data-sol-gift-confirm': true, onclick: () => act(() => run([transferIx({asset: item.address, collection: item.collection || cfg.collections[item.kind], owner: addressOf(wallet()), newOwner: to})], CU.transfer, say), 'Gift sent.')}, 'Confirm and sign'),
                 h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-sm', onclick: () => { confirmRow.hidden = true; }}, 'Cancel'),
             );
             confirmRow.hidden = false;
@@ -90,7 +92,8 @@ function itemPage(root) {
         box.hidden = false;
         let w;
         try { w = await api('/wallet/' + addressOf(wallet()) + '?fresh=1'); } catch (e) { box.replaceChildren(h('p', {class: 'sol-status is-err'}, errorMessage(e))); return; }
-        const flobits = ((w && w.items && w.items.flobit) || []).filter((f) => f.slot && (HOST_SLOTS[item.kind] || []).includes(f.slot) && (!slot || f.slot === slot));
+        // equip needs the host and the Flobit in the same instance (program)
+        const flobits = ((w && w.items && w.items.flobit) || []).filter((f) => (f.program || cfg.program) === itemProgram() && f.slot && (HOST_SLOTS[item.kind] || []).includes(f.slot) && (!slot || f.slot === slot));
         const head = h('div', {class: 'sol-wardrobe__head'}, h('h3', {class: 'sol-h3'}, slot ? 'Your ' + SLOT_LABEL[slot].toLowerCase() + ' Flobits' : 'Your Flobits'),
             h('button', {type: 'button', class: 'v2-lnk', onclick: () => { box.hidden = true; }}, 'Close'));
         if (!flobits.length) {
@@ -113,7 +116,7 @@ function itemPage(root) {
                 const swap = plan.prev;
                 pick.replaceChildren(
                     h('p', {}, swap ? 'Swap: Flobit #' + f.flow_id + ' goes on, #' + swap + ' comes back to your wallet.' : 'Wear Flobit #' + f.flow_id + ' as ' + SLOT_LABEL[f.slot].toLowerCase() + '.'),
-                    h('button', {type: 'button', class: 'v2-btn sol-btn-sm', 'data-sol-equip-confirm': true, onclick: () => act(() => run([equipHostIx({program: cfg.program, owner: addressOf(wallet()), hostKind: item.kind, hostId: item.flowId, flobitId: f.flow_id, equip: true, prevFlobitId: swap})], swap ? CU.swap : CU.equip, say), swap ? 'Swapped.' : 'Equipped.')}, swap ? 'Swap and sign' : 'Wear it and sign'),
+                    h('button', {type: 'button', class: 'v2-btn sol-btn-sm', 'data-sol-equip-confirm': true, onclick: () => act(() => run([equipHostIx({program: itemProgram(), owner: addressOf(wallet()), hostKind: item.kind, hostId: item.flowId, flobitId: f.flow_id, equip: true, prevFlobitId: swap})], swap ? CU.swap : CU.equip, say), swap ? 'Swapped.' : 'Equipped.')}, swap ? 'Swap and sign' : 'Wear it and sign'),
                 );
                 pick.hidden = false;
             });
@@ -137,7 +140,7 @@ function itemPage(root) {
                 const tools = h('span', {class: 'sol-slot__tools'});
                 if (fid) {
                     tools.append(
-                        h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-xs', 'data-sol-unequip': fid, onclick: () => act(() => run([equipHostIx({program: cfg.program, owner: addressOf(wallet()), hostKind: item.kind, hostId: item.flowId, flobitId: fid, equip: false})], CU.unequip, say), 'Removed: the Flobit is back in your wallet.')}, 'Remove'),
+                        h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-xs', 'data-sol-unequip': fid, onclick: () => act(() => run([equipHostIx({program: itemProgram(), owner: addressOf(wallet()), hostKind: item.kind, hostId: item.flowId, flobitId: fid, equip: false})], CU.unequip, say), 'Removed: the Flobit is back in your wallet.')}, 'Remove'),
                         h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-xs', 'data-sol-change': slot, onclick: () => wardrobe(slot)}, 'Change'),
                     );
                 } else {
@@ -152,7 +155,7 @@ function itemPage(root) {
             if (item.wornBy) {
                 const hk = item.wornBy.host_kind;
                 panel.append(h('p', {}, 'Worn by your ' + hk + ' #' + item.wornBy.host_flow_id + '. '),
-                    h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-sm', 'data-sol-unequip': item.flowId, onclick: () => act(() => run([equipHostIx({program: cfg.program, owner: addressOf(wallet()), hostKind: hk, hostId: item.wornBy.host_flow_id, flobitId: item.flowId, equip: false})], CU.unequip, say), 'Removed: the Flobit is back in your wallet.')}, 'Take it off'));
+                    h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-sm', 'data-sol-unequip': item.flowId, onclick: () => act(() => run([equipHostIx({program: itemProgram(), owner: addressOf(wallet()), hostKind: hk, hostId: item.wornBy.host_flow_id, flobitId: item.flowId, equip: false})], CU.unequip, say), 'Removed: the Flobit is back in your wallet.')}, 'Take it off'));
             } else {
                 panel.append(h('p', {class: 'sol-note'}, 'To wear it, open one of your Flovatars and pick it for its slot.'));
                 panel.append(giftBox('Flobit #' + item.flowId));
@@ -162,7 +165,8 @@ function itemPage(root) {
             panel.append(giftBox((item.kind === 'pack' ? 'Pack #' : 'Likee #') + item.flowId));
         }
         // builders on (SOLANA_BUILDERS): name / story / position / unlock, ĐUST burned (../sol-builders/pages.js)
-        if (cfg.builders && (item.kind === 'flovatar' || item.kind === 'collectible')) {
+        // (only items of the builders instance: the customisations are instructions of that program)
+        if (cfg.builders && (item.kind === 'flovatar' || item.kind === 'collectible') && itemProgram() === cfg.builders.program) {
             panel.append(customBox({item, say, done}));
         }
         panel.append(status);

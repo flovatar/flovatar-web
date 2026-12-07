@@ -36,6 +36,9 @@ class Showroom
         $flowRows = DB::table($table.' as f')
             ->leftJoin('sol_assets as s', function ($j) use ($kind) {
                 $j->on('s.flow_id', '=', 'f.flow_id')->where('s.kind', '=', $kind)->where('s.burnt', '=', false);
+                if ($extra = array_keys(Addresses::extraCollections())) {
+                    $j->whereNotIn('s.collection', $extra); // an extra instance's #N is not the Flow #N (builders devnet)
+                }
             })
             ->whereNotNull('f.flow_id')
             ->select([
@@ -43,16 +46,21 @@ class Showroom
                 DB::raw($hasRarity ? 'f.rare_count as rare' : '0 as rare'),
                 DB::raw($hasRarity ? 'f.epic_count as epic' : '0 as epic'),
                 DB::raw($hasRarity ? 'f.legendary_count as legendary' : '0 as legendary'),
-                's.address as sol_address', 's.owner as sol_owner', 's.holder as sol_holder', 's.image as sol_image',
+                's.address as sol_address', 's.owner as sol_owner', 's.holder as sol_holder', 's.image as sol_image', 's.collection as sol_collection',
                 DB::raw('1 as has_flow'),
             ]);
         $solOnly = DB::table('sol_assets as s2')
             ->where('s2.kind', $kind)->where('s2.burnt', false)
-            ->whereNotExists(fn ($w) => $w->select(DB::raw(1))->from($table.' as f2')->whereColumn('f2.flow_id', 's2.flow_id'))
+            ->where(function ($w) use ($table) {
+                $w->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from($table.' as f2')->whereColumn('f2.flow_id', 's2.flow_id'));
+                if ($extra = array_keys(Addresses::extraCollections())) {
+                    $w->orWhereIn('s2.collection', $extra);
+                }
+            })
             ->select([
                 's2.flow_id', 's2.name', DB::raw('NULL as flow_address'),
                 DB::raw('0 as rare'), DB::raw('0 as epic'), DB::raw('0 as legendary'),
-                's2.address as sol_address', 's2.owner as sol_owner', 's2.holder as sol_holder', 's2.image as sol_image',
+                's2.address as sol_address', 's2.owner as sol_owner', 's2.holder as sol_holder', 's2.image as sol_image', 's2.collection as sol_collection',
                 DB::raw('0 as has_flow'),
             ]);
 
@@ -97,7 +105,7 @@ class Showroom
                 'owner' => $onSol ? $r->sol_owner : $r->flow_address,
                 'listed' => $r->sol_holder === 'listing',
                 'rarity' => (int) $r->legendary > 0 ? 'legendary' : ((int) $r->epic > 0 ? 'epic' : ((int) $r->rare > 0 ? 'rare' : 'common')),
-                'image' => Art::itemImage($kind, (string) $r->flow_id, $onSol, (bool) $r->has_flow, $r->sol_image),
+                'image' => Art::itemImage($kind, (string) $r->flow_id, $onSol, (bool) $r->has_flow, $r->sol_image, Addresses::programOf($r->sol_collection)),
                 'url' => '/'.$def['item'].'/'.$r->flow_id,
             ];
         }

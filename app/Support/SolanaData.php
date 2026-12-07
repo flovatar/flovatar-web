@@ -388,10 +388,28 @@ class SolanaData
     }
 
     /** The wallet's Flovatars on Solana with their drip. @return array<int, array> */
+    /** Flovatar collection of the builders instance when the site indexes it as an extra instance, else '' (no filter). */
+    public static function dripCollection(): string
+    {
+        $p = (string) config('solana_dust.builders_program');
+        try {
+            if ($p === '' || $p === \App\Chain\Solana\Addresses::program() || ! in_array($p, \App\Chain\Solana\Addresses::programs(), true)) {
+                return '';
+            }
+
+            return (string) \App\Chain\Solana\Addresses::collectionOf('flovatar', $p);
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
     public static function walletDrip(string $owner, ?int $now = null): array
     {
-        $rows = self::cached('wallet-flovatars:'.$owner, fn () => DB::table('sol_assets')->where('kind', 'flovatar')->where('burnt', false)
-            ->where('owner', $owner)->orderBy('flow_id')->limit(500)->get(['flow_id', 'name', 'image', 'attrs', 'address'])
+        // the drip is paid by the builders program: only its own Flovatars (its instance's collection) can claim when the
+        // site indexes several instances (App\Chain\Solana\Addresses::instances)
+        $only = self::dripCollection();
+        $rows = self::cached('wallet-flovatars:'.$owner.':'.$only, fn () => DB::table('sol_assets')->where('kind', 'flovatar')->where('burnt', false)
+            ->where('owner', $owner)->when($only !== '', fn ($q) => $q->where('collection', $only))->orderBy('flow_id')->limit(500)->get(['flow_id', 'name', 'image', 'attrs', 'address'])
             ->map(fn ($r) => (array) $r)->all(), 15) ?? [];
         $out = [];
         $flow = self::flowRows('flovatar', array_column($rows, 'flow_id'));

@@ -19,6 +19,10 @@
  *                               devnet id xKLZ… has a config but NO category map, so equip there fails with
  *                               AccountNotInitialized: docs/EQUIP-SLOTS.md "Instances without a map".)
  *   SOLANA_CHAIN_COLLECTIONS    optional JSON {"<collection>": "<kind>"} (mainnet: the wave-1 collections)
+ *   SOLANA_CHAIN_EXTRA_PROGRAMS comma list of OTHER deployments of the flovatar program to index too (devnet: the builders
+ *                               instance BuwUz…); each brings its 5 collections (PDAs ["collection", kind]). Items carry
+ *                               their program; equip / gift / market txs target it. The builders program (SOLANA_BUILDERS
+ *                               on) is added automatically when it differs from SOLANA_CHAIN_FLOVATAR_PROGRAM.
  *   SOLANA_CHAIN_ART_HOST       origin of the Flow-side art for crossed items (/api/image/template/{id}, /api/image/{id});
  *                               '' = this site. Devnet crossings come from Flow TESTNET → https://testnet.flovatar.com
  *   SOLANA_CHAIN_WEBHOOK_SECRET Helius webhook "authHeader" value; empty = the webhook endpoint answers 404
@@ -38,6 +42,7 @@ return [
 
     'flovatar_program' => (string) env('SOLANA_CHAIN_FLOVATAR_PROGRAM', '5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K'),
     'mpl_core' => 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d',
+    'extra_programs' => array_values(array_filter(array_map('trim', explode(',', (string) env('SOLANA_CHAIN_EXTRA_PROGRAMS', ''))))),
 
     // collection address => kind. Kind numbers = the program's asset kinds (PDA ["asset", kind u8, flow_id u64 LE]).
     'collections' => is_array($collections) && $collections ? $collections : [

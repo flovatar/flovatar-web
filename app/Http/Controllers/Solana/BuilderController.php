@@ -49,9 +49,21 @@ class BuilderController extends Controller
             return $flow; // a redirect / 404 of the Flow controller stays as it is
         }
 
+        $data = $flow->getData();
+        if (\App\Chain\Solana\RemoteTemplates::origin() !== '') {
+            // the builders program's template ids are another site's (SOLANA_BUILDERS_TEMPLATES_ORIGIN): its template sets
+            // and Likee series, never this DB's (App\Chain\Solana\RemoteTemplates)
+            if (isset($data['templatesScript'])) {
+                $data['templatesScript'] = \App\Chain\Solana\RemoteTemplates::script((string) $data['templatesScript']);
+            }
+            if ($kind === 'likee' && array_key_exists('series', $data)) {
+                $data['series'] = \App\Chain\Solana\RemoteTemplates::likeeSeries('/'.request()->path()) ?? $data['series'];
+            }
+        }
+
         return response()->view('sol-builders.page', [
             'flowView' => $flow->name(),
-            'flowData' => $flow->getData(),
+            'flowData' => $data,
             'kind' => $kind,
             'client' => SolSite::clientConfig(),
             'getDust' => self::getDustUrl(),
