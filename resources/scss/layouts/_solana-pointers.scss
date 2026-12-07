@@ -21,6 +21,12 @@
         }
     }
 
+    // .sp-moved is a flex row (vertical centring): the container must not shrink-wrap its content
+    > .container {
+        width: 100%;
+        min-width: 0;
+    }
+
     .sp-moved__panel {
         max-width: 760px;
         margin: 0 auto;
@@ -76,6 +82,23 @@
         align-items: center;
         justify-content: center;
         gap: 18px 28px;
+    }
+
+    // long CTA labels wrap on phones instead of widening the panel
+    .sp-moved__ctas .btn {
+        max-width: 100%;
+        height: auto;
+        min-height: 44px;
+
+        .inner {
+            white-space: normal;
+            height: auto;
+            min-height: 44px;
+            line-height: 1.15;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            text-align: center;
+        }
     }
 
     .sp-moved__link {
