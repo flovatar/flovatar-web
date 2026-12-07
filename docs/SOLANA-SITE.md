@@ -297,3 +297,35 @@ Merged from `feat/dust-market` (pages, TCMP encoder, chain readers: `docs/SOLANA
   `api.mjs`); Jupiter passthrough wraps the site wallet. Scripts register on the site's Alpine (`alpine:init`) from the
   `head-scripts` stack. Devnet QA with W1's real wallet (QA Wallet, SIWS): list `5EbvL4S8…`, delist `5CDnfYiw…`, buy
   `3uYqTnpk…`, items returned by gift from the item pages `2tFYSWvG…`, `5KZUe15Y…`.
+
+## F7: builders on the Solana site (`SOLANA_BUILDERS`, default off)
+
+Program side = P1's spec v1 (flovatar-solana `feat/builders`, `docs/BUILDERS.md`, IDL
+`scripts/builders/flovatar-builders.idl.json`, copied to `tests/js/fixtures/`). Devnet instance `BuwUzZ…` is **not deployed
+yet** (deployer out of SOL); the site was tested against P1's localnet (`scripts/builders/localnet-up.sh`).
+
+- Switches (`config/solana_builders.php`): `SOLANA_BUILDERS` (needs `SOLANA_SITE_DATA`), `SOLANA_BUILDERS_PROGRAM` (devnet
+  `BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS`; empty = the site's flovatar program, i.e. mainnet after the upgrade),
+  `SOLANA_BUILDERS_LIKEE_SERIES` (1), `SOLANA_BUILDERS_GET_DUST_URL` (empty = `/get-dust` with the market on, else Jupiter).
+- Routes (routes/solana-site.php, Solana host only, `sol.*` names so they win over W1's Flow-only list; flag off = the
+  "This feature lives on Flow" note stays): `/builder`, `/builder/flobot` + `/flobot/builder`, `/builder/dust(/{series})`
+  (Likee), `/dust/claim` (ĐUST balance + drip per Flovatar + Get ĐUST).
+- **Flow builders reused**: `App\Http\Controllers\Solana\BuilderController` calls the Flow builder controllers and renders
+  their views unchanged inside `sol-builders/page.blade.php` (+ `sol-site` assets + a Solana strip: wallet, ĐUST, Get ĐUST,
+  drip). The three Alpine components register through `resources/js/app/chain-data.js`: on the Solana host
+  `window.FlovatarChainMixins` (resources/js/sol-builders/pages.js, loaded before app.js) swaps components (= the wallet's
+  Solana Flobits), availability (= Flow registry chunk + `["uniq"]` marker) and create (= a Solana tx). Flow host: no mixin,
+  identical component (test `test_builders_on_the_flow_host_is_unchanged`).
+- Tx builders `resources/js/sol-builders/tx.mjs`: `mint_flovatar_from_spark` (boosts then optional Flobits as remaining
+  accounts), `build_flobot` (kits then background), `mint_likee` (`max_price` = the price read from the series account when
+  the user signs: never burns more), `set_name` / `add_story` / `set_position` / `unlock`, `claim_drip` (+ idempotent ATA
+  create first: v1 needs the owner ĐUST account). CU 300k / 200k. Decoders: `BuilderConfig`, `Config.dust_mint`, registry
+  chunk, Likee series; drip preview with Flow's FlovatarInbox rule.
+- Customisations: item page owner tools of a Flovatar / Likee (name once, story, position, unlock 3D / chat) with the ĐUST
+  price from `["builders"].prices`.
+- Relay `/sol/api/send` (`ApiController::relayPrograms()`): flovatar program + mpl-core; + the builders program with
+  Token-2022 / Associated Token as **helpers** (allowed next to a builders instruction, never alone) when the flag is on;
+  + Tensor TCMP when the market is on (W1's `signAndSend` sends everything through this relay).
+- Tests: `tests/js/sol-builders.test.mjs` (every instruction vs the IDL: order, writable/signer, fixed addresses, PDAs from
+  the IDL seeds, args with an independent borsh encoder; PDAs + tx sizes = P1's localnet run 754/735/729/643/699/1206 B;
+  drip = 3,423.77568 ĐUST of the localnet smoke); `SolanaDataTest` builders + relay tests; `SolanaMarketTest` Flow-only.
