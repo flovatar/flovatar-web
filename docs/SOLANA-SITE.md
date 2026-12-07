@@ -211,6 +211,27 @@ on both hosts get `<link rel="alternate" href="…">` to the same item on the ot
   arrivals; a `0x…` address goes to the Flow site. With the data pages on, these replace the "lives on Flow" note.
 - Nav (ĐUST menu) and footer get Rankings / Activity on the Solana host with the data pages on.
 
+## Past history: `sol:backfill --events`
+
+The webhook only sees what happens after it is set up. `php artisan sol:backfill --events` (run the plain
+`sol:backfill` first, so the items are known) walks `getSignaturesForAddress` of the flovatar program and of every
+configured collection, reads each transaction (`getTransaction`, json) and writes sol_events rows with
+`source = backfill` (`App\Chain\Solana\EventBackfill`):
+
+- Anchor events of the flovatar program: `Minted` (asset, owner, kind, Flow id; type `claim` in a Portal claim,
+  `open_pack` in a pack opening), `PackOpened`, `Equipped` (owner = the host's equip PDA, or the wallet it returned to),
+  `Claimed[Attested]` without a mint = a ĐUST crossing (`dust_claim`, no asset, owner = recipient).
+- mpl-core instructions, outer and inner: `TransferV1` (new owner = account 4; type from the logs: `buy`, `list`,
+  `delist`, `edit` for Tensor, else `transfer`), `BurnV1`, `CreateV2` in one of our collections. Items that are not
+  ours are skipped; current state (sol_assets) is never touched.
+- Idempotent (unique (signature, asset, type); a signature already in sol_events is not read again). Resumable: cursor
+  per address in `sol_backfill_cursors` (`before` = oldest read, `newest`, `done`); the walk back resumes after every
+  page; once complete, a run reads only what came after `newest`. Rate-limited: `--rate=8` calls/s, `--max-pages=20`
+  pages of `--page=1000` signatures per run; 429 / network errors retried with backoff (1, 2, 4, 8 s).
+- Devnet run (8 Dec, read-only): 471 signatures → 267 transactions read → 179 events (106 claims, 13 equip, 13
+  unequip, 11 ĐUST crossings, 10 list, 6 buy, 3 delist, 10 transfers, 7 burns); a second run: 6 calls, 0 rows.
+- Tests: `tests/Feature/SolanaEventBackfillTest.php` on recorded devnet answers (`tests/Fixtures/sol-events.json`).
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages
@@ -229,8 +250,7 @@ disconnect, signAndSend, relay send/confirm incl. lost answers, CSRF).
 
 ## Not done yet
 
-Live drip claim (needs the builders program on the site's cluster + the relay allowlist); Solana-side history before the
-indexer ran (backfill stores assets, not past events). Solana data (indexer, DAS), the flow_id ↔ mint map
+Live drip claim (needs the builders program on the site's cluster + the relay allowlist). Solana data (indexer, DAS), the flow_id ↔ mint map
 (`App\Chain\CrossChainMap`) and the market: sections below.
 
 ## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)

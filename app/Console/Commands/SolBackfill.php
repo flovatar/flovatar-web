@@ -13,7 +13,10 @@ use Illuminate\Console\Command;
  */
 class SolBackfill extends Command
 {
-    protected $signature = 'sol:backfill {--kind= : flovatar|flobit|flobot|collectible|pack} {--listings : also refresh TCMP listings (SOLANA_MARKET)}';
+    protected $signature = 'sol:backfill {--kind= : flovatar|flobit|flobot|collectible|pack} {--listings : also refresh TCMP listings (SOLANA_MARKET)}
+        {--events : instead of the assets, walk past transactions into sol_events (resumable; run the plain backfill first)}
+        {--max-pages=20 : --events: signature pages read in this run} {--page=1000 : --events: signatures per page}
+        {--rate=8 : --events: RPC calls per second}';
 
     protected $description = 'Backfill the Solana read model (sol_assets, sol_equips[, sol_listings]) from chain';
 
@@ -21,6 +24,13 @@ class SolBackfill extends Command
     {
         $rpc = SolanaRpc::make();
         $this->info('cluster '.config('solana_chain.cluster').', program '.config('solana_chain.flovatar_program').', DAS '.($rpc->hasDas() ? 'yes' : 'no (gPA)'));
+        if ($this->option('events')) {
+            // W1: past history (App\Chain\Solana\EventBackfill, docs/SOLANA-SITE.md §Past history)
+            $ev = \App\Chain\Solana\EventBackfill::make((float) $this->option('rate'), max(1, min(1000, (int) $this->option('page'))));
+            $this->info(json_encode($ev->run(max(1, (int) $this->option('max-pages')), null, fn ($line) => $this->line('  '.$line))));
+
+            return self::SUCCESS;
+        }
         $kind = $this->option('kind') ?: null;
         $stats = Indexer::make()->backfill($kind, fn ($line) => $this->line('  '.$line));
         if ($this->option('listings')) {

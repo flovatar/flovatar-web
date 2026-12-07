@@ -324,6 +324,7 @@ class SolanaData
             'claim' => 'Arrived through the Portal', 'mint' => 'Minted', 'transfer' => 'Transferred', 'buy' => 'Bought',
             'list' => 'Listed', 'delist' => 'Listing cancelled', 'edit' => 'Listing changed', 'equip' => 'Equipped',
             'unequip' => 'Unequipped', 'open_pack' => 'Pack opened', 'burn' => 'Burned', 'update' => 'Updated',
+            'dust_claim' => 'ĐUST arrived through the Portal',
         ][$type] ?? ucfirst(str_replace('_', ' ', $type));
     }
 
