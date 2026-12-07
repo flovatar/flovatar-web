@@ -30,9 +30,10 @@ class SolanaPointers
         return Chain::solanaUrl().'/'.ltrim($path, '/');
     }
 
+    /** "Visit the Portal": flovatar.com/portal while that page is on (PORTAL_PAGE_MODE), else the Portal itself. */
     public static function portalUrl(): string
     {
-        return Chain::portalUrl();
+        return PortalPage::url();
     }
 
     /** Chain pill in the navigation: the Solana site's own rule (Chain::showPill) or the pointers. */

@@ -58,6 +58,7 @@ class PublicCache
         'transactions', 'transactions/*',
         'get-started', 'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
         'fub-sale', 'land-sale',
+        'portal', // flovatar.com/portal (PORTAL_PAGE_MODE): same page for every visitor; 404 while off
         'api/image/*', 'templates/svg/*', 'templates/data/*',
         'accessories/json/*', 'evm/collections/*',
     ];

@@ -52,6 +52,10 @@ mix.js('resources/js/home-v2/index.js', 'js/home-v2.js');
 // Site v2 transaction loader "The Transtator" (toast + overlay): own bundle, loaded only by partials/v2/tx-loader.blade.php.
 mix.js('resources/js/tx-loader/index.js', 'js/tx-loader.js');
 
+// flovatar.com/portal (PORTAL_PAGE_MODE): own stylesheet + script (WebGL porthole + notify form), linked only by portal-page.blade.php.
+mix.js('resources/js/portal-page.js', 'js/portal-page.js');
+mix.sass('resources/scss/portal-page.scss', 'css/');
+
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
