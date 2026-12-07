@@ -70,6 +70,10 @@ mix.sass('resources/scss/sol-islands.scss', 'css/');
 // Solana data pages (showroom / collection / item + owner tools on the Solana host, SOLANA_SITE_DATA, docs/SOLANA-SITE.md)
 mix.js('resources/js/sol-site/index.js', 'js/sol-site.js');
 mix.sass('resources/scss/sol-site.scss', 'css/');
+// Flovatar market on Solana (/market + /get-dust of the Solana host, docs/SOLANA-MARKET.md): own bundle + small sheet
+// on top of the islands stylesheet
+mix.js('resources/js/sol-market/index.js', 'js/sol-market.js');
+mix.sass('resources/scss/sol-market.scss', 'css/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,

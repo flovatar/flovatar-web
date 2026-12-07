@@ -34,6 +34,9 @@ class VerifyCsrfToken extends Middleware
         'sol/api/rpc',
         'sol/api/send',
         'sol/api/webhook',
+        // Solana market (read-only RPC allowlist + guarded broadcast of a signed TCMP transaction; no session state)
+        'market/api/rpc',
+        'market/api/send',
     ];
 
     /**
