@@ -258,3 +258,18 @@ test('v1.2: set_name rule = Flow String.length (grapheme clusters), no control c
     assert.match(B.nameProblem('x'.repeat(32)), /3 to 31/);
     assert.ok(B.BUILDER_ERRORS[6090].includes('Flow mint'));
 });
+
+test('builder template art comes from the origin of the template data (never mixed)', async () => {
+    const {templateArt} = await import('../../resources/js/sol-builders/links.mjs');
+    assert.equal(templateArt('/api/image/template/12', ''), '/api/image/template/12');
+    assert.equal(templateArt('/api/image/template/12', 'https://flovatar.com/'), 'https://flovatar.com/api/image/template/12');
+    assert.equal(templateArt('/images/3d/12.png', 'https://flovatar.com'), 'https://flovatar.com/images/3d/12.png');
+    assert.equal(templateArt('', 'https://flovatar.com'), '');                       // no template picked
+    assert.equal(templateArt('https://cdn.example/x.png', 'https://flovatar.com'), 'https://cdn.example/x.png');
+    const pages = fs.readFileSync(new URL('../../resources/js/sol-builders/pages.js', import.meta.url), 'utf8');
+    assert.match(pages, /templatesOrigin/);   // the mixins wrap getTemplateUrl / getTempUrl with the same origin
+    for (const f of ['builder.js', 'flobot-builder.js', 'dust-builder.js']) {
+        const src = fs.readFileSync(new URL('../../resources/js/app/' + f, import.meta.url), 'utf8');
+        assert.match(src, /getTemplateUrl\(flow_id\)/, f);   // the method names the mixin wraps still exist
+    }
+});

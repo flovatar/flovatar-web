@@ -67,6 +67,8 @@ class SolSite
             // builders (SOLANA_BUILDERS): null = off; the page script then installs no builder mixin
             'builders' => self::buildersEnabled() ? [
                 'program' => (string) config('solana_builders.program'),
+                // origin of the builders' template data AND art (App\Chain\Solana\RemoteTemplates; '' = this site)
+                'templatesOrigin' => \App\Chain\Solana\RemoteTemplates::origin(),
                 'likeeSeries' => (array) config('solana_builders.likee_series'),
                 'getDust' => \App\Http\Controllers\Solana\BuilderController::getDustUrl(),
                 'market' => self::marketEnabled() ? '/market' : null,

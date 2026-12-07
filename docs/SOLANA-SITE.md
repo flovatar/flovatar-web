@@ -588,3 +588,18 @@ program, wardrobe without the builders' Flobits); drip of #6722 from the ĐUST p
 pack #31000047 bought from sale 1 with the site's reservation (AMa7…) `2ejZHCUN…`. Screenshots:
 `flovatar-kb/notes/assets/solana-builders-devnet-2026-12-07/`.
 
+### Builders = testnet's builder (7 Dec, Luca's review)
+
+- Luca saw wrong trait thumbnails on solana.flovatar.com/builder: the template DATA came from
+  `SOLANA_BUILDERS_TEMPLATES_ORIGIN` (flovatar.com, mainnet ids) while the Flow builder JS draws thumbnails from
+  `/api/image/template/{id}` of THIS site (testnet ids). Fix: the builder mixins wrap `getTemplateUrl` / `getTempUrl`
+  with `SOL_SITE.builders.templatesOrigin`, the same value the server used for the template script / Likee series
+  (`templateArt()`, resources/js/sol-builders/links.mjs) — data and art can't come from two sites. The option stays,
+  default empty: with P1's testnet-native builders instance the Solana host uses its own (= testnet's) templates.
+- The page is testnet's builder: same Flow views / JS / data; no Solana strip any more (wallet in the header, ĐUST and
+  the drip on /dust, errors in the builder's own modal); the Solana builder routes answer to the Flow route names for
+  the request (`BuilderController::asFlowRoute`) so the layout renders the same (header-transparent, no footer on
+  /builder, Builder active in the nav). Checked against testnet's stealth v2 at 1536×1100 and 390 px, all three
+  builders: identical builder DOM (structure signature), same body classes; differences left = the Flow host's Portal
+  banner (testnet only) and the wallet bits of the header (Connect Solana wallet / chain pill / W1's first-visit toast).
+

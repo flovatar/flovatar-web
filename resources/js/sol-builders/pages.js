@@ -11,7 +11,7 @@
  * Config: window.SOL_SITE.builders (SolSite::clientConfig: program, getDust, likeeSeries) — null when the flag is off.
  */
 import * as B from './tx.mjs';
-import {marketHref} from './links.mjs';
+import {marketHref, templateArt} from './links.mjs';
 import {configPda} from '../sol-site/tx.mjs';
 import {api, accountData, accountsData, run} from '../sol-site/client.mjs';
 import {wallet, addressOf, requireWallet} from '../sol-site/wallet.mjs';
@@ -95,8 +95,17 @@ async function act(label, fn) {
 
 // ------------------------------------------------------------------------------------------------ 1. builder mixins
 
+/** Template art from the origin of the template data (never this site's art for another site's ids). */
+function artFrom(base) {
+    const origin = (bcfg() && bcfg().templatesOrigin) || '';
+    if (!origin) { return {}; }
+    const wrap = (name) => (base[name] ? {[name](...a) { return templateArt(base[name].apply(this, a), origin); }} : {});
+    return {...wrap('getTemplateUrl'), ...wrap('getTempUrl')};
+}
+
 function common(base) {
     return {
+        ...artFrom(base),
         solAddress: null,
         solDust: null,
         solError: '',
@@ -317,24 +326,6 @@ export function customBox({item, say, done}) {
     return box;
 }
 
-/** The Solana strip of a builder page: connect button / ĐUST balance; errors of the chain state (not deployed…). */
-function builderBar(bar) {
-    const bal = bar.querySelector('[data-sol-dust-balance]');
-    const btn = bar.querySelector('[data-sol-builder-connect]');
-    const msg = bar.querySelector('[data-sol-builder-msg]');
-    async function render() {
-        const me = addressOf(wallet());
-        if (btn) { btn.hidden = !!me; }
-        try {
-            const st = await chainState();
-            if (msg) { msg.textContent = st.config.paused ? 'Paused right now.' : ''; }
-            if (bal) { bal.textContent = me ? B.formatDust(await dustBalance(me, st.config.dustMint)) : '—'; }
-        } catch (e) { if (msg) { msg.textContent = (e && e.message) || String(e); } }
-    }
-    window.addEventListener('sol-wallet-change', render);
-    render();
-}
-
 /**
  * Solana host: the Flow builder views link to the Flow storefront (/marketplace#templatecat=…). Point them at the Solana
  * market (Flobits: /market?kind=flobit) — static links rewritten, dynamic (x-bind) ones caught on click.
@@ -354,8 +345,6 @@ function solanaMarketLinks() {
 export function bootBuilders() {
     if (!bcfg()) { return; }
     if (document.querySelector('[data-sol-page="builder"]')) { solanaMarketLinks(); }
-    const bar = document.querySelector('[data-sol-page="builder"]');
-    if (bar) { builderBar(bar); }
 }
 
 export {mixins as _mixins};

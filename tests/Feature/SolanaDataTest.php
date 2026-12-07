@@ -417,18 +417,41 @@ class SolanaDataTest extends TestCase
             $html = (string) $this->get('http://'.self::SOL.$path)->assertOk()->getContent();
             $this->assertStringNotContainsString('This feature lives on Flow', $html, $path);
             $this->assertStringContainsString('x-data="'.$component, $html, $path);           // the Flow builder view, reused
-            $this->assertStringContainsString('data-sol-page="builder"', $html, $path);       // + the Solana strip
+            $this->assertStringContainsString('<div hidden data-sol-page="builder"', $html, $path); // a hidden marker, no extra UI
+            $this->assertStringNotContainsString('sol-builder-bar', $html, $path);
+            $this->assertStringContainsString('"templatesOrigin":""', $html, $path);           // template data + art from this site
             $this->assertStringContainsString('"builders":{"program":"'.self::BUILDERS.'"', $html, $path);
             $this->assertLessThan(strpos($html, '<body'), (int) strpos($html, 'js/sol-site.js'), $path); // in <head>: mixins before app.js starts Alpine
             $this->assertStringNotContainsString('api-key', $html, $path);
         }
         $this->get('http://'.self::SOL.'/dust/claim')->assertRedirect('/dust');                  // the drip lives on W1's ĐUST page
-        $this->assertStringContainsString('href="https://jup.ag" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/builder')->getContent()); // market off: Jupiter
+        $this->assertStringContainsString('"getDust":"https:\\/\\/jup.ag"', (string) $this->get('http://'.self::SOL.'/builder')->getContent()); // market off: Jupiter
         $this->loadRoutes($this->builderConfig(true, ['solana_market.enabled' => true, 'solana_market.host' => self::SOL]));
-        $this->assertStringContainsString('href="/get-dust" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/builder')->getContent());
+        $this->assertStringContainsString('"getDust":"\\/get-dust"', (string) $this->get('http://'.self::SOL.'/builder')->getContent());
         // the item page passes the attributes the customisations need (name / flags)
         $this->fakeRpc();
         $this->assertStringContainsString('"attributes":{', (string) $this->get('http://'.self::SOL.'/flovatars/15')->getContent());
+    }
+
+    /** Luca 7 Dec: builder thumbnails were this site's art for another site's template ids. Data and art share one origin. */
+    public function test_builder_template_data_and_art_come_from_the_same_origin(): void
+    {
+        $this->builderTables();
+        $this->loadRoutes($this->builderConfig(true));
+        $html = (string) $this->get('http://'.self::SOL.'/builder')->getContent();
+        $this->assertMatchesRegularExpression('#<script src="/templates/data/series1\.js#', $html);   // this site's data…
+        $this->assertStringContainsString('"templatesOrigin":""', $html);                              // …and this site's art
+        // the layout renders like the Flow (testnet) builder: Flow route name for this request only
+        $this->assertMatchesRegularExpression('/<body class="header-transparent/', $html);
+        $this->assertStringContainsString('class="active " id="nav-builder"', $html);
+        $this->assertSame('http://'.self::SOL.'/builder', route('sol.builder'));
+        config(['solana_builders.templates_origin' => 'https://origin.example.test']);
+        foreach (['/builder' => 'series1', '/builder/flobot' => 'flobot'] as $path => $set) {
+            $html = (string) $this->get('http://'.self::SOL.$path)->getContent();
+            $this->assertStringContainsString('<script src="https://origin.example.test/templates/data/'.$set.'.js', $html, $path);
+            $this->assertStringContainsString('"templatesOrigin":"https:\/\/origin.example.test"', $html, $path);
+        }
+        $this->assertSame('', (require base_path('config/solana_builders.php'))['templates_origin']); // default: none
     }
 
     public function test_builders_on_the_flow_host_is_unchanged(): void

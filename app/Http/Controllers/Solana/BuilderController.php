@@ -19,18 +19,27 @@ use Illuminate\Http\Request;
  */
 class BuilderController extends Controller
 {
+    /** The Flow route name of each Solana builder route: the shared layout / nav check them (header, active tab, footer). */
+    private const FLOW_NAMES = ['sol.builder' => 'builder', 'sol.builder.flobot' => 'builder.flobot', 'sol.flobot.builder' => 'flobot.builder',
+        'sol.builder.dust' => 'builder.dust', 'sol.builder.dust.series' => 'builder.dust.series'];
+
     public function flovatar()
     {
+        $this->asFlowRoute();
+
         return $this->wrap(app(FlowFlovatarBuilder::class)(), 'flovatar');
     }
 
     public function flobot()
     {
+        $this->asFlowRoute();
+
         return $this->wrap(app(FlowFlobotBuilder::class)(), 'flobot');
     }
 
     public function likee(Request $request, ?string $series = null)
     {
+        $this->asFlowRoute();
         $flow = $series === null ? app(FlowDustBuilder::class)() : app(FlowDustSeriesBuilder::class)();
 
         return $this->wrap($flow, 'likee');
@@ -41,6 +50,20 @@ class BuilderController extends Controller
         $url = (string) config('solana_builders.get_dust_url');
 
         return $url !== '' ? $url : (config('solana_market.enabled') ? '/get-dust' : 'https://jup.ag');
+    }
+
+    /**
+     * From here on this request's route answers to the Flow builder's name, so the page renders exactly like testnet's
+     * (layouts/guest: header-transparent + no footer on /builder; nav: Builder active). Only this matched route object
+     * of this request changes: the name lookup (route('sol.builder')) and every other route stay as registered.
+     */
+    private function asFlowRoute(): void
+    {
+        $route = request()->route();
+        $flow = $route ? (self::FLOW_NAMES[(string) $route->getName()] ?? null) : null;
+        if ($flow) {
+            $route->setAction(array_merge($route->getAction(), ['as' => $flow]));
+        }
     }
 
     private function wrap($flow, string $kind)
