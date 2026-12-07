@@ -8,7 +8,6 @@ use App\Services\SolanaIslands\RpcError;
 use App\Services\SolanaIslands\TxGuard;
 use App\Services\SolanaMarket\Market;
 use App\Services\SolanaMarket\MarketDecoder;
-use App\Support\PortalPrivy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
@@ -27,7 +26,9 @@ class SolanaMarketController extends Controller
 
     public function __construct()
     {
-        $this->rpc = new Rpc((string) config('solana_market.rpc_url'));
+        $url = (string) config('solana_market.rpc_url');
+        // empty = the Solana site's RPC (config/solana_chain.php: SOLANA_CHAIN_RPC_URL or the Helius key file)
+        $this->rpc = new Rpc($url !== '' ? $url : \App\Chain\Solana\SolanaRpc::resolveUrl());
         $this->market = new Market($this->rpc);
     }
 
@@ -76,8 +77,8 @@ class SolanaMarketController extends Controller
             'explorerSuffix' => $cluster === 'mainnet-beta' ? '' : '?cluster='.$cluster,
             'tensor' => $cluster === 'mainnet-beta' ? 'https://www.tensor.trade/item/' : null,
             'magicEden' => $cluster === 'mainnet-beta' ? 'https://magiceden.io/item-details/' : null,
-            'portalUrl' => '/',
-            'privy' => PortalPrivy::boot(),
+            'portalUrl' => \App\Support\Chain::isSolana() ? '/portal' : '/',
+            'itemPages' => \App\Chain\Solana\SolSite::enabled(),
             'testnet' => $cluster !== 'mainnet-beta',
         ]])->header('X-Robots-Tag', $cluster !== 'mainnet-beta' ? 'noindex, nofollow' : 'all');
     }

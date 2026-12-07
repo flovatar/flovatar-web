@@ -5,7 +5,8 @@
  * Listings made here are ordinary Tensor listings (also on tensor.trade); the treasury is maker broker of listings made
  * here and taker broker of purchases made here. Prices in ĐUST (Token-2022) or SOL; Core royalties always paid in full.
  *
- * Components on a shared wallet store `sol` (same accounts as Portal / Islands / FUB):
+ * Pages in the site's v2 layout (resources/views/sol-market/layout.blade.php); components on the store `sol`, which
+ * follows the site wallet window.FlovatarWallet (no wallet of the market's own):
  *   solMarket          grid of listed items: kind / currency / text filters, sort, floor per kind
  *   solMarketItem      one item: buy (quote: price + royalty + 2% fee), list (SOL or ĐUST), edit price, delist
  *   solMarketMe        my items (unlisted) + my listings
@@ -14,12 +15,10 @@
  * Every transaction: ONE legacy message, no lookup table (Phantom social-login accounts can sign it), simulated first
  * (/market/api/rpc), then signed. `?mock=1` = demo (api.mjs): nothing is signed or sent.
  */
-import Alpine from 'alpinejs';
 import {PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction} from '@solana/web3.js';
-import {createApi, createMockApi, DEMO_ADDRESS, parseAmount, formatAmount} from './api.mjs';
+import {createApi, createMockApi, DEMO_ADDRESS, parseAmount, formatAmount, sendWithSiteWallet} from './api.mjs';
 import * as T from './tcmp.mjs';
-import {WALLETS, walletDef, connectInjected, privyAdapter, loadFace, isSolanaAddress, shortAddr} from '../sol-islands/wallet.mjs';
-import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, isEmail, createDemoAccount} from '../sol-account/account.mjs';
+import {shortAddr} from '../sol-islands/wallet.mjs';
 
 const BOOT = window.SOL_MARKET || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -27,16 +26,10 @@ const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
 const SPEED = Number(QUERY.get('speed')) || 1;
 const realApi = createApi(BOOT.api || '/market/api');
 const api = MOCK ? createMockApi(realApi, {speed: SPEED}) : realApi;
-// same saved-wallet key as the islands pages: one sign-in for the whole Solana host
-const STORE = MOCK ? 'flovatar.sol-islands.demo.wallet' : 'flovatar.sol-islands.wallet';
-const PRIVY = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null;
-const LOGIN_METHODS = parseLoginMethods(PRIVY ? PRIVY.loginMethods : 'email');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SOL_DECIMALS = 9;
 const DUST_DECIMALS = 8;
 
-const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } };
-const save = (v) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch (e) { /* private mode */ } };
 
 let configPromise = null;
 const loadConfig = () => (configPromise = configPromise || api.config().catch((e) => { configPromise = null; throw e; }));
@@ -100,7 +93,7 @@ async function blockhash() { return (await api.rpc('getLatestBlockhash', [{commi
 function stageText(stage, wallet) {
     return {
         checking: 'Checking the transaction with Solana…',
-        signing: wallet && wallet.id === 'privy' ? 'Signing with your Solana account…' : 'Approve it in your wallet…',
+        signing: 'Approve it in your wallet…',
         confirming: 'Waiting for Solana to confirm…',
         reading: 'Done. Reading the market again…',
     }[stage] || '';
@@ -108,70 +101,52 @@ function stageText(stage, wallet) {
 
 // ------------------------------------------------------------------------------------------------ wallet store
 
+/**
+ * `sol` store over the site's wallet, window.FlovatarWallet (resources/js/sol-wallet: Phantom / Solflare / Backpack /
+ * email account, SIWS sign-in, the v2 navigation button). The market no longer has a wallet of its own: connect opens
+ * the site's picker, and every change arrives through the `sol-wallet-change` event. Sending: the wallet SIGNS
+ * (signTransaction), the page broadcasts through /market/api/send (keyed RPC on the server, TxGuard: TCMP only); wallets
+ * without signTransaction use signAndSend. `?mock=1`: demo address, nothing is signed or sent.
+ */
+const fw = () => window.FlovatarWallet || null;
+
 function walletStore() {
     return {
         mock: MOCK,
-        wallets: WALLETS.map((w) => ({id: w.id, name: w.name, site: w.site})),
-        faceOn: !!PRIVY || MOCK,
-        wallet: null, address: '', kind: '', holdings: null, loading: false, error: '', open: false,
-        face: {stage: 'idle', email: '', code: '', busy: false, error: '', sent: '', passkey: false, offer: false, offerBusy: false, offerError: '', offerDone: false},
-        facePasskeyCheck: null, accountEmail: '', balance: null, dust: null,
-
+        address: '', walletName: '', holdings: null, loading: false, error: '', balance: null, dust: null,
         get connected() { return !!this.address; },
-        get isFace() { return this.kind === 'privy'; },
+        get wallet() {
+            if (!this.address) { return null; }
+            if (MOCK) { return {id: 'demo', name: 'Demo account', address: this.address, send: async () => 'demo'}; }
+            const w = fw();
+            return w ? {id: 'site', name: this.walletName || 'Solana wallet', address: this.address, send: (tx) => sendWithSiteWallet(w, tx, api.send)} : null;
+        },
+        get isFace() { const w = fw(); return !!(w && /email|account/i.test(String(w.walletName || ''))); },
         short(a) { return shortAddr(a || this.address); },
-        installed(id) { const d = walletDef(id); return !!(d && d.provider()); },
 
-        async init() {
-            this.facePasskeyCheck = devicePasskeyCapable({mock: MOCK, query: QUERY}).then((v) => { this.face.passkey = v; return v; });
-            const s = saved();
-            if (!s) { return; }
-            if (MOCK && (s.kind === 'demo' || s.kind === 'privy')) { this.useDemo(); return; }
-            if (s.kind === 'privy' && PRIVY) { this.faceRestore(); return; }
-            const def = walletDef(s.kind);
-            for (const ms of [0, 400, 1200]) {
-                if (ms) { await sleep(ms); }
-                if (this.address || !def || !def.provider()) { continue; }
-                try { this.setWallet(await connectInjected(def, true)); } catch (e) { /* not trusted any more */ }
-                return;
-            }
+        init() {
+            if (MOCK) { this.address = DEMO_ADDRESS; this.walletName = 'Demo account'; this.refresh(); return; }
+            const sync = () => {
+                const w = fw();
+                const a = w && w.address ? String(w.address) : '';
+                if (a === this.address) { return; }
+                this.address = a; this.walletName = (w && w.walletName) || '';
+                this.holdings = null; this.balance = null; this.dust = null;
+                if (a) { this.refresh(); }
+                window.dispatchEvent(new CustomEvent('sol-wallet', {detail: {address: a}}));
+            };
+            window.addEventListener('sol-wallet-change', sync);
+            sync();
         },
-        setWallet(w) {
-            this.wallet = w; this.address = w.address; this.kind = w.id; this.error = ''; this.open = false;
-            save({kind: w.id});
-            this.follow(w);
-            this.refresh();
-            window.dispatchEvent(new CustomEvent('sol-wallet', {detail: {address: w.address}}));
-        },
-        follow(w) {
-            const p = w.provider;
-            if (!p || typeof p.on !== 'function' || p.__marketFollowed) { return; }
-            p.__marketFollowed = true;
-            try {
-                p.on('accountChanged', (key) => {
-                    const a = key && key.toString ? key.toString() : '';
-                    if (this.kind !== w.id) { return; }
-                    if (isSolanaAddress(a)) { this.setWallet({...w, address: a}); } else { this.disconnect(); }
-                });
-            } catch (e) { /* optional */ }
-        },
-        async connect(id) {
+        /** the site's picker (W1); resolves once connected and signed in, rejects when the picker is closed */
+        async connect() {
             this.error = '';
-            const def = walletDef(id);
-            if (!def.provider()) {
-                if (def.deeplink && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) { window.location.href = def.deeplink(window.location.href, window.location.origin); return; }
-                window.open(def.site, '_blank', 'noopener');
-                return;
-            }
-            try { this.setWallet(await connectInjected(def)); } catch (e) { this.error = /reject|cancel/i.test(String(e && e.message)) ? 'You cancelled in ' + def.name + '.' : String((e && e.message) || e); }
+            if (MOCK) { return; }
+            const w = fw();
+            if (!w) { this.error = 'The Solana wallet did not load. Reload the page.'; return; }
+            try { await w.connect(); } catch (e) { if (!/closed|cancel|reject/i.test(String(e && e.message))) { this.error = String((e && e.message) || e); } }
         },
-        useDemo() { this.setWallet({id: 'demo', name: 'Demo account', address: DEMO_ADDRESS, send: async () => 'demo'}); },
-        async disconnect() {
-            if (this.wallet && this.wallet.disconnect) { await this.wallet.disconnect(); }
-            this.wallet = null; this.address = ''; this.kind = ''; this.holdings = null; this.balance = null; this.dust = null;
-            save(null);
-            window.dispatchEvent(new CustomEvent('sol-wallet', {detail: {address: ''}}));
-        },
+        async disconnect() { const w = fw(); if (w) { await w.disconnect(); } },
         async refresh() {
             if (!this.address) { return; }
             this.loading = true;
@@ -181,69 +156,8 @@ function walletStore() {
             } catch (e) { this.error = e.message; } finally { this.loading = false; }
             window.dispatchEvent(new CustomEvent('sol-holdings'));
         },
-        faceProvider() {
-            if (MOCK) { return Promise.resolve(mockFace()); }
-            return loadFace(PRIVY, BOOT.cluster || 'devnet', LOGIN_METHODS);
-        },
-        faceWarm() { if (PRIVY && !MOCK) { this.faceProvider().catch(() => {}); } },
-        faceFail(stage, e) { reportAccountError(stage, e); return accountErrorMessage(e, e && e.load ? 'load' : stage); },
-        faceStart() { this.face.error = ''; this.face.code = ''; this.face.stage = 'idle'; this.faceWarm(); },
-        async faceSendCode() {
-            const email = String(this.face.email || '').trim();
-            if (!isEmail(email)) { this.face.error = 'Type your email address.'; return; }
-            this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.sendCode(email); this.face.sent = email; this.face.code = ''; this.face.stage = 'code'; } catch (e) { this.face.error = this.faceFail('email', e); } finally { this.face.busy = false; }
-        },
-        async faceVerify() {
-            const code = String(this.face.code || '').replace(/\D/g, '');
-            if (code.length !== 6) { this.face.error = 'Type the 6 digits from the email.'; return; }
-            this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.verifyCode(code); } catch (e) { this.face.error = this.faceFail('code', e); this.face.busy = false; return; }
-            this.face.busy = false;
-            await this.faceFinish('email');
-        },
-        async faceSignIn() {
-            if (!this.face.passkey) { return; }
-            this.face.busy = true; this.face.error = '';
-            try { const p = await this.faceProvider(); await p.signInWithPasskey(); } catch (e) { this.face.error = this.faceFail('signin', e); this.face.busy = false; return; }
-            this.face.busy = false;
-            await this.faceFinish('passkey');
-        },
-        async faceFinish(method) {
-            this.face.stage = 'wallet'; this.face.error = '';
-            try {
-                const p = await this.faceProvider();
-                const address = await p.ensureWallet();
-                if (!address || (!MOCK && !isSolanaAddress(address))) { throw new Error('ensureWallet returned no Solana address'); }
-                this.face.stage = 'idle'; this.face.code = '';
-                this.setWallet(MOCK ? {id: 'privy', name: 'Your Solana account', address, send: async () => 'demo', disconnect: () => p.logout()} : privyAdapter(p, address, api));
-                const session = p.session ? p.session() : null;
-                this.accountEmail = (session && session.email) || '';
-                const capable = await this.facePasskeyCheck;
-                this.face.offer = shouldOfferPasskey({method, passkeys: session ? session.passkeys : 0, capable, skipped: passkeyOfferSkipped()});
-                if (this.face.offer) { this.open = true; }
-            } catch (e) { this.face.stage = 'idle'; this.face.error = this.faceFail('wallet', e); }
-        },
-        async faceSave() {
-            this.face.offerBusy = true; this.face.offerError = '';
-            try { const p = await this.faceProvider(); await p.savePasskey(); this.face.offer = false; this.face.offerDone = true; } catch (e) { this.face.offerError = this.faceFail('passkey', e); } finally { this.face.offerBusy = false; }
-        },
-        faceSkip() { skipPasskeyOffer(); this.face.offer = false; this.face.offerError = ''; this.open = false; },
-        async faceRestore() {
-            this.face.stage = 'restoring';
-            try { const p = await this.faceProvider(); const session = await p.restore(); if (session) { await this.faceFinish('restore'); } else { this.face.stage = 'idle'; } } catch (e) { this.face.stage = 'idle'; }
-        },
         copy(text) { try { navigator.clipboard.writeText(text || this.address); } catch (e) { /* on screen */ } },
     };
-}
-let demoFace = null;
-function mockFace() {
-    if (!demoFace) {
-        let store = null;
-        try { store = window.sessionStorage; } catch (e) { store = null; }
-        demoFace = createDemoAccount({address: DEMO_ADDRESS, speed: SPEED, storage: store});
-    }
-    return demoFace;
 }
 
 // ------------------------------------------------------------------------------------------------ shared bits
@@ -261,6 +175,11 @@ const common = {
     },
     artFallback(ev, asset) { const img = ev.target; if (img.dataset.fb) { img.style.visibility = 'hidden'; return; } img.dataset.fb = '1'; img.src = api.artUrl(asset); },
     itemUrl(asset) { return '/market/item/' + asset + (MOCK ? '?mock=1' : ''); },
+    /** the item's page on the Solana site (SOLANA_SITE_DATA), '' when those pages are off */
+    itemPage(x) {
+        const path = {flovatar: 'flovatars', flobit: 'components', flobot: 'flobots'}[x && x.kind];
+        return BOOT.itemPages && path && x.flowId ? '/' + path + '/' + x.flowId : '';
+    },
     venueLabel(v) { return v === 'flovatar' ? 'Listed on Flovatar' : (v === 'tensor' ? 'Listed on Tensor' : 'Listed on Solana'); },
     tensorUrl(asset) { return BOOT.tensor ? BOOT.tensor + asset : ''; },
     meUrl(asset) { return BOOT.magicEden ? BOOT.magicEden + asset : ''; },
@@ -272,7 +191,7 @@ function solMarket() {
     return {
         ...common,
         cfg: null, listings: [], floor: {}, loading: true, error: '', kind: QUERY.get('kind') || 'all', currency: QUERY.get('currency') || 'all', q: '', sort: 'price', updatedAt: 0,
-        get sol() { return Alpine.store('sol'); },
+        get sol() { return window.Alpine.store('sol'); },
         get kinds() {
             const counts = {};
             for (const l of this.listings) { counts[l.kind] = (counts[l.kind] || 0) + 1; }
@@ -321,7 +240,7 @@ function solMarketItem() {
         asset: BOOT.asset, cfg: null, item: null, loading: true, error: '',
         busy: false, stage: '', txError: '', okText: '', lastSig: '',
         form: {amount: '', currency: 'dust'}, editing: false,
-        get sol() { return Alpine.store('sol'); },
+        get sol() { return window.Alpine.store('sol'); },
         get listing() { return this.item && this.item.listing; },
         get mine() { return !!(this.sol.address && this.item && this.item.holder === this.sol.address); },
         get trading() { return BOOT.trading !== false; },
@@ -390,7 +309,7 @@ function solMarketItem() {
         },
         async run(fn, ok) {
             if (this.busy) { return; }
-            if (!this.sol.connected) { this.sol.open = true; return; }
+            if (!this.sol.connected) { this.sol.connect(); return; }
             this.busy = true; this.txError = ''; this.okText = ''; this.stage = '';
             try {
                 const r = await fn();
@@ -413,7 +332,7 @@ function solMarketItem() {
 function solMarketMe() {
     return {
         ...common,
-        get sol() { return Alpine.store('sol'); },
+        get sol() { return window.Alpine.store('sol'); },
         get items() { return (this.sol.holdings && this.sol.holdings.items) || []; },
         get listings() { return (this.sol.holdings && this.sol.holdings.listings) || []; },
     };
@@ -433,19 +352,19 @@ function solMarketActivity() {
 
 /**
  * Jupiter Plugin (https://plugin.jup.ag/plugin-v1.js), output locked to ĐUST (formProps.fixedMint), no referral fee.
- * Phantom / Solflare / Backpack: the Plugin's own wallet kit. The Solana account (Privy, sign-only): passthrough with a
- * minimal wallet-adapter shim whose signTransaction goes through Privy (the Plugin's swaps are sent by Jupiter's
- * /execute, so sign-only is enough). Jupiter has no devnet: on devnet the page explains and shows the mint only.
+ * Wallet passthrough: the site wallet (window.FlovatarWallet, any kind) behind a minimal wallet-adapter shim whose
+ * signTransaction goes through it (the Plugin's swaps are sent by Jupiter's /execute, so signing is enough). Jupiter has
+ * no devnet: on devnet the page explains and shows the mint only.
  */
-export function privyPassthrough(wallet) {
-    const publicKey = new PublicKey(wallet.address);
+export function sitePassthrough(address, w) {
+    const publicKey = new PublicKey(address);
     const sign = async (tx) => {
-        const bytes = await wallet.provider.signTransaction(tx.serialize());
+        const bytes = await w.signTransaction(tx);
         return VersionedTransaction.deserialize(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
     };
     return {
         publicKey, connected: true, connecting: false, disconnecting: false, autoConnect: false,
-        wallet: {adapter: {name: 'Flovatar Solana account', icon: '/favicon-32x32.png', url: window.location.origin, publicKey, connected: true, readyState: 'Installed', supportedTransactionVersions: new Set(['legacy', 0])}, readyState: 'Installed'},
+        wallet: {adapter: {name: 'Flovatar Solana wallet', icon: '/favicon-32x32.png', url: window.location.origin, publicKey, connected: true, readyState: 'Installed', supportedTransactionVersions: new Set(['legacy', 0])}, readyState: 'Installed'},
         wallets: [], select() {}, connect: async () => {}, disconnect: async () => {},
         signTransaction: sign,
         signAllTransactions: async (txs) => { const out = []; for (const t of txs) { out.push(await sign(t)); } return out; },
@@ -458,7 +377,7 @@ function solGetDust() {
     return {
         ...common,
         mint: BOOT.dustMint, jupiter: !!BOOT.jupiter, ready: false, error: '',
-        get sol() { return Alpine.store('sol'); },
+        get sol() { return window.Alpine.store('sol'); },
         init() {
             if (!this.jupiter) { return; }
             const s = document.createElement('script');
@@ -471,7 +390,7 @@ function solGetDust() {
         },
         mount() {
             if (!window.Jupiter) { return; }
-            const passthrough = this.sol.isFace;
+            const passthrough = true;
             window.Jupiter.init({
                 displayMode: 'integrated', integratedTargetId: 'jupiter-swap',
                 formProps: {fixedMint: this.mint, initialOutputMint: this.mint, initialInputMint: 'So11111111111111111111111111111111111111112', swapMode: 'ExactInOrOut'},
@@ -483,19 +402,21 @@ function solGetDust() {
             this.sync();
         },
         sync() {
-            if (!this.ready || !window.Jupiter || !this.sol.isFace || !this.sol.wallet) { return; }
-            try { window.Jupiter.syncProps({passthroughWalletContextState: privyPassthrough(this.sol.wallet)}); } catch (e) { /* plugin older/newer API */ }
+            if (!this.ready || !window.Jupiter || !this.sol.address || !window.FlovatarWallet) { return; }
+            try { window.Jupiter.syncProps({passthroughWalletContextState: sitePassthrough(this.sol.address, window.FlovatarWallet)}); } catch (e) { /* plugin older/newer API */ }
         },
     };
 }
 
-window.Alpine = Alpine;
-Alpine.store('sol', walletStore());
-Alpine.data('solMarket', solMarket);
-Alpine.data('solMarketItem', solMarketItem);
-Alpine.data('solMarketMe', solMarketMe);
-Alpine.data('solMarketActivity', solMarketActivity);
-Alpine.data('solGetDust', solGetDust);
+// registered on the site's Alpine (app.js starts it after this deferred script ran: layout stack 'head-scripts')
+document.addEventListener('alpine:init', () => {
+    const Alpine = window.Alpine;
+    Alpine.store('sol', walletStore());
+    Alpine.data('solMarket', solMarket);
+    Alpine.data('solMarketItem', solMarketItem);
+    Alpine.data('solMarketMe', solMarketMe);
+    Alpine.data('solMarketActivity', solMarketActivity);
+    Alpine.data('solGetDust', solGetDust);
+});
+document.addEventListener('alpine:initialized', () => { window.Alpine.store('sol').init(); });
 window.__solMarket = {api, T, MOCK, marketTx};
-Alpine.start();
-Alpine.store('sol').init();

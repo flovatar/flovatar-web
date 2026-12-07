@@ -54,6 +54,36 @@ class SolanaMarketTest extends TestCase
         $this->get('http://'.self::HOST.'/market/item/not-an-address')->assertNotFound();
     }
 
+    public function test_pages_use_the_site_v2_layout_and_the_site_wallet(): void
+    {
+        $this->loadRoutes(['solana_market.enabled' => true, 'solana_market.host' => self::HOST, 'solana_site.hosts' => [self::HOST]]);
+        $html = (string) $this->get('http://'.self::HOST.'/market')->assertOk()->getContent();
+        $this->assertStringContainsString('site-v2', $html);
+        $this->assertStringContainsString('chain-solana', $html);
+        $this->assertStringContainsString('window.SOL_WALLET', $html);          // the site wallet (W1) on this page
+        $this->assertStringContainsString('window.SOL_MARKET', $html);
+        $this->assertStringContainsString('class="sol-tabs sm-tabs"', $html);
+        $this->assertStringNotContainsString('si-sheet', $html);                // no wallet sheet of the market's own
+        $this->assertStringNotContainsString('PORTAL_PRIVY', $html);
+        $this->assertStringNotContainsString('api-key=secret', $html);
+        $this->assertLessThan(strpos($html, '<body'), strpos($html, 'window.SOL_MARKET')); // in <head>, before app.js starts Alpine
+        foreach (['/market/me', '/market/activity', '/get-dust', '/market/item/6S6T95JwEgykgFahhrUJoTw2Km9MexmRCMa2h7aVsuyB'] as $path) {
+            $this->assertStringContainsString('site-v2', (string) $this->get('http://'.self::HOST.$path)->assertOk()->getContent(), $path);
+        }
+    }
+
+    public function test_market_routes_win_over_the_flow_only_list(): void
+    {
+        // host-bound + sol-market.* names: even with /market on the Flow-only list the Solana market answers; the Flow
+        // storefront /marketplace keeps the "lives on Flow" note
+        $only = ['solana_site.hosts' => [self::HOST], 'solana_site.flow_only' => ['market', 'market/*', 'get-dust', 'marketplace', 'marketplace/*']];
+        $this->loadRoutes(['solana_market.enabled' => true, 'solana_market.host' => self::HOST] + $only);
+        foreach (['/market', '/market/me', '/market/activity', '/get-dust'] as $path) {
+            $this->assertStringNotContainsString('This feature lives on Flow', (string) $this->get('http://'.self::HOST.$path)->assertOk()->getContent(), $path);
+        }
+        $this->assertStringContainsString('This feature lives on Flow', (string) $this->get('http://'.self::HOST.'/marketplace')->getContent());
+    }
+
     public function test_list_state_decoder_on_real_devnet_bytes(): void
     {
         $l = MarketDecoder::listState($this->fx['listState']['address'], base64_decode($this->fx['listState']['data']));

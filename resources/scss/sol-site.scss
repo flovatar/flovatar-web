@@ -130,3 +130,26 @@
         .v2-lnk { margin-left: var(--v2-s4); } }
     .sol-stillflow__form { display: flex; flex-wrap: wrap; gap: var(--v2-s2); align-items: center; label { flex: 1 1 100%; } input.sol-input { width: 200px; } }
 }
+
+// Builders on Solana (SOLANA_BUILDERS, resources/js/sol-builders/pages.js)
+.site-v2 {
+    .sol-custom { margin-top: var(--v2-s5); border-top: var(--v2-key); padding-top: var(--v2-s4);
+        textarea.sol-input { width: 100%; min-height: 64px; resize: vertical; } }
+    .sol-custom__row { display: flex; flex-wrap: wrap; gap: var(--v2-s2); align-items: center; margin: 0 0 var(--v2-s3);
+        > input.sol-input, > textarea.sol-input { flex: 1 1 260px; } }
+    input.sol-input--sm { width: 130px; }
+    .sol-price { color: var(--v2-yellow); font: 400 14px/1.2 var(--v2-f-label); letter-spacing: .04em; }
+}
+// the strip is pushed into the Flow builder pages (old or v2 design): no .site-v2 scope, fallback colours
+.sol-builder-bar {
+    position: fixed; left: 12px; bottom: 44px; z-index: 60; max-width: calc(100vw - 24px); // above the testnet bar
+    display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px;
+    background: var(--v2-night, #1a0a33); color: var(--v2-paper, #fff); border: 2px solid var(--v2-solana, #9945FF);
+    font: 400 15px/1.2 var(--v2-f-label, sans-serif); letter-spacing: .03em;
+    a { color: var(--v2-sky, #7fd8ff); text-decoration: underline; }
+    b { color: var(--v2-yellow, #ffd23f); }
+    [hidden] { display: none !important; }
+}
+.sol-builder-bar__chain { color: var(--v2-solana, #9945FF); text-transform: uppercase; }
+.sol-builder-bar__note, .sol-builder-bar__err { flex: 1 1 100%; opacity: .8; }
+.sol-builder-bar__err:empty { display: none; }

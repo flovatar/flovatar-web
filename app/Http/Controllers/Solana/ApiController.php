@@ -79,7 +79,27 @@ class ApiController extends Controller
         }
     }
 
-    /** Broadcast a signed transaction for sign-only accounts (Privy): flovatar program / mpl-core only. */
+    /**
+     * Broadcast a signed transaction (W1's FlovatarWallet.signAndSend relays every tx here): flovatar program / mpl-core,
+     * plus the builders program (SOLANA_BUILDERS) with Token-2022 / Associated Token as helpers, plus Tensor TCMP while
+     * the market is on (SOLANA_MARKET). Programs: self::relayPrograms().
+     */
+    public static function relayPrograms(): array
+    {
+        $main = [Addresses::program(), (string) config('solana_chain.mpl_core')];
+        $helpers = [];
+        if (config('solana_builders.enabled')) {
+            $main[] = (string) config('solana_builders.program');
+            $helpers = [(string) config('solana_builders.token_program'), (string) config('solana_builders.ata_program')];
+        }
+        if (config('solana_market.enabled')) {
+            $main[] = \App\Services\SolanaMarket\MarketDecoder::TCMP;
+        }
+
+        return [array_values(array_unique(array_filter($main, 'strlen'))), array_values(array_filter($helpers, 'strlen'))];
+    }
+
+    /** Broadcast a signed transaction for sign-only accounts (Privy) and the site wallet: programs = relayPrograms(). */
     public function send(Request $r)
     {
         $wire = base64_decode((string) $r->input('tx'), true);
@@ -87,7 +107,8 @@ class ApiController extends Controller
             return response()->json(['error' => 'bad transaction encoding'], 422);
         }
         try {
-            TxGuard::check($wire, [Addresses::program(), (string) config('solana_chain.mpl_core')]);
+            [$main, $helpers] = self::relayPrograms();
+            TxGuard::check($wire, $main, $helpers);
         } catch (InvalidArgumentException $e) {
             return response()->json(['error' => 'refused: '.$e->getMessage()], 422);
         }

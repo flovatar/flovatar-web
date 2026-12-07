@@ -1,12 +1,11 @@
 @extends('sol-market.layout')
-@section('title', 'Activity')
 @section('content')
 <div class="sm-activity" x-data="solMarketActivity">
-    <section class="si-hero sm-hero"><h1 class="si-h1">Activity</h1><p class="si-lead">Recent listings and sales of Flovatar items on Solana, read from the chain (any marketplace that uses Tensor's program).</p></section>
-    <section class="si-panel">
-        <p class="si-muted" x-show="loading">Reading recent transactions…</p>
-        <p class="si-error" x-show="error" x-text="error"></p>
-        <table class="sm-table" x-show="events.length" data-test="activity">
+    <header class="sm-head"><h1 class="v2-giant">Activity</h1><p class="v2-lede">Recent listings and sales of Flovatar items on Solana, read from the chain (any marketplace that uses Tensor's program).</p></header>
+    <p class="sol-note" x-show="loading">Reading recent transactions…</p>
+    <p class="sol-status is-err" x-show="error" x-text="error"></p>
+    <div class="sm-table-wrap" x-show="events.length">
+        <table class="sm-table" data-test="activity">
             <thead><tr><th>Event</th><th>Item</th><th>Price</th><th>By</th><th>When</th></tr></thead>
             <tbody>
                 <template x-for="e in events" :key="e.signature + e.type + e.asset">
@@ -20,7 +19,7 @@
                 </template>
             </tbody>
         </table>
-        <p class="si-empty" x-show="!loading && !error && !events.length">No activity yet.</p>
-    </section>
+    </div>
+    <p class="sol-note" x-show="!loading && !error && !events.length">No activity yet.</p>
 </div>
 @endsection

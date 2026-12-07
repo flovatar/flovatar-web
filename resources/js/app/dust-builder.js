@@ -1,7 +1,8 @@
 import Alpine from "alpinejs";
+import {chainData} from "./chain-data";
 import party from "party-js";
 
-Alpine.data('dustBuilderData', (templates, series) => ({
+chainData('dustBuilderData', (templates, series) => ({
     templates: templates,
     series: series,
     components: [],
