@@ -1,10 +1,9 @@
 /**
  * Asteroid Islands on Solana: the /islands pages of the Solana host (resources/views/sol-islands/*, docs/SOLANA-ISLANDS.md).
  *
- * One bundle, three Alpine components on top of a shared wallet store:
+ * One bundle, two Alpine components on top of a shared wallet store:
  *   solIslandsHome   my islands + every island + my TerraKits
- *   solIslandsBuild  Terraform: pick 1 TerraKit (same rarity) or 5 of one rarity (next tier), design the scene
- *                    (sky / base / structure / FUB lot / foreground / effect / display / tint), BURN → Asteroid K313/####
+ *   (terraforming = the Islands builder v2 at /builder/asteroid: resources/js/sol-asteroid + ../islands/builder.mjs)
  *   solIslandsShow   the island: scene with residents, change sky / effect, place / remove residents, name
  * Wallets (wallet.mjs): the Solana account (Privy, email sign-up, signs only → /islands/api/send) or Phantom / Solflare / Backpack.
  * Every transaction: plain v0 without lookup table, built here (program.mjs), simulated first (/islands/api/rpc), then
@@ -17,7 +16,7 @@ import {WALLETS, walletDef, connectInjected, privyAdapter, loadFace, isSolanaAdd
 import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, isEmail, createDemoAccount} from '../sol-account/account.mjs';
 import * as P from './program.mjs';
 import {loadTemplates, artDataUri, sceneSvg, blobUrl, anchorsFor} from './scene.mjs';
-import {layerOptions, orderedLayers, validateScene, isHexColor, mutableNoun, NEXT_TIER, OVER_BUDGET_MESSAGE} from '../islands/compose.mjs';
+import {layerOptions, mutableNoun} from '../islands/compose.mjs';
 
 const BOOT = window.SOL_ISLANDS || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -30,8 +29,6 @@ const PRIVY = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : 
 const LOGIN_METHODS = parseLoginMethods(PRIVY ? PRIVY.loginMethods : 'email'); // handed to Privy; email is the only button
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RARITY_LABEL = {common: 'Common', epic: 'Epic', legendary: 'Legendary'};
-const LAYER_LABEL = {sky: 'Sky', base: 'Base', structure: 'Structure', fub: 'FUB lot', foreground: 'Foreground', fx: 'Effect', display: 'Display', tint: 'Tint'};
-const TINTS = ['#EF2AC1', '#6657D3', '#91E3F9', '#FCEB4F', '#52F618', '#F84F64', '#FF9F1C', '#FFFFFF'];
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } };
 const save = (v) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch (e) { /* private mode */ } };
@@ -41,7 +38,6 @@ const loadConfig = () => (configPromise = configPromise || api.config().catch((e
 
 export const explorerTx = (sig) => (BOOT.explorer || 'https://explorer.solana.com') + '/tx/' + sig + (BOOT.explorerSuffix || '');
 export const explorerAddr = (a) => (BOOT.explorer || 'https://explorer.solana.com') + '/address/' + a + (BOOT.explorerSuffix || '');
-const designation = (cfg, serial) => (cfg && cfg.designationPrefix || 'K313/') + String(serial).padStart(4, '0');
 
 // ------------------------------------------------------------------------------------------------ transactions
 
@@ -344,138 +340,6 @@ function solIslandsHome() {
     };
 }
 
-// ------------------------------------------------------------------------------------------------ terraform
-
-function solIslandsBuild() {
-    return {
-        cfg: null, error: '', loading: true,
-        mode: 1, picked: [], tab: 'kits', layers: {}, tint: '', tints: TINTS,
-        preview: '', previewBusy: false, review: false, burnOk: false, busy: false, stage: '', txError: '', done: null,
-        designRarity: 'common',
-        get sol() { return Alpine.store('sol'); },
-        get kits() { return (this.sol.holdings && this.sol.holdings.terrakits) || []; },
-        kitsOf(r) { return this.kits.filter((k) => k.rarity === r); },
-        get pickedKits() { return this.kits.filter((k) => this.picked.includes(k.asset)); },
-        get kitRarity() { return this.pickedKits.length ? this.pickedKits[0].rarity : null; },
-        get rarity() {
-            if (!this.pickedKits.length) { return this.designRarity; }
-            return this.mode === 5 ? (NEXT_TIER[this.kitRarity] || null) : this.kitRarity;
-        },
-        get ready() { return this.picked.length === this.mode && !!this.rarity; },
-        get tabs() {
-            if (!this.cfg) { return []; }
-            const t = orderedLayers(this.cfg).filter((l) => this.cfg.layers[l] && this.cfg.layers[l].allowed.includes(this.rarity) && this.options(l).length);
-            if ((this.cfg.tintRarities || []).includes(this.rarity)) { t.push('tint'); }
-            return ['kits', ...t];
-        },
-        tabLabel(t) { return t === 'kits' ? 'TerraKits' : LAYER_LABEL[t] || t; },
-        required(l) { return !!(this.cfg && this.cfg.layers[l] && this.cfg.layers[l].required.includes(this.rarity)); },
-        mutable(l) { return !!(this.cfg && (this.cfg.mutableLayers || []).includes(l)); },
-        options(l) { return this.cfg ? layerOptions(this.cfg, l, this.rarity) : []; },
-        info(id) { return this.cfg && this.cfg.templates.find((t) => t.id === Number(id)); },
-        label(r) { return RARITY_LABEL[r] || r; },
-        thumb(id) { return '/islands/api/templates/' + id + '.svg'; },
-        get problems() { return this.cfg ? validateScene(this.cfg, this.rarity, this.layers, this.tint || null, Object.fromEntries(this.cfg.templates.map((t) => [t.id, t]))) : []; },
-        get canReview() { return this.ready && !this.problems.length && !this.busy; },
-        get ctaText() {
-            if (!this.sol.connected) { return 'Connect to terraform'; }
-            if (!this.kits.length) { return 'No TerraKits in this account'; }
-            if (this.picked.length < this.mode) { return this.mode === 5 ? 'Pick 5 TerraKits of one rarity' : 'Pick a TerraKit'; }
-            if (!this.rarity) { return 'Legendary TerraKits can\u2019t be fused'; }
-            if (this.problems.length) { return this.problems[0] === OVER_BUDGET_MESSAGE ? 'Try a different part' : this.problems[0]; }
-            return 'Burn & terraform';
-        },
-        async init() {
-            try { this.cfg = await loadConfig(); } catch (e) { this.error = e.message; this.loading = false; return; }
-            this.loading = false;
-            this.fillDefaults();
-            this.render();
-            window.addEventListener('sol-holdings', () => { this.picked = this.picked.filter((a) => this.kits.some((k) => k.asset === a)); this.fillDefaults(); this.render(); });
-        },
-        setMode(m) { this.mode = m; this.picked = []; this.fillDefaults(); this.render(); },
-        toggleKit(k) {
-            if (this.busy) { return; }
-            const i = this.picked.indexOf(k.asset);
-            if (i >= 0) { this.picked.splice(i, 1); } else {
-                if (this.pickedKits.length && this.pickedKits[0].rarity !== k.rarity) { this.picked = []; }
-                if (this.mode === 1) { this.picked = [k.asset]; } else if (this.picked.length < 5) { this.picked.push(k.asset); }
-            }
-            this.fillDefaults();
-            this.render();
-        },
-        fuseQuick(r) { this.mode = 5; this.picked = this.kitsOf(r).slice(0, 5).map((k) => k.asset); this.fillDefaults(); this.render(); },
-        /** keep the choices that still fit the rarity; fill required layers (and a sky) with the first option */
-        fillDefaults() {
-            if (!this.cfg || !this.rarity) { return; }
-            const next = {};
-            for (const l of orderedLayers(this.cfg)) {
-                const opts = this.options(l);
-                const cur = this.layers[l];
-                if (cur && opts.some((t) => t.id === cur)) { next[l] = cur; } else if ((this.required(l) || l === 'sky') && opts.length) { next[l] = opts[0].id; }
-            }
-            this.layers = next;
-            if (!(this.cfg.tintRarities || []).includes(this.rarity)) { this.tint = ''; }
-            if (!this.tabs.includes(this.tab)) { this.tab = 'kits'; }
-        },
-        choose(l, id) { if (this.busy) { return; } const n = {...this.layers}; if (id) { n[l] = id; } else { delete n[l]; } this.layers = n; this.render(); },
-        setTint(c) { this.tint = this.tint === c ? '' : c; this.render(); },
-        randomize() {
-            for (const l of orderedLayers(this.cfg)) {
-                const opts = this.options(l);
-                if (!opts.length) { continue; }
-                if (this.required(l) || Math.random() < 0.6) { this.layers[l] = opts[Math.floor(Math.random() * opts.length)].id; } else { delete this.layers[l]; }
-            }
-            this.layers = {...this.layers};
-            this.render();
-        },
-        renderToken: 0,
-        async render() {
-            if (!this.cfg || !this.rarity) { return; }
-            const token = ++this.renderToken;
-            this.previewBusy = true;
-            const t = await loadTemplates(api, Object.values(this.layers));
-            if (token !== this.renderToken) { return; }
-            this.preview = blobUrl(sceneSvg(this.cfg, {layers: this.layers, tint: this.tint || null, serial: null, rarity: this.rarity}, t, [], 'placeholder'), 'preview');
-            this.previewBusy = false;
-        },
-        openReview() { if (!this.canReview) { if (!this.sol.connected) { this.sol.open = true; } return; } this.review = true; this.burnOk = false; this.txError = ''; },
-        async terraform() {
-            if (!this.burnOk || this.busy) { return; }
-            this.busy = true; this.txError = ''; this.stage = '';
-            const vouchers = this.pickedKits.map((k) => k.asset);
-            try {
-                if (MOCK) {
-                    this.stage = 'signing';
-                    const r = await api.apply({kind: 'terraform', vouchers, layers: {...this.layers}, tint: this.tint || null, rarity: this.rarity});
-                    this.done = {serial: r.serial, designation: designation(this.cfg, r.serial), sig: null};
-                } else {
-                    const owner = this.sol.address;
-                    const ix = P.terraformIx({program: this.cfg.program, owner, vouchers, layers: this.layers, tint: this.tint || null, voucherCollection: this.cfg.voucherCollection});
-                    const {tx} = P.ownerTx({payer: owner, blockhash: await blockhash(), ixs: [ix], cuLimit: P.CU.terraform(vouchers.length)});
-                    const sig = await signSendConfirm(this.sol.wallet, tx, (s) => { this.stage = s; });
-                    this.stage = 'indexing';
-                    const island = P.islandPda(vouchers[0], this.cfg.program).toBase58();
-                    let serial = null;
-                    for (let i = 0; i < 20 && !serial; i++) {
-                        const list = (await api.islands().catch(() => ({islands: []}))).islands;
-                        const hit = list.find((x) => x.asset === island);
-                        if (hit) { serial = hit.serial; } else { await sleep(1500); }
-                    }
-                    this.done = {serial, designation: serial ? designation(this.cfg, serial) : '', sig, island};
-                }
-                this.picked = [];
-                this.sol.refresh();
-            } catch (e) {
-                this.txError = e.message || String(e);
-            } finally {
-                this.busy = false; this.stage = '';
-            }
-        },
-        stageText(s) { return s === 'indexing' ? 'Your island is born. Finding its designation…' : stageText(s, this.sol.wallet); },
-        explorerTx,
-    };
-}
-
 // ------------------------------------------------------------------------------------------------ island page
 
 function solIslandsShow() {
@@ -660,7 +524,6 @@ function solIslandsShow() {
 window.Alpine = Alpine;
 Alpine.store('sol', walletStore());
 Alpine.data('solIslandsHome', solIslandsHome);
-Alpine.data('solIslandsBuild', solIslandsBuild);
 Alpine.data('solIslandsShow', solIslandsShow);
 window.__solIslands = {api, P, MOCK, PublicKey};
 document.addEventListener('alpine:init', () => {});

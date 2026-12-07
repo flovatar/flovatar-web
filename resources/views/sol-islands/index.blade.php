@@ -8,7 +8,7 @@
             <h1 class="si-h1">Asteroid Islands</h1>
             <p class="si-lead">The lost Terraforming expedition found a new habitable home beyond the wormhole. Burn a TerraKit to terraform your own island, design its sky, its buildings and its display, then bring your Flovatars to live there.</p>
             <div class="si-row">
-                <a class="si-btn si-btn--cta si-btn--big" href="/islands/terraform" data-test="cta-terraform">Terraform an island</a>
+                <a class="si-btn si-btn--cta si-btn--big" href="/builder/asteroid" data-test="cta-terraform">Terraform an island</a>
                 <a class="si-btn si-btn--ghost" href="{{ $boot['portalUrl'] }}">Cross the Portal first</a>
             </div>
         </div>
@@ -24,7 +24,7 @@
             <template x-for="r in ['common', 'epic', 'legendary']" :key="r">
                 <span class="si-chip" :class="'is-' + r"><b x-text="kitCount(r)"></b> <span x-text="label(r)"></span></span>
             </template>
-            <a class="si-link" href="/islands/terraform" x-show="kits.length">Terraform →</a>
+            <a class="si-link" href="/builder/asteroid" x-show="kits.length">Terraform →</a>
         </div>
         <div class="si-grid" data-test="my-islands">
             <template x-for="i in mine" :key="i.serial">
@@ -35,7 +35,7 @@
                 </a>
             </template>
         </div>
-        <p class="si-empty" x-show="!$store.sol.loading && !mine.length">No island yet. <span x-show="kits.length">You hold TerraKits: <a href="/islands/terraform">terraform one</a>.</span><span x-show="!kits.length">Bring a TerraKit through <a href="{{ $boot['portalUrl'] }}">the Portal</a>.</span></p>
+        <p class="si-empty" x-show="!$store.sol.loading && !mine.length">No island yet. <span x-show="kits.length">You hold TerraKits: <a href="/builder/asteroid">terraform one</a>.</span><span x-show="!kits.length">Bring a TerraKit through <a href="{{ $boot['portalUrl'] }}">the Portal</a>.</span></p>
     </section>
 
     <section class="si-panel">

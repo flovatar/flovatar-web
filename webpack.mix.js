@@ -69,6 +69,10 @@ mix.sass('resources/scss/solfub.scss', 'css/');
 // Asteroid Islands on Solana (/islands of the Solana host, docs/SOLANA-ISLANDS.md): own bundle + stylesheet, own Alpine
 mix.js('resources/js/sol-islands/index.js', 'js/sol-islands.js');
 mix.sass('resources/scss/sol-islands.scss', 'css/');
+// its builder at /builder/asteroid of the Solana host (the Flow testnet builder v2 + the Solana adapter; site layout,
+// registers its Alpine component before app.js starts Alpine)
+mix.js('resources/js/sol-asteroid/index.js', 'js/sol-asteroid.js');
+mix.sass('resources/scss/sol-asteroid.scss', 'css/');
 
 // Solana data pages (showroom / collection / item + owner tools on the Solana host, SOLANA_SITE_DATA, docs/SOLANA-SITE.md)
 mix.js('resources/js/sol-site/index.js', 'js/sol-site.js');

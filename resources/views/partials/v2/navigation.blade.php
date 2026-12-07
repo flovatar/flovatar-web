@@ -84,13 +84,13 @@
                 </li>
 @endif
 @if(\App\Support\Chain::isSolana() && (\App\Support\CrossChain::islandsHere() || \App\Support\CrossChain::fubHere()))
-                <li class="{{ request()->is('islands', 'islands/*', 'fub', 'fub/*') ? 'active ' : '' }}" id="nav-sol-worlds" data-sol-nav="worlds">
+                <li class="{{ request()->is('islands', 'islands/*', 'builder/asteroid', 'fub', 'fub/*') ? 'active ' : '' }}" id="nav-sol-worlds" data-sol-nav="worlds">
                     <a href="{{ \App\Support\CrossChain::islandsHere() ? '/islands' : '/fub' }}">{{ \App\Support\CrossChain::islandsHere() ? 'Islands' : 'FUB' }}</a>
                     <div class="sub-menu menu-drop" id="sub-nav-sol-worlds">
                         <ul class="sub-nav">
 @if(\App\Support\CrossChain::islandsHere())
                             <li><a href="/islands">Asteroid belt</a></li>
-                            <li><a href="/islands/terraform">Terraform</a></li>
+                            <li><a href="/builder/asteroid">Terraform</a></li>
 @endif
 @if(\App\Support\CrossChain::fubHere())
                             <li><a href="/fub">Universe Builder (FUB)</a></li>

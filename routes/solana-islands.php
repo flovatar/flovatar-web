@@ -7,10 +7,19 @@ use Illuminate\Support\Facades\Route;
  * Asteroid Islands on Solana (config/solana_islands.php, docs/SOLANA-ISLANDS.md). Registered from routes/web.php only
  * while SOLANA_ISLANDS=true, on SOLANA_ISLANDS_HOST only, BEFORE the Flow islands routes (so /islands of that host is the
  * Solana version and every other host keeps the Flow pages).
+ *
+ * Terraforming = the Islands builder v2 at /builder/asteroid (Luca, 7 Dec 2026: the testnet builder, on Solana only; the
+ * old /islands/terraform page is gone): host-bound, so it wins over the Flow asteroid builder and the Flow-only list on
+ * this host. It needs the site layout of the Solana site host (wallet, v2 navigation), so it is registered only when
+ * the islands host IS the Solana site host (SOLANA_SITE_HOST); elsewhere the old paths lead to /islands.
  */
+$solBuilder = \App\Support\Chain::forHost(config('solana_islands.host')) === \App\Support\Chain::SOLANA;
+if ($solBuilder) {
+    Route::get('builder/asteroid', [C::class, 'builder'])->name('sol-islands.builder');
+}
+Route::redirect('islands/terraform', $solBuilder ? '/builder/asteroid' : '/islands')->name('sol-islands.terraform');
+Route::redirect('islands/build', $solBuilder ? '/builder/asteroid' : '/islands')->name('sol-islands.build');
 Route::get('islands', [C::class, 'index'])->name('sol-islands.index');
-Route::get('islands/terraform', [C::class, 'terraform'])->name('sol-islands.terraform');
-Route::get('islands/build', fn () => redirect('/islands/terraform'));
 Route::get('islands/meta/{serial}.json', [C::class, 'meta'])->whereNumber('serial')->name('sol-islands.meta');
 Route::get('islands/{serial}/scene.svg', [C::class, 'sceneSvg'])->whereNumber('serial')->name('sol-islands.scene');
 Route::get('islands/{serial}', [C::class, 'show'])->whereNumber('serial')->name('sol-islands.show');
