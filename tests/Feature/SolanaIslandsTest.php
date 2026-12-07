@@ -94,6 +94,12 @@ class SolanaIslandsTest extends TestCase
         $this->assertSame('sol-islands.index', $this->routeName('http://'.self::HOST.'/islands'));
         $this->assertSame('sol-islands.show', $this->routeName('http://'.self::HOST.'/islands/12'));
         $this->assertSame('sol-islands.terraform', $this->routeName('http://'.self::HOST.'/islands/terraform'));
+        // the old Terraform page is gone: the islands host here is not the Solana site host (no site layout / wallet for
+        // the builder), so the old paths lead to the belt (SolanaNavTest covers /builder/asteroid on the site host)
+        $this->get('http://'.self::HOST.'/islands/terraform')->assertRedirect('/islands');
+        $this->get('http://'.self::HOST.'/islands/build')->assertRedirect('/islands');
+        $this->assertFalse(Route::has('sol-islands.builder'));
+        $this->assertSame('builder.asteroid', $this->routeName('http://'.self::HOST.'/builder/asteroid'));
         $this->assertNotSame('sol-islands.index', rescue(fn () => $this->routeName('http://flovatar.example.test/islands'), null, false));
         $this->assertSame('home', $this->routeName('http://flovatar.example.test/'));
     }
@@ -101,7 +107,7 @@ class SolanaIslandsTest extends TestCase
     public function test_pages_render_the_shell_without_secrets(): void
     {
         $this->enable();
-        foreach (['/islands' => 'x-data="solIslandsHome"', '/islands/terraform' => 'x-data="solIslandsBuild"', '/islands/7' => 'x-data="solIslandsShow"'] as $path => $marker) {
+        foreach (['/islands' => 'x-data="solIslandsHome"', '/islands/7' => 'x-data="solIslandsShow"'] as $path => $marker) {
             $r = $this->get('http://'.self::HOST.$path);
             $r->assertOk();
             $r->assertSee($marker, false);

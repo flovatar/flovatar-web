@@ -83,6 +83,7 @@ class SolanaSeoController extends Controller
         $paths = array_values(array_filter((array) config('solana_nav.sitemap', []), 'is_string'));
         if (CrossChain::islandsHere($request)) {
             $paths[] = 'islands';
+            $paths[] = 'builder/asteroid';
         }
         if (CrossChain::fubHere($request)) {
             $paths[] = 'fub';
@@ -91,8 +92,12 @@ class SolanaSeoController extends Controller
             $paths[] = 'market';
         }
         $flowOnly = array_values(array_filter((array) config('solana_site.flow_only', []), static fn ($p) => is_string($p) && $p !== ''));
+        $served = \App\Support\Chain::servedOnSolana($request);
 
-        $public = array_values(array_unique(array_filter($paths, static function (string $p) use ($flowOnly) {
+        $public = array_values(array_unique(array_filter($paths, static function (string $p) use ($flowOnly, $served) {
+            if (in_array(ltrim($p, '/'), $served, true)) {
+                return true;
+            }
             foreach ($flowOnly as $pattern) {
                 if (\Illuminate\Support\Str::is($pattern, ltrim($p, '/'))) {
                     return false;

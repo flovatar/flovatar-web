@@ -198,7 +198,8 @@ the users migrations.
   Flovatar Solana…", Portal + Flow site links), hidden in the markup and shown by JS until "Got it"
   (`localStorage['flovatar.sol-welcome.v1']`), so edge-cached pages are the same for everyone.
 - **Islands + FUB in the v2 navigation** of the Solana host: one entry ("Islands", or "FUB" when only FUB is served)
-  with Asteroid belt / Terraform / Universe Builder / FUB studio, shown only when those pages are served on this host
+  with Asteroid belt / Terraform (`/builder/asteroid`, the Islands builder v2: docs/SOLANA-ISLANDS.md §Builder; the
+  only Flow-only-list path this host serves itself, `Chain::servedOnSolana`) / Universe Builder / FUB studio, shown only when those pages are served on this host
   (`SOLANA_ISLANDS` + `SOLANA_ISLANDS_HOST`, `SolFub::active()` + `SOLANA_FUB_HOST`); the Flow islands entry is hidden on
   the Solana host. Footer links too. The FUB pages already use the site layout (v2 bar, wallet, pill). The Islands pages
   keep their own document and get "← Flovatar" (site home), the chain pill and the first-visit banner when their host is
