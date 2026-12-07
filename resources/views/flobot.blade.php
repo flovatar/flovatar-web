@@ -5,6 +5,7 @@
     @if(\App\Support\Blocklist::isBlocked($address ?? null) || \App\Support\Blocklist::isFlagged('App\Models\Flobot', $flobotId ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xc = \App\Support\PortalLocks::crossed('flobot', $flobotId))
 
     @isset($templatesScript)
     {{-- window.templates (with SVGs) from a versioned, long-cacheable script --}}
@@ -22,7 +23,7 @@
         @endif
     </script>
     <div
-        x-data="flobotData('{{$address}}', window.templates, window.flobotSales, window.flobotSaleOffer)"
+        x-data="{{ \App\Support\PortalLocks::xdataOpen($xc) }}flobotData('{{$address}}', window.templates, window.flobotSales, window.flobotSaleOffer){{ \App\Support\PortalLocks::xdataClose($xc) }}"
         x-init="initFlobot($dispatch, '{{$address}}', {{$flobotId}})"
         @item-owner-resolved.window="address = $event.detail.address"
         @flobot-loaded.window="loadFlobot($event.detail.flobot, $event.detail.fromIndex)"
@@ -61,6 +62,9 @@
                         </dl>
                     </div>
                     <div class="info" x-show="mint()">
+@if($xc)
+                        @include('partials.crossed-item')
+@endif
                         <dl>
                             <dt>Mint</dt>
                             <dd x-text="'#'+mint()"></dd>
@@ -68,7 +72,11 @@
                             <dd x-text="combination()"></dd>
                             <dt>Owner address</dt>
                             <dd>
+@if($xc)
+                                @include('partials.crossed-owner')
+@else
                                 <a x-bind:href="'/collection/'+ownerAddress()" x-text="ownerAddressName()"></a>
+@endif
                             </dd>
                             <dt>Creator address</dt>
                             <dd>

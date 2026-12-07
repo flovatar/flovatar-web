@@ -52,6 +52,8 @@ class FilteredController extends Controller
     /** $lean: web pages (no svg blobs); the JSON API keeps its full output. */
     protected function getFilteredSales(Request $req, $lean = false){
         $salesQuery = SaleOffer::query()->notBlocked();
+        // items that crossed through the Portal (held by a lock, SOLANA_POINTERS) are never for sale on Flow
+        \App\Support\PortalLocks::excludeCrossedSales($salesQuery);
 
         if(!$req->get('nosvg')){
             $salesQuery->with($lean ? ['item' => $this->leanItemConstraints()] : 'item');

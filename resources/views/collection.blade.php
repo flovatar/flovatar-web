@@ -6,6 +6,7 @@
     @elseif(\App\Support\Blocklist::isBlocked($address ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xcLock = ! $headlessShell && \App\Support\PortalLocks::isLock($address ?? null))
     <script>
         @if(isset($templates))
             window.templates = @json($templates);
@@ -50,10 +51,13 @@
         @sportack-loaded.window="loadSportpacks($event.detail.packs)"
     >
         <!-- My collection Page -->
-        <div class="my-collection">
+        <div class="my-collection{{ $xcLock ? ' xc-lock-collection' : '' }}">
             <div class="container">
 
-                @if(config('flovatar.dustEnabled'))
+@if($xcLock)
+                @include('partials.crossed-collection', ['lock' => strtolower($address)])
+@endif
+                @if(config('flovatar.dustEnabled') && !$xcLock)
                 <div class="info-box-hold">
                     <div class="info-box">
                         <div class="left-infos">
@@ -217,7 +221,7 @@
                     </div>
                 </div>
 
-                @if(config('flovatar.dustEnabled'))
+                @if(config('flovatar.dustEnabled') && !$xcLock)
                 <div class="upgrade-bar" x-show="activeTab == 'flobit'">
                     <div class="files">
                         <div class="custom-scroll">
