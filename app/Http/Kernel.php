@@ -18,6 +18,8 @@ class Kernel extends HttpKernel
         \Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks::class,
         // \App\Http\Middleware\TrustHosts::class,
         \App\Http\Middleware\TrustProxies::class,
+        // Chain of the request from its host (App\Support\Chain: SOLANA_SITE_HOST = solana, else flow) + Solana-host noindex
+        \App\Http\Middleware\ChainContext::class,
         // Visitor IP + origin-host noindex for requests proxied by the headless Worker (before any throttle)
         \App\Http\Middleware\HeadlessProxyRequest::class,
         // Stealth features: anonymous requests to their routes get a plain 404 before sessions/throttles (App\Support\Stealth)
