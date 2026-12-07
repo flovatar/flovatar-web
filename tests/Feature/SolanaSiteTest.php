@@ -1,0 +1,337 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\ThrottleRequestsPerRoute;
+use App\Support\Chain;
+use App\Support\SiteV2;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/**
+ * The Solana site, phase F1 (config/solana_site.php, App\Support\Chain, docs/SOLANA-SITE.md): the chain comes from the
+ * host; the Solana host always renders v2 with the chain pill and noindex, keeps the Portal on "/" until SOLANA_HOME_V2,
+ * and answers Flow-only features with "This feature lives on Flow". The Flow host stays byte-identical.
+ */
+class SolanaSiteTest extends TestCase
+{
+    private const SOL = 'solana.example.test';
+
+    private const SOL_URL = 'http://'.self::SOL;
+
+    /** Key public pages that render without item data (same list as SiteV2Test). */
+    private const PAGES = ['/', '/get-started', '/explore', '/dust', '/story', '/privacy'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'session.driver' => 'array',
+            'cache.default' => 'array',
+            'headless.enabled' => false,
+            'render.legacy_fallback' => false,
+            'services.flow.network' => 'testnet',
+            'app.banner' => '',
+            'flovatar.dustSwap.enabled' => false,
+            'terrakit.check_enabled' => false,
+            'stealth.features' => ['passkey' => null, 'dust_market' => null, 'quests' => null, 'swap' => null, 'terrakit' => null,
+                'islands' => null, 'fub' => null, 'rewind' => null, 'site_v2' => null],
+            'portal.enabled' => false,
+            'portal.host' => '',
+            'portal.privy.app_id' => '', 'portal.privy.client_id' => '', 'portal.privy.funding' => false,
+            'solana_site.hosts' => [],
+            'solana_site.url' => '',
+            'solana_site.flow_url' => '',
+            'solana_site.force_v2' => true,
+            'solana_site.noindex' => true,
+            'solana_site.home_v2' => false,
+            'solana_site.flow_pill' => false,
+        ]);
+        DB::purge();
+        $this->withoutMiddleware(ThrottleRequestsPerRoute::class);
+        Schema::create('flovatars', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('name')->nullable();
+            $t->longText('svg')->nullable();
+            $t->unsignedBigInteger('flow_id')->nullable();
+            $t->string('flow_address')->nullable();
+            $t->json('flow_metadata')->nullable();
+            $t->timestamps();
+        });
+    }
+
+    /** routes/web.php reads the portal / Solana site config when it is loaded: load it again with this test's config. */
+    private function loadRoutes(array $config = []): void
+    {
+        config($config);
+        Route::setRoutes(new RouteCollection());
+        Route::middleware('web')->group(base_path('routes/web.php'));
+        Route::getRoutes()->refreshNameLookups();
+    }
+
+    private function routeName(string $url): ?string
+    {
+        return Route::getRoutes()->match(Request::create($url))->getName();
+    }
+
+    private function solanaSite(array $extra = []): void
+    {
+        config(['solana_site.hosts' => [self::SOL]] + $extra);
+    }
+
+    private function nav(string $html): string
+    {
+        preg_match('#<nav id="main-nav".*?</nav>#s', $html, $m);
+
+        return $m[0] ?? '';
+    }
+
+    // ------------------------------------------------------------------ host -> chain
+
+    public function test_chain_comes_from_the_host_and_defaults_to_flow(): void
+    {
+        $this->assertSame([], (require base_path('config/solana_site.php'))['hosts'], 'SOLANA_SITE_HOST unset in the test env');
+        $this->assertFalse((require base_path('config/solana_site.php'))['home_v2'], 'SOLANA_HOME_V2 defaults to false');
+
+        // no Solana host configured: everything is Flow
+        $this->assertSame('flow', Chain::forHost(self::SOL));
+        $this->assertSame('flow', Chain::current(Request::create(self::SOL_URL.'/')));
+        $this->assertFalse(Chain::solanaSiteConfigured());
+
+        config(['solana_site.hosts' => [self::SOL, 'solana.localhost']]);
+        $this->assertTrue(Chain::solanaSiteConfigured());
+        $this->assertSame('solana', Chain::forHost(self::SOL));
+        $this->assertSame('solana', Chain::forHost('SOLANA.Example.Test'));
+        $this->assertSame('solana', Chain::forHost('solana.localhost'));
+        $this->assertSame('flow', Chain::forHost('testnet.flovatar.com'));
+        $this->assertSame('flow', Chain::forHost('solana.example.test.evil.com'));
+        $this->assertSame('flow', Chain::forHost(''));
+        $this->assertTrue(Chain::isSolana(Request::create(self::SOL_URL.'/privacy')));
+        $this->assertTrue(Chain::isFlow(Request::create('http://localhost/privacy')));
+
+        // cache keys: Flow keys unchanged (same entries as before), Solana keys prefixed
+        $this->assertSame('home-v2-picks-v1', Chain::cacheKey('home-v2-picks-v1', Request::create('http://localhost/')));
+        $this->assertSame('sol:home-v2-picks-v1', Chain::cacheKey('home-v2-picks-v1', Request::create(self::SOL_URL.'/')));
+
+        // cross-chain origins: derived from the host / network, overridable
+        $this->assertSame('https://'.self::SOL, Chain::solanaUrl());
+        $this->assertSame('https://testnet.flovatar.com', Chain::flowUrl());
+        config(['services.flow.network' => 'mainnet']);
+        $this->assertSame('https://flovatar.com', Chain::flowUrl());
+        config(['solana_site.flow_url' => 'http://flow.example.test/', 'solana_site.url' => 'http://sol.example.test']);
+        $this->assertSame('http://flow.example.test', Chain::flowUrl());
+        $this->assertSame('http://sol.example.test', Chain::solanaUrl());
+    }
+
+    public function test_middleware_resolves_the_chain_per_request(): void
+    {
+        $this->solanaSite();
+        Route::get('__chain_probe', fn () => Chain::current())->middleware('web');
+
+        $this->get(self::SOL_URL.'/__chain_probe')->assertOk()->assertSeeText('solana');
+        $this->get('http://localhost/__chain_probe')->assertOk()->assertSeeText('flow');
+    }
+
+    // ------------------------------------------------------------------ Flow host regression
+
+    public function test_flow_host_is_byte_identical_with_the_solana_site_configured(): void
+    {
+        foreach ([null, 'on'] as $v2) {
+            foreach (self::PAGES as $path) {
+                config(['stealth.features.site_v2' => $v2, 'solana_site.hosts' => []]);
+                $before = $this->get('http://localhost'.$path)->assertOk();
+
+                $this->solanaSite();
+                $after = $this->get('http://localhost'.$path)->assertOk();
+
+                $this->assertSame($before->getContent(), $after->getContent(), "Flow $path (site v2: ".($v2 ?? 'unset').') unchanged');
+                $this->assertNull($after->headers->get('X-Robots-Tag'), "Flow $path: no noindex");
+                $this->assertSame((string) $before->headers->get('Cache-Control'), (string) $after->headers->get('Cache-Control'), "Flow $path: same caching");
+                $this->assertStringNotContainsString('v2-chain', $after->getContent());
+                $this->assertStringNotContainsString('chain-solana', $after->getContent());
+                $this->assertStringNotContainsString('name="robots"', $after->getContent());
+            }
+        }
+    }
+
+    public function test_flow_host_routes_are_unchanged_by_the_solana_home_flag(): void
+    {
+        foreach ([false, true] as $homeV2) {
+            $this->loadRoutes(['portal.enabled' => true, 'portal.host' => self::SOL, 'solana_site.hosts' => [self::SOL], 'solana_site.home_v2' => $homeV2]);
+            $this->assertSame('home', $this->routeName('http://localhost/'));
+            $this->assertSame('portal', $this->routeName('http://localhost/portal'));
+            $this->assertSame('home', $this->routeName('http://testnet.flovatar.com/'));
+        }
+    }
+
+    public function test_flow_only_paths_are_untouched_on_the_flow_host(): void
+    {
+        $this->solanaSite();
+        $html = $this->get('http://localhost/fub-sale')->assertOk()->getContent();
+        $this->assertStringNotContainsString('This feature lives on Flow', $html);
+    }
+
+    // ------------------------------------------------------------------ Solana host: v2, pill, noindex
+
+    public function test_solana_host_forces_v2_with_the_chain_pill_and_noindex(): void
+    {
+        $this->solanaSite();
+        $this->assertSame('off', SiteV2::mode(), 'SITE_V2_MODE unset');
+
+        foreach (self::PAGES as $path) {
+            $r = $this->get(self::SOL_URL.$path)->assertOk();
+            $html = $r->getContent();
+            $this->assertMatchesRegularExpression('/<body class="[^"]* site-v2 chain-solana">/', $html, "$path: v2 + chain accent class");
+            $this->assertSame(1, substr_count($html, 'v2.css'), "$path links the v2 stylesheet");
+            $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $html, "$path: meta robots");
+            $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'), "$path: X-Robots-Tag");
+            $this->assertStringContainsString('s-maxage', (string) $r->headers->get('Cache-Control'), "$path: still edge-cacheable (public page)");
+        }
+
+        $html = $this->get(self::SOL_URL.'/privacy?ref=x')->assertOk()->getContent();
+        $nav = $this->nav($html);
+        $this->assertSame(1, substr_count($nav, '<details class="v2-chain v2-chain--solana" data-chain="solana"'), 'one pill');
+        $this->assertStringContainsString('<span class="v2-chain__glyph" aria-hidden="true">◆</span><span class="v2-chain__name">Solana</span>', $nav);
+        $this->assertStringContainsString('href="https://testnet.flovatar.com/privacy?ref=x" data-chain-switch="flow"', $nav, 'same page on the Flow host');
+        $this->assertStringContainsString('Same page on Flow', $nav);
+        $this->assertStringContainsString('href="/portal" data-chain-portal>Bring your items &rarr; Portal', $nav);
+
+        // visible on phones: the pill sits in the bar, outside the burger panel (ul.nav), right before the account menu
+        preg_match('#<ul class="nav">.*?</ul>\s*(<details class="v2-chain.*?</details>)\s*<div class="user-menu"#s', $nav, $m);
+        $this->assertNotEmpty($m, 'pill between the nav list and the account menu');
+        preg_match('#<ul class="nav">(.*?)\n            </ul>#s', $nav, $list);
+        $this->assertStringNotContainsString('v2-chain', $list[1] ?? 'v2-chain', 'pill not inside the burger list');
+    }
+
+    public function test_solana_flags_noindex_and_v2_can_be_switched_off(): void
+    {
+        $this->solanaSite(['solana_site.noindex' => false]);
+        $r = $this->get(self::SOL_URL.'/privacy')->assertOk();
+        $this->assertNull($r->headers->get('X-Robots-Tag'));
+        $this->assertStringNotContainsString('name="robots"', $r->getContent());
+        $this->assertStringContainsString('v2-chain--solana', $r->getContent(), 'pill stays');
+
+        config(['solana_site.noindex' => true, 'solana_site.force_v2' => false]);
+        $r = $this->get(self::SOL_URL.'/privacy')->assertOk();
+        $this->assertStringNotContainsString('site-v2', $r->getContent(), 'SOLANA_SITE_V2=false: SITE_V2_MODE decides (unset = v1)');
+        $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));
+        $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $r->getContent());
+
+        config(['stealth.features.site_v2' => 'on']);
+        $this->assertStringContainsString(' site-v2 chain-solana"', $this->get(self::SOL_URL.'/privacy')->getContent());
+    }
+
+    public function test_noindex_header_also_on_non_page_responses_of_the_solana_host(): void
+    {
+        $this->solanaSite();
+        $this->assertSame('noindex, nofollow', $this->get(self::SOL_URL.'/no-such-page-'.uniqid())->headers->get('X-Robots-Tag'));
+        $this->assertNull($this->get('http://localhost/no-such-page-'.uniqid())->headers->get('X-Robots-Tag'));
+    }
+
+    public function test_flow_pill_on_the_flow_host_only_when_enabled(): void
+    {
+        config(['stealth.features.site_v2' => 'on']);
+        $this->solanaSite();
+        $this->assertStringNotContainsString('v2-chain', $this->get('http://localhost/privacy')->getContent());
+
+        config(['solana_site.flow_pill' => true]);
+        $nav = $this->nav($this->get('http://localhost/privacy')->assertOk()->getContent());
+        $this->assertStringContainsString('<details class="v2-chain v2-chain--flow" data-chain="flow"', $nav);
+        $this->assertStringContainsString('<span class="v2-chain__glyph" aria-hidden="true">●</span><span class="v2-chain__name">Flow</span>', $nav);
+        $this->assertStringContainsString('href="https://'.self::SOL.'/privacy" data-chain-switch="solana"', $nav);
+        $this->assertStringContainsString('href="https://'.self::SOL.'/portal" data-chain-portal', $nav);
+
+        // no Solana host at all: never a pill, whatever the flag says
+        config(['solana_site.hosts' => []]);
+        $this->assertStringNotContainsString('v2-chain', $this->get('http://localhost/privacy')->getContent());
+    }
+
+    // ------------------------------------------------------------------ homepage: Portal on "/" and "/portal"
+
+    public function test_portal_is_the_solana_home_and_also_at_portal_by_default(): void
+    {
+        $this->loadRoutes(['portal.enabled' => true, 'portal.host' => self::SOL, 'solana_site.hosts' => [self::SOL]]);
+
+        $this->assertSame('portal.home', $this->routeName(self::SOL_URL.'/'));
+        $this->assertSame('portal', $this->routeName(self::SOL_URL.'/portal'));
+        foreach (['/', '/portal'] as $path) {
+            $r = $this->get(self::SOL_URL.$path)->assertOk();
+            $r->assertSee('x-data="portal"', false);
+            $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'), "$path: noindex header on the Solana host");
+        }
+        // the rest of the Solana host is the v2 site
+        $this->assertStringContainsString('v2-chain--solana', $this->get(self::SOL_URL.'/privacy')->getContent());
+    }
+
+    public function test_solana_home_v2_flag_puts_the_v2_home_on_root_and_portal_on_portal(): void
+    {
+        $this->loadRoutes(['portal.enabled' => true, 'portal.host' => self::SOL, 'solana_site.hosts' => [self::SOL], 'solana_site.home_v2' => true]);
+
+        $this->assertFalse(Route::has('portal.home'));
+        $this->assertSame('home', $this->routeName(self::SOL_URL.'/'));
+        $this->assertSame('portal', $this->routeName(self::SOL_URL.'/portal'));
+        $this->get(self::SOL_URL.'/portal')->assertOk()->assertSee('x-data="portal"', false);
+
+        $r = $this->get(self::SOL_URL.'/')->assertOk();
+        $html = $r->getContent();
+        $this->assertStringContainsString('id="hv"', $html, 'the v2 homepage');
+        $this->assertStringNotContainsString('x-data="portal"', $html);
+        $this->assertMatchesRegularExpression('/<body class="[^"]*v2-nav-flow site-v2 chain-solana">/', $html);
+        $this->assertStringContainsString('<a class="hv-btn" href="/portal" data-portal-cta="hero">Bring your Flovatars to Solana</a>', $html);
+        $this->assertStringContainsString('id="hv-portal"', $html);
+        $this->assertStringContainsString('href="/portal" data-portal-cta="band"', $html);
+        $this->assertStringContainsString('href="/portal" data-portal-cta="outro"', $html);
+        $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));
+        // Solana cache entry kept apart from the Flow one
+        $this->assertTrue(Cache::has('sol:home-v2-picks-v1'));
+
+        // the Flow homepage (v2 on) keeps the builder call to action and no Portal band
+        config(['stealth.features.site_v2' => 'on']);
+        $flow = $this->get('http://localhost/')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-portal-cta', $flow);
+        $this->assertStringContainsString('Create your Flovatar</a>', $flow);
+    }
+
+    public function test_solana_home_v2_without_the_portal_has_no_portal_cta(): void
+    {
+        $this->loadRoutes(['portal.enabled' => false, 'solana_site.hosts' => [self::SOL], 'solana_site.home_v2' => true]);
+        $html = $this->get(self::SOL_URL.'/')->assertOk()->getContent();
+        $this->assertStringContainsString('id="hv"', $html);
+        $this->assertStringNotContainsString('data-portal-cta', $html);
+    }
+
+    // ------------------------------------------------------------------ Flow-only features
+
+    public function test_flow_only_features_on_the_solana_host_link_to_the_flow_host(): void
+    {
+        $this->solanaSite();
+        foreach (['/treasure-hunting', '/fub-sale', '/land-sale', '/pack/login', '/evm'] as $path) {
+            $r = $this->get(self::SOL_URL.$path.'?a=1')->assertOk();
+            $html = $r->getContent();
+            $this->assertStringContainsString('This feature lives on Flow', $html, $path);
+            $this->assertStringContainsString('href="https://testnet.flovatar.com'.$path.'?a=1" data-flow-only-link', $html, "$path: same path on Flow");
+            $this->assertStringContainsString(' site-v2 chain-solana"', $html, "$path: v2 shell");
+            $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));
+        }
+
+        $this->post(self::SOL_URL.'/treasure-hunting', ['code' => 'x'])
+            ->assertStatus(409)
+            ->assertJson(['error' => 'flow_only', 'url' => 'https://testnet.flovatar.com/treasure-hunting']);
+
+        // a path that is not Flow-only renders normally
+        $this->assertStringNotContainsString('This feature lives on Flow', $this->get(self::SOL_URL.'/privacy')->getContent());
+
+        // the list is configurable (SOLANA_SITE_FLOW_ONLY replaces the default)
+        config(['solana_site.flow_only' => ['privacy']]);
+        $this->assertStringContainsString('This feature lives on Flow', $this->get(self::SOL_URL.'/privacy')->getContent());
+        $this->assertStringNotContainsString('This feature lives on Flow', $this->get(self::SOL_URL.'/fub-sale')->getContent());
+    }
+}
