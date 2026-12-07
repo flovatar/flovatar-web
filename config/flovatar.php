@@ -124,8 +124,9 @@ return [
     ],
 
     /*
-    | ĐUST ⇄ FLOW auto-swap through IncrementFi (KB notes/dust-swap.md): "pay with FLOW" for ĐUST listings, "pay with
-    | ĐUST" for FLOW listings (self-custody Flow Wallet only), live rate chip, quick-swap widget on /dust. Default OFF;
+    | ĐUST ⇄ FLOW auto-swap through IncrementFi (KB notes/dust-swap.md). The swap widget UI (rate chip, /dust widget,
+    | pay-with rows, Buy ĐUST page) was removed in Dec 2026; what is left uses this config: FUB tank refills "pay with
+    | FLOW" (window.DUST_SWAP), Pack Rewind's FLOW → ĐUST pack buy and the passkey swap allowlist. Default OFF;
     | testnet .env only for now. Increment is a third party: every address is config (per network, env-overridable) and
     | the browser hides the swap whenever a quote script fails. Testnet uses OUR copy of Increment's contracts
     | (Increment's own testnet deployment has no ĐUST pair). Rates are read on chain in the browser (chain-first).

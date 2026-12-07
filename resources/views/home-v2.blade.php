@@ -7,7 +7,6 @@
         'passkey' => \App\Support\PasskeyLogin::enabled(),
         'market' => \App\Support\DustMarket::enabled(),
         'quests' => \App\Support\DustQuests::enabled(),
-        'swap' => \App\Support\DustSwap::enabled(),
         'rewind' => \App\Support\PackRewind::enabled(),
         'islands' => \App\Support\Islands::enabled(),
         'fub' => \App\Support\Fub::enabled(),

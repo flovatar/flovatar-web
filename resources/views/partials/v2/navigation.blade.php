@@ -44,14 +44,11 @@
                         </ul>
                     </div>
                 </li>
-                <li class="{{request()->routeIs('dust', 'buy-dust', 'quests.*') ? 'active ' : ''}}" id="nav-dust">
+                <li class="{{request()->routeIs('dust', 'quests.*') ? 'active ' : ''}}" id="nav-dust">
                     <a href="{{ route('dust') }}">ĐUST</a>
                     <div class="sub-menu menu-drop" id="sub-nav-dust">
                         <ul class="sub-nav">
                             <li><a href="{{ route('dust') }}">About ĐUST</a></li>
-@if(\App\Support\DustSwap::enabled())
-                            <li><a href="/dust#swap">Swap ĐUST</a></li>
-@endif
 @if(\App\Support\DustQuests::enabled())
                             <li><a href="/quests">ĐUST Quests</a></li>
 @endif
@@ -82,11 +79,6 @@
                     </div>
                 </li>
 
-@if(\App\Support\DustSwap::enabled())
-                <li class="dust-rate-chip-li" x-data="dustRateChip()" x-show="chipVisible()" x-cloak>
-                    <a href="/dust#swap" class="dust-rate-chip" x-bind:class="{'is-low': chipLow()}" x-bind:title="chipTitle()"><span x-text="chipLabel()"></span><em x-show="chipLow()">low liquidity</em></a>
-                </li>
-@endif
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
 @if(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
@@ -126,11 +118,6 @@
 @endif
 @if(\App\Support\DustQuests::enabled())
                         <li x-show="user && user.authType == 'passkey'" class="{{ request()->routeIs('quests.page') ? 'active ' : '' }}"><a href="/quests" data-quests="nav">ĐUST Quests</a></li>
-@endif
-@if(\App\Support\DustSwap::enabled())
-                        <li x-show="!isDapperWallet()"><a href="/dust#swap">Swap ĐUST</a></li>
-@else
-                        <li x-show="!isDapperWallet()"><a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank">Buy ĐUST</a></li>
 @endif
                         @if(config('flovatar.isTest'))
                             <li><a href="https://testnet-faucet.onflow.org/fund-account" target="_blank" data-modal >Top up wallet</a></li>

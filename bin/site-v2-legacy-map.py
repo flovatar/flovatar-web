@@ -33,7 +33,7 @@ PARTIALS = [
     'layouts/pagination', 'layouts/modal', 'layouts/filter-panel', 'layouts/tab-section', 'layouts/features',
     'layouts/story-world', 'layouts/featured-in', 'layouts/the-team', 'layouts/video', 'layouts/video-modal',
     'layouts/pre-sale-registration', 'layouts/pack', 'layouts/my-collection', 'layouts/explore', 'layouts/dust',
-    'layouts/evm', 'layouts/passkey', 'layouts/dust-market', 'layouts/dust-swap', 'layouts/buy-dust', 'layouts/quests',
+    'layouts/passkey', 'layouts/dust-market', 'layouts/quests',
     'layouts/terrakit-check',
     # fub-v1 and pack-rewind use the islands variables: compiled as one unit
     'layouts/islands+layouts/fub-v1+layouts/pack-rewind',

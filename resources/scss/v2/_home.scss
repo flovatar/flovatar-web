@@ -1,7 +1,7 @@
 // Site v2 homepage (resources/views/home-v2.blade.php + partials/v2/home-*): the stage hero and the sections below it.
 // Ported 1:1 from the approved mockup "Stage Transmitter" (values unchanged; classes prefixed hv-, custom properties
 // --hv-*, ids hv-*). Self-contained: every rule sits under `.site-v2 .hv`, nothing here styles the nav, the footer or
-// the swap widget (partials/dust-swap-widget keeps its own styles; this file only lays out the band around it).
+// any embedded widget.
 .site-v2 .hv {
     // Tokens: the site-wide v2 tokens (resources/scss/v2/_tokens.scss) are the source; the literals are the same brand
     // values, kept as fallbacks. The homepage keeps the approved mockup's own scale (hero, section titles, cards), so
@@ -382,21 +382,6 @@
     .hv-series__act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
     a.hv-frame:hover .hv-frame__play { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 0 var(--hv-pink); }
     .hv-frame__play { transition: transform .12s var(--hv-snap), box-shadow .12s var(--hv-snap); }
-
-    // ĐUST ⇄ FLOW swap band inside "What's live now": intro on the left, the site's real widget on the right.
-    // Only layout here; the widget's own (v2) styles come with the widget.
-    .hv-swap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(18px, 2.4vw, 36px); align-items: start;
-        margin-top: clamp(28px, 4vw, 56px); padding-top: clamp(28px, 4vw, 56px); border-top: 1.5px solid var(--hv-line); }
-    .hv-swap__intro { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-    .hv-swap__intro .hv-card__title { font: 700 clamp(48px, 5.6vw, 92px)/.84 var(--hv-f-giant); text-transform: uppercase; }
-    .hv-swap__intro .hv-card__title em { font-style: normal; color: var(--hv-yellow); }
-    .hv-swap__widget { min-width: 0; }
-    .hv-swap__widget > .dust-swap-section { margin: 0; padding: 0; width: min(100%, 460px); scroll-margin-top: 96px; }
-    .hv-swap__widget > .dust-swap-section > .container { max-width: none; width: auto; margin: 0; padding: 0; }
-    // the widget hides itself (Dapper sessions, before Alpine starts): the band goes with it
-    &:has(.hv-swap__widget > .dust-swap-section[x-cloak]) .hv-swap,
-    &:has(.hv-swap__widget > .dust-swap-section[style*="display: none"]) .hv-swap { display: none; }
-    @media (max-width: 980px) { .hv-swap { grid-template-columns: minmax(0, 1fr); } }
 }
 
 // Testnet / staging: the fixed environment banner (#env-banner, bottom) would cover the line-up captions of the

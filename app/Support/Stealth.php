@@ -48,7 +48,7 @@ class Stealth
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */
-    public const BUNDLES = ['passkey' => 'p', 'dust_market' => 'm', 'swap' => 's', 'quests' => 'q', 'terrakit' => 't', 'islands' => 'i', 'fub' => 'u', 'rewind' => 'r'];
+    public const BUNDLES = ['passkey' => 'p', 'dust_market' => 'm', 'quests' => 'q', 'terrakit' => 't', 'islands' => 'i', 'fub' => 'u', 'rewind' => 'r'];
 
     /** Secondary chunks a feature bundle imports on demand (same gate, never listed in window.__FX): code => feature.
      *  b = the WebGL belt of /islands (three.js scene, loaded by the islands bundle only on that page).

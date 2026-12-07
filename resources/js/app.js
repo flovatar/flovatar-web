@@ -42,7 +42,6 @@ window.Alpine = Alpine;
 const FX = {
     p: () => import(/* webpackChunkName: "p" */ './passkey'),
     m: () => import(/* webpackChunkName: "m" */ './app/dust-market'),
-    s: () => import(/* webpackChunkName: "s" */ './app/dust-swap'),
     q: () => import(/* webpackChunkName: "q" */ './quests'),
     t: () => import(/* webpackChunkName: "t" */ './app/terrakit-check'),
     i: () => import(/* webpackChunkName: "i" */ './app/islands'),

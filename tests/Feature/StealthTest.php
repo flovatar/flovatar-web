@@ -106,7 +106,7 @@ class StealthTest extends TestCase
     public function test_stealth_page_parity_for_anonymous_and_visible_with_cookie(): void
     {
         $offHtml = $this->get('/dust')->assertOk()->getContent();
-        $this->mode('swap', 'stealth');
+        $this->mode('dust_market', 'stealth');
         $anon = $this->get('/dust')->assertOk();
         $this->assertSame($offHtml, $anon->getContent(), 'stealth = byte-identical to off for anonymous visitors');
         $this->assertStringContainsString('s-maxage', (string) $anon->headers->get('Cache-Control'));
@@ -119,10 +119,17 @@ class StealthTest extends TestCase
         $this->flushHeaders();
         $gated = $this->withUnencryptedCookie('fl_s', $this->cookieValue())->get('/dust')->assertOk();
         $html = $gated->getContent();
-        $this->assertStringContainsString('window.DUST_SWAP', $html);
-        $this->assertStringContainsString('window.__FX = ["s"]', $html);
-        $this->assertStringContainsString('/fx/s.css', $html);
+        $this->assertStringContainsString('window.DUST_MARKET', $html);
+        $this->assertStringContainsString('window.__FX = ["m"]', $html);
+        $this->assertStringContainsString('/fx/m.css', $html);
         $this->assertStringContainsString('no-store', (string) $gated->headers->get('Cache-Control'), 'stealth render never shared');
+
+        // the ĐUST swap has no bundle any more (widget UI removed, Dec 2026): config only, no /fx/s.*
+        $this->mode('swap', 'stealth');
+        $this->flushHeaders();
+        $html = $this->withUnencryptedCookie('fl_s', $this->cookieValue())->get('/dust')->assertOk()->getContent();
+        $this->assertStringContainsString('window.DUST_SWAP', $html);
+        $this->assertStringNotContainsString('/fx/s.', $html);
     }
 
     public function test_admin_wallet_session_sees_stealth_but_passkey_session_and_others_do_not(): void
@@ -179,22 +186,24 @@ class StealthTest extends TestCase
     {
         $dir = storage_path('app/fx');
         @mkdir($dir, 0775, true);
-        $created = ! is_file($dir.'/s.js');
+        $created = ! is_file($dir.'/m.js');
         if ($created) {
-            file_put_contents($dir.'/s.js', '/* test bundle */');
+            file_put_contents($dir.'/m.js', '/* test bundle */');
         }
         try {
-            $this->get('/fx/s.js')->assertNotFound();
-            $this->mode('swap', 'stealth');
-            $this->get('/fx/s.js')->assertNotFound();
+            $this->get('/fx/m.js')->assertNotFound();
+            $this->mode('dust_market', 'stealth');
+            $this->get('/fx/m.js')->assertNotFound();
             $this->get('/fx/zz.js')->assertNotFound();
-            $r = $this->withUnencryptedCookie('fl_s', $this->cookieValue())->get('/fx/s.js');
+            $r = $this->withUnencryptedCookie('fl_s', $this->cookieValue())->get('/fx/m.js');
             $r->assertOk();
             $this->assertStringContainsString('no-store', (string) $r->headers->get('Cache-Control'));
-            $this->assertFileDoesNotExist(public_path('fx/s.js'), 'bundles never live under public/');
+            $this->assertFileDoesNotExist(public_path('fx/m.js'), 'bundles never live under public/');
+            $this->mode('swap', 'on');
+            $this->get('/fx/s.js')->assertNotFound(); // no swap bundle any more
         } finally {
             if ($created) {
-                @unlink($dir.'/s.js');
+                @unlink($dir.'/m.js');
             }
         }
     }

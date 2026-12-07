@@ -216,15 +216,15 @@ class SiteV2Test extends TestCase
         }
     }
 
-    public function test_swap_widget_stays_on_the_dust_page_in_v2(): void
+    public function test_swap_widget_is_gone_from_the_dust_page_in_v2(): void
     {
         config(['stealth.features.site_v2' => 'on', 'stealth.features.swap' => 'on']);
         $html = $this->get('/dust')->assertOk()->getContent();
-        $this->assertStringContainsString('class="dust-swap-section" id="swap" x-data="dustSwapWidget()"', $html, 'swap widget partial rendered');
-        $this->assertStringContainsString('href="/dust#swap" class="dust-rate-chip"', $html, 'rate chip in the navigation');
-        $this->assertStringContainsString('<a href="/dust#swap">Swap ĐUST</a>', $html, 'swap entry in the menus');
-        $this->assertStringContainsString('window.DUST_SWAP', $html);
-        $this->assertLessThan(strpos($html, 'class="explore-features dust-features"'), strpos($html, 'dust-swap-section'), 'widget keeps its place above the feature rows');
+        foreach (['dust-swap-section', 'dustSwapWidget', 'dust-rate-chip', 'href="/dust#swap"', 'Swap ĐUST', 'Buy ĐUST'] as $needle) {
+            $this->assertStringNotContainsString($needle, $html, $needle);
+        }
+        $this->assertStringContainsString('window.DUST_SWAP', $html, 'config kept for FUB refills');
+        $this->assertStringContainsString('class="explore-features dust-features"', $html);
     }
 
     public function test_polish_maps_the_eth_glyph_only(): void

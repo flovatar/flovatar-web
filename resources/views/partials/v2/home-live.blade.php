@@ -1,11 +1,10 @@
 {{-- v2 homepage, section 01 "What's live now". Every block is shown only while its feature is visible to this request
      (same App\Support\*::enabled() checks as the nav and the feature pages), so nothing links to a hidden page. --}}
 @php
-    $hvDust = array_keys(array_filter(['Market' => $hvOn['market'], 'Quests' => $hvOn['quests'], 'Swap' => $hvOn['swap']]));
+    $hvDust = array_keys(array_filter(['Market' => $hvOn['market'], 'Quests' => $hvOn['quests']]));
     $hvDustBody = [];
     if ($hvOn['quests']) { $hvDustBody[] = 'Earn ĐUST on quests.'; }
     if ($hvOn['market']) { $hvDustBody[] = 'Buy and sell Flovatars and Flobits with it.'; }
-    if ($hvOn['swap']) { $hvDustBody[] = 'Swap it with FLOW in one transaction.'; }
     $hvArt = collect($picks)->firstWhere('id', 741) ?? ($picks[count($picks) > 9 ? 9 : count($picks) - 1] ?? null);
 @endphp
 <section class="hv-sec hv-live" id="hv-live">
@@ -50,7 +49,6 @@
                         <p class="hv-row__chips">
                             @if($hvOn['market'])<a class="hv-tag" href="{{ route('marketplace') }}">Market</a>@endif
                             @if($hvOn['quests'])<a class="hv-tag" href="/quests">Quests</a>@endif
-                            @if($hvOn['swap'])<a class="hv-tag" href="#swap">Swap</a>@endif
                         </p></div>
                     <a class="hv-row__go hv-row__link" href="{{ route('dust') }}" aria-label="Open ĐUST"><svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
                 </article>
@@ -83,20 +81,5 @@
                 </article>
             </div>
         </div>
-@if($hvOn['swap'])
-        {{-- The real ĐUST ⇄ FLOW swap widget (same partial + JS as /dust, untouched). It hides itself for Dapper sessions;
-             the band follows it (:has in _home.scss). --}}
-        <div class="hv-swap">
-            <div class="hv-swap__intro">
-                <span class="hv-tag">Live</span>
-                <h3 class="hv-card__title">ĐUST <em>⇄</em> FLOW</h3>
-                <p class="hv-card__body">Quote it right here, both ways. One transaction on the ĐUST/FLOW pool, and nothing moves if the price slips past your limit.</p>
-                <a class="hv-lnk" href="{{ route('dust') }}">All about ĐUST<svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
-            </div>
-            <div class="hv-swap__widget">
-@include('partials.dust-swap-widget')
-            </div>
-        </div>
-@endif
     </div>
 </section>

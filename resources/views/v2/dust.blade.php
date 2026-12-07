@@ -1,6 +1,6 @@
 {{--
     Site v2 ĐUST page (App\Support\SiteV2): same sections and markup as dust.blade.php. ĐUST is spelled with Đ (U+0110),
-    only shipped utilities are listed (no "coming soon" roadmap rows). The swap widget partial is unchanged.
+    only shipped utilities are listed (no "coming soon" roadmap rows).
 --}}
     <section class="hero-explore">
         <div class="container">
@@ -22,7 +22,6 @@
         </div>
     </section>
 
-@include('partials.dust-swap-widget')
     <section class="explore-features dust-features">
         <div class="first-division">
             <div class="container">

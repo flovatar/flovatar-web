@@ -78,7 +78,7 @@
     <script>window.DUST_MARKET = @json(\App\Support\DustMarket::bootstrap());</script>
 @endif
 @if(\App\Support\DustSwap::enabled())
-    {{-- ĐUST ⇄ FLOW swap (testnet): static-safe runtime config for resources/js/app/dust-swap.js --}}
+    {{-- ĐUST ⇄ FLOW swap config (testnet): "pay with FLOW" for FUB tank refills (resources/js/app/fub-v1.js) --}}
     <script>window.DUST_SWAP = @json(\App\Support\DustSwap::bootstrap());</script>
 @endif
 @if(\App\Support\DustEvm::enabled())
@@ -193,9 +193,6 @@
     @include('partials/modals')
 @if(\App\Support\PasskeyLogin::enabled())
         @include('partials/passkey-auth')
-@endif
-@if(\App\Support\DustSwap::enabled())
-    @include('partials.buy-dust-modal')
 @endif
 
 

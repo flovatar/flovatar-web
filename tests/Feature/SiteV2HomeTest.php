@@ -201,11 +201,13 @@ class SiteV2HomeTest extends TestCase
         config(['stealth.features.swap' => 'on', 'stealth.features.dust_market' => 'on', 'stealth.features.terrakit' => 'on',
             'stealth.features.islands' => 'on', 'stealth.features.fub' => 'on', 'stealth.features.rewind' => 'on']);
         $block = $this->block($this->get('/')->assertOk()->getContent());
-        foreach (['aria-label="Open Pack Rewind"', 'href="/pack-rewind"', 'href="/islands"', 'Asteroid Islands + FUB', 'href="/terrakit/check"', 'href="#swap"'] as $needle) {
+        foreach (['aria-label="Open Pack Rewind"', 'href="/pack-rewind"', 'href="/islands"', 'Asteroid Islands + FUB', 'href="/terrakit/check"'] as $needle) {
             $this->assertStringContainsString($needle, $block, "$needle while its feature is on");
         }
-        $this->assertSame(1, substr_count($block, 'class="dust-swap-section" id="swap"'), 'the real swap widget partial, once');
-        $this->assertStringContainsString('x-data="dustSwapWidget()"', $block);
+        // the ĐUST swap widget was removed (Dec 2026): no band, no Swap chip, even with the swap feature on
+        foreach (['dust-swap-section', 'hv-swap', 'dustSwapWidget', 'href="#swap"', 'Swap it with FLOW'] as $needle) {
+            $this->assertStringNotContainsString($needle, $block, "$needle (swap widget removed)");
+        }
         $this->assertStringNotContainsString('href="/quests"', $block, 'quests need the passkey sign-in');
 
         // Pack Rewind never off testnet; the Islands tag says what it is
