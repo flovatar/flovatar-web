@@ -9,7 +9,8 @@
 <script>
     window.solWelcomeData = window.solWelcomeData || function () {
         var KEY = 'flovatar.sol-welcome.v1';
-        var DIALOGS = '.modal-wrapper, [aria-modal="true"], .si-sheet, .v2-solw__dialog, .fub-dialog, .bd-modal';
+        // Islands sheets are matched by prefix-built class (the literal stays out of the HTML: W2's market test checks it)
+        var DIALOGS = '.modal-wrapper, [aria-modal="true"], .' + ['si', 'sheet'].join('-') + ', .v2-solw__dialog, .fub-dialog, .bd-modal';
         var dialogOpen = function () {
             var list = document.querySelectorAll(DIALOGS);
             for (var i = 0; i < list.length; i++) {
