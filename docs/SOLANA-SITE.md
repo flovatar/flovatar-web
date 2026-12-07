@@ -196,20 +196,84 @@ on both hosts get `<link rel="alternate" href="…">` to the same item on the ot
   the featured Flovatar (one of the 12 rarest by Flow rarity score, a different one each UTC day, preferring ones with
   art), the latest 8 arrivals, a Portal call to action and links to ĐUST / rankings / activity.
 - **ĐUST page** (`/dust`, `sol-w1/dust-panel`, `js/sol-dust.js`): for the connected site wallet, the ĐUST balance, the
-  drip waiting for each of its Flovatars and the per-day rate. Rule = the builders program (`claim_drip`, P1 spec v1;
-  FlovatarInbox): claimable when more than one day passed since `last_drip` (0 = 2023-07-07 22:21:55 UTC); amount =
-  days × (3 + rarityScore) × 0.91447, rarityScore from the `rare` / `epic` / `legendary` attributes; assets without
-  `last_drip` (before the builders upgrade) show "Starts after the drip upgrade". **Claim** button only with
+  drip waiting for each of its Flovatars and the per-day rate. Rule = the builders program (`claim_drip`, P1 spec v1.1;
+  FlovatarInbox): claimable when more than one day passed since the start; amount = days × (3 + rarityScore) × 0.91447,
+  rarityScore from the `rare` / `epic` / `legendary` attributes. Start (v1.1, as the program takes it): the later of the
+  `last_drip` attribute (0 = 2023-07-07 22:21:55 UTC) and the drip-start registry entry (`["dripstart", u16 LE id /
+  2500]`, 16-byte header + 2,500 u32 Unix starts, admin-seeded from Flow `lastClaimedDust`), else the registry entry,
+  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". The registry and
+  `drip_unknown_start` are read from the builders program only with `SOLANA_BUILDERS` (`SolanaData::dripStarts`,
+  cached 60 s; checked against P1's localnet: chunk PDAs = its `public.json`). **Claim** button only with
   `SOLANA_BUILDERS=true` (`SOLANA_BUILDERS_PROGRAM`, default the devnet builders id BuwUz…): the page reads the program's
   Config (ĐUST mint) and a blockhash through `/sol/api/rpc`, builds `[CU limit 200k, idempotent owner ATA (Token-2022),
-  claim_drip(id)]` (plain v0, no ALT, `resources/js/sol-dust/claim.mjs`) and sends it with `FlovatarWallet.signAndSend`
-  (server relay; the relay's allowlist must include the builders program). JSON: `GET /sol/api/dust/{address}`.
+  claim_drip(id)]` (plain v0, no ALT, `resources/js/sol-dust/claim.mjs`; v1.1 account `drip_start_chunk` after
+  `flovatar_collection`) and sends it with `FlovatarWallet.signAndSend` (server relay; the relay's allowlist must include
+  the builders program). Localnet simulation (8 Dec): passes every account check and stops at NothingToClaim for a
+  Flovatar claimed minutes before. JSON: `GET /sol/api/dust/{address}`.
 - **Rankings** (`/rankings`): rarest Flovatars on Solana, wallets with the most Flovatars (worn / listed items not
   counted), largest ĐUST holders (token account owners; program vaults can appear).
 - **Activity** (`/transactions`, `/transactions/{solana address}`): from `sol_events` (events whose new owner is the
   address + events of the items it holds), newest first, 50 per page; `/transactions` = address search + latest
   arrivals; a `0x…` address goes to the Flow site. With the data pages on, these replace the "lives on Flow" note.
 - Nav (ĐUST menu) and footer get Rankings / Activity on the Solana host with the data pages on.
+
+## Past history: `sol:backfill --events`
+
+The webhook only sees what happens after it is set up. `php artisan sol:backfill --events` (run the plain
+`sol:backfill` first, so the items are known) walks `getSignaturesForAddress` of the flovatar program and of every
+configured collection, reads each transaction (`getTransaction`, json) and writes sol_events rows with
+`source = backfill` (`App\Chain\Solana\EventBackfill`):
+
+- Anchor events of the flovatar program: `Minted` (asset, owner, kind, Flow id; type `claim` in a Portal claim,
+  `open_pack` in a pack opening), `PackOpened`, `Equipped` (owner = the host's equip PDA, or the wallet it returned to),
+  `Claimed[Attested]` without a mint = a ĐUST crossing (`dust_claim`, no asset, owner = recipient).
+- mpl-core instructions, outer and inner: `TransferV1` (new owner = account 4; type from the logs: `buy`, `list`,
+  `delist`, `edit` for Tensor, else `transfer`), `BurnV1`, `CreateV2` in one of our collections. Items that are not
+  ours are skipped; current state (sol_assets) is never touched.
+- Idempotent (unique (signature, asset, type); a signature already in sol_events is not read again). Resumable: cursor
+  per address in `sol_backfill_cursors` (`before` = oldest read, `newest`, `done`); the walk back resumes after every
+  page; once complete, a run reads only what came after `newest`. Rate-limited: `--rate=8` calls/s, `--max-pages=20`
+  pages of `--page=1000` signatures per run; 429 / network errors retried with backoff (1, 2, 4, 8 s).
+- Devnet run (8 Dec, read-only): 471 signatures → 267 transactions read → 179 events (106 claims, 13 equip, 13
+  unequip, 11 ĐUST crossings, 10 list, 6 buy, 3 delist, 10 transfers, 7 burns); a second run: 6 calls, 0 rows.
+- Tests: `tests/Feature/SolanaEventBackfillTest.php` on recorded devnet answers (`tests/Fixtures/sol-events.json`).
+
+## Packs (`/pack`, `config/solana_packs.php`)
+
+With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the Solana host is the Solana packs page
+(`sol-w1/packs`, `js/sol-packs.js`; `/pack/buy`, `/pack/dust/buy` redirect there) instead of the Flow pack pages'
+"lives on Flow" note. The Flow host keeps its pack routes.
+
+- **Your packs**: the connected wallet's sealed packs (`GET /sol/api/packs/{address}`, read model kind `pack`).
+- **Open**: `GET /sol/api/pack-open/{id}` fetches the salt + contents the Portal service keeps for every crossed pack
+  (`SOLANA_PACKS_PORTAL_API`/pack/{id}, served once the pack asset exists) and checks them against the pack's on-chain
+  `contents` attribute (sha256(salt · n · (flow_id u64 LE, template u64 LE)×n)) before answering; mismatch → 409, no
+  contents → 404, Portal down → 503. The page builds `open_pack(pack_id, items, salt)` of the flovatar program (plain
+  v0, no ALT; CU limit = the claim service's formula: ceil1000(1.2 × (32k + 28k × n)) + 1,800 per PDA bump retry) and
+  sends it with `FlovatarWallet.signAndSend` (relay allowlist: flovatar program + mpl-core, already allowed). The owner
+  signs; the pack is burned and its Flobits minted to the owner; the page shows them. Devnet check (8 Dec): the real
+  pack #16355 transaction **simulated OK** on devnet (118,405 CU of 145,250, 643 bytes; nothing signed or sent).
+- **Buy packs** (only `SOLANA_BUILDERS=true`): `GET /sol/api/pack-sales` reads the builders program's PackSale accounts
+  (`["psale", id u32 LE]`, ids from `SOLANA_PACK_SALES`: price in SOL or ĐUST, paused, reservation key, sold) and the
+  packs each holds (Core assets owned by the sale PDA via getProgramAccounts, kept only when the address is the pack PDA
+  `["asset",5,id]`), plus the Config's treasury and ĐUST mint. "Buy" sends `buy_pack(sale_id, pack_id, max_price =
+  the price shown, expiry 0)`; a raised price makes the program refuse (PriceTooHigh) and nothing is charged. Sales with a
+  reservation key need a backend signature (not built): their button stays off. The relay must allow the builders
+  program (W2's allowlist) before a buy can be sent. Localnet simulation (8 Dec, private chain on port 8960): the
+  page's buy_pack passes every account check (a wrong treasury fails `WrongTreasury`) and stops at PackNotForSale for
+  the smoke pack that was already sold; no unsold pack was left to buy.
+- Tests: `tests/Feature/SolanaPacksTest.php`, `node --test tests/js/sol-packs.test.mjs` (data layouts, account order vs
+  the IDLs when `~/work/fs-builders` is present, PDAs of devnet pack #16355 and localnet sale 1).
+
+## Twitter/X profile picture + meme maker (Solana host)
+
+- `GET /flovatars/{id}/{solana address}/twitter` (`SolanaTwitterController`, data pages on): same OAuth flow as the Flow
+  route (which only takes `0x…` addresses); the Flovatar must belong to that address on a **fresh** chain read; the
+  picture = the Flovatar as it looks on Solana (Flow face + its Solana Flobits, `Art::flovatarSvg`) rasterized to a
+  400 px PNG (resvg, `render.resvg`); back to the Solana item page. Item pages can link it (W2's views).
+- `/meme-maker` works on the Solana host (no Flow call on load); its "Connect Wallet" now opens the site wallet and
+  "Add Flovatar" lists the connected wallet's Flovatars on Solana (`/sol/api/wallet/{address}`; images = the
+  Flovatar face without background, Flow-side art). Flow host page unchanged.
 
 ## Flow host guarantee
 
@@ -229,8 +293,7 @@ disconnect, signAndSend, relay send/confirm incl. lost answers, CSRF).
 
 ## Not done yet
 
-Live drip claim (needs the builders program on the site's cluster + the relay allowlist); Solana-side history before the
-indexer ran (backfill stores assets, not past events). Solana data (indexer, DAS), the flow_id ↔ mint map
+Live drip claim (needs the builders program on the site's cluster + the relay allowlist). Solana data (indexer, DAS), the flow_id ↔ mint map
 (`App\Chain\CrossChainMap`) and the market: sections below.
 
 ## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)

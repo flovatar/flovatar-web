@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Chain;
 use App\Support\CrossChain;
 use App\Support\SolanaData;
+use App\Support\SolanaPacks;
 use Illuminate\Http\Request;
 
 /**
@@ -62,5 +63,48 @@ class SolanaPagesController extends Controller
             'flovatars' => $flovatars,
             'claim' => (bool) config('solana_dust.claim'),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    // ------------------------------------------------------------------ packs (docs/SOLANA-SITE.md §Packs)
+
+    public function packs()
+    {
+        return view('sol-w1.packs', ['buy' => (bool) config('solana_packs.buy')]);
+    }
+
+    /** Sealed packs a wallet holds on Solana (read model). */
+    public function ownedPacks(string $address)
+    {
+        return response()->json(['address' => $address, 'packs' => SolanaPacks::owned($address)])->header('Cache-Control', 'no-store');
+    }
+
+    /** Salt + contents for open_pack (Portal service), checked against the pack's on-chain commitment. */
+    public function packOpen(string $id)
+    {
+        $d = SolanaPacks::openData($id);
+        if ($d['ok']) {
+            $d['show'] = array_map(fn ($i) => ['flow_id' => $i['flow_id'], 'image' => \App\Chain\Solana\Art::templateImage($i['template_id']),
+                'url' => SolanaData::itemPath('flobit', $i['flow_id'])], $d['items']);
+        }
+        $status = $d['ok'] ? 200 : (['not_found' => 404, 'unknown' => 404, 'mismatch' => 409][$d['error']] ?? 503);
+        $messages = [
+            'not_found' => 'This pack is not on Solana (or it was already opened).',
+            'unknown' => 'The Portal has no contents for this pack yet. Try again later or ask us on Discord.',
+            'mismatch' => 'The contents the Portal gave do not match this pack. Nothing was sent; please tell us on Discord.',
+            'unavailable' => 'The Portal did not answer. Try again in a minute.',
+        ];
+
+        return response()->json($d['ok'] ? $d : ['error' => $d['error'], 'message' => $messages[$d['error']] ?? 'Try again later.'], $status)
+            ->header('Cache-Control', 'no-store');
+    }
+
+    /** Pack sales of the builders program (only with SOLANA_BUILDERS). */
+    public function packSales()
+    {
+        if (! config('solana_packs.buy')) {
+            return response()->json(['sales' => [], 'enabled' => false]);
+        }
+
+        return response()->json(SolanaPacks::sales() + ['enabled' => true])->header('Cache-Control', 'no-store');
     }
 }

@@ -152,8 +152,11 @@ class SolanaNavTest extends TestCase
     {
         $html = $this->get(self::SOL_URL.'/privacy')->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'data-sol-welcome>'));
-        $this->assertStringContainsString(' x-show="show" x-cloak hidden x-bind:hidden="!show" ', $html, 'hidden until JS checks localStorage (edge-cache safe)');
-        $this->assertStringContainsString("localStorage.getItem('flovatar.sol-welcome.v1')", $html);
+        $this->assertStringContainsString(' x-show="show && !modal" x-cloak hidden x-bind:hidden="!(show && !modal)" ', $html, 'hidden until JS checks localStorage (edge-cache safe) and while a dialog is open');
+        $this->assertStringContainsString("var KEY = 'flovatar.sol-welcome.v1';", $html);
+        $this->assertStringContainsString("'.modal-wrapper, [aria-modal=\"true\"]", $html, 'steps aside for legacy modals and aria-modal dialogs');
+        $this->assertStringContainsString('x-on:click="dismiss()" data-sol-welcome="close"', $html, 'still dismissible');
+        $this->assertLessThan(strpos($html, 'data-sol-welcome>'), strpos($html, 'window.solWelcomeData'), 'factory defined before the element');
         $this->assertStringContainsString('You\'re on <b>Flovatar Solana</b>. Sign in with Phantom, Solflare, Backpack or another Solana wallet.', $html, 'no Privy in the test env: no email promise');
         $this->assertStringContainsString('href="/portal">Portal</a>', $html);
         $this->assertStringContainsString('href="https://testnet.flovatar.com/privacy">Flow site</a>', $html);

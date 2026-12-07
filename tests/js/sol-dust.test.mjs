@@ -1,4 +1,4 @@
-// claim_drip transaction of the ĐUST page (resources/js/sol-dust/claim.mjs; P1 spec v1, builders program).
+// claim_drip transaction of the ĐUST page (resources/js/sol-dust/claim.mjs; P1 spec v1.1, builders program).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,6 +27,9 @@ test('accounts: PDAs of the builders program, Token-2022 ATAs', () => {
     const a = claimAccounts(web3, {program: PROGRAM, flovatarId: 12, owner: OWNER, dustMint: MINT});
     assert.equal(a.asset.toBase58(), pda(Buffer.from('asset'), Buffer.from([1]), Buffer.from([12, 0, 0, 0, 0, 0, 0, 0])));
     assert.equal(a.collection.toBase58(), pda(Buffer.from('collection'), Buffer.from([1])));
+    assert.equal(a.dripStartChunk.toBase58(), pda(Buffer.from('dripstart'), Buffer.from([0, 0])), 'ids 0..2499 = chunk 0');
+    assert.equal(claimAccounts(web3, {program: PROGRAM, flovatarId: 5001, owner: OWNER, dustMint: MINT}).dripStartChunk.toBase58(),
+        pda(Buffer.from('dripstart'), Buffer.from([2, 0])), 'id 5001 = chunk 2 (u16 LE)');
     assert.equal(a.config.toBase58(), pda(Buffer.from('config')));
     const ata = (w) => web3.PublicKey.findProgramAddressSync([new web3.PublicKey(w).toBuffer(), new web3.PublicKey(TOKEN_2022).toBuffer(), new web3.PublicKey(MINT).toBuffer()], new web3.PublicKey(ATA_PROGRAM))[0].toBase58();
     assert.equal(a.ownerAta.toBase58(), ata(OWNER));
@@ -53,7 +56,7 @@ test('transaction: plain v0, no lookup table, CU limit + idempotent ATA + claim_
     assert.deepEqual(Array.from(ix(1).data), [1]);
     assert.equal(keys[ix(2).programIdIndex], PROGRAM);
     const a = claimAccounts(web3, {program: PROGRAM, flovatarId: 12, owner: OWNER, dustMint: MINT});
-    const expected = [OWNER, OWNER, a.config, a.builders, a.authority, a.asset, a.collection, a.dripAuth, a.dripVault, a.ownerAta, MINT, TOKEN_2022, MPL_CORE, '11111111111111111111111111111111'].map(String).map((x) => (x.toBase58 ? x.toBase58() : x));
+    const expected = [OWNER, OWNER, a.config, a.builders, a.authority, a.asset, a.collection, a.dripStartChunk, a.dripAuth, a.dripVault, a.ownerAta, MINT, TOKEN_2022, MPL_CORE, '11111111111111111111111111111111'].map(String).map((x) => (x.toBase58 ? x.toBase58() : x));
     assert.deepEqual(ix(2).accountKeyIndexes.map((i) => keys[i]), expected.map((x) => (typeof x === 'string' ? x : x.toBase58())));
     assert.equal(keys[0], OWNER, 'fee payer first');
     assert.equal(m.header.numRequiredSignatures, 1);
@@ -67,7 +70,7 @@ test('IDL check (when the private builders repo is on this machine): accounts + 
     const ix = idl.instructions.find((i) => i.name === 'claim_drip');
     assert.deepEqual(ix.discriminator, CLAIM_DRIP_DISCRIMINATOR);
     assert.deepEqual(ix.accounts.map((x) => x.name), ['payer', 'owner', 'config', 'builders', 'authority', 'flovatar_asset', 'flovatar_collection',
-        'drip_vault_authority', 'drip_vault', 'owner_ata', 'dust_mint', 'token_program', 'mpl_core_program', 'system_program']);
+        'drip_start_chunk', 'drip_vault_authority', 'drip_vault', 'owner_ata', 'dust_mint', 'token_program', 'mpl_core_program', 'system_program']);
     assert.deepEqual(ix.accounts.filter((x) => x.writable).map((x) => x.name), ['payer', 'builders', 'flovatar_asset', 'flovatar_collection', 'drip_vault', 'owner_ata']);
     assert.equal(idl.address, PROGRAM);
 });

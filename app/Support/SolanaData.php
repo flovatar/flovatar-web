@@ -76,11 +76,13 @@ class SolanaData
     }
 
     /**
-     * Drip state of a Flovatar asset from its attributes.
+     * Drip of one Flovatar (builders program claim_drip, P1 spec v1.1). Start, as the program takes it: the `last_drip`
+     * attribute (0 = distribution start) and the drip-start registry entry ($registry, Unix s) — the later one when both
+     * exist — else the registry entry, else the program's `drip_unknown_start` ($unknownStart; 0 = the program refuses).
      *
-     * @return array{known: bool, last: ?int, days: int, amount_e8: int, per_day_e8: int, score: float, next: ?int}
+     * @return array{known: bool, last: ?int, days: int, amount_e8: int, per_day_e8: int, score: float, next: ?int, source: ?string}
      */
-    public static function drip(array $attrs, ?int $now = null): array
+    public static function drip(array $attrs, ?int $now = null, int $registry = 0, int $unknownStart = 0): array
     {
         $now ??= time();
         $cfg = (array) config('solana_dust.drip');
@@ -90,16 +92,85 @@ class SolanaData
         $score = self::rarityScoreE8($n('rare'), $n('epic'), $n('legendary'));
         $perDay = self::dripAmountE8(1, $score, $rate);
         $raw = $attrs['last_drip'] ?? null;
-        if (! is_numeric($raw)) {
-            // asset without the drip attribute yet (claim leaf before the builders upgrade): the program refuses it
-            return ['known' => false, 'last' => null, 'days' => 0, 'amount_e8' => 0, 'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => null];
+        $attrStart = is_numeric($raw) ? ((int) $raw === 0 ? (int) ($cfg['start'] ?? 1688768515) : (int) $raw) : null;
+        [$last, $source] = match (true) {
+            $attrStart !== null => [max($attrStart, $registry), $registry > $attrStart ? 'registry' : 'attribute'],
+            $registry > 0 => [$registry, 'registry'],
+            $unknownStart > 0 => [$unknownStart, 'default'],
+            default => [null, null],
+        };
+        if ($last === null) {
+            // no start known yet (claim leaf without the attribute, no registry entry): the program refuses it
+            return ['known' => false, 'last' => null, 'days' => 0, 'amount_e8' => 0, 'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => null, 'source' => null];
         }
-        $last = (int) $raw === 0 ? (int) ($cfg['start'] ?? 1688768515) : (int) $raw;
         $diff = $now - $last;
         $days = $diff > $day ? intdiv($diff, $day) : 0;
 
         return ['known' => true, 'last' => $last, 'days' => $days, 'amount_e8' => self::dripAmountE8($days, $score, $rate),
-            'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => $days > 0 ? null : $last + $day + 1];
+            'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => $days > 0 ? null : $last + $day + 1, 'source' => $source];
+    }
+
+    public const DRIP_START_PER_CHUNK = 2500;
+
+    public const DRIP_START_HEADER_LEN = 16;
+
+    /**
+     * Drip-start registry entries of the builders program (`["dripstart", u16 LE id / 2500]`: 16-byte header, then 2,500
+     * u32 LE Unix starts; 0 = none) for these Flovatar ids, and BuilderConfig.drip_unknown_start (last i64 before the
+     * 56 reserved bytes). Only with SOLANA_BUILDERS (the program must be on the cluster); cached.
+     *
+     * @return array{starts: array<string, int>, unknown: int}
+     */
+    public static function dripStarts(array $flowIds): array
+    {
+        $none = ['starts' => [], 'unknown' => 0];
+        $program = (string) config('solana_dust.builders_program');
+        if (! config('solana_dust.claim') || ! $flowIds || ! \App\Chain\Solana\Addresses::isAddress($program)) {
+            return $none;
+        }
+        $chunks = array_values(array_unique(array_map(fn ($id) => intdiv((int) $id, self::DRIP_START_PER_CHUNK), $flowIds)));
+        sort($chunks);
+        $res = self::cached('drip-starts:'.$program.':'.implode(',', $chunks), function () use ($program, $chunks) {
+            $pda = fn (array $seeds) => \Illuminate\Support\Facades\Cache::rememberForever('sol-pda:'.$program.':'.bin2hex(implode('|', $seeds)),
+                fn () => \App\Services\SolanaIslands\Pda::find($seeds, $program)[0]);
+            $keys = ['builders' => $pda(['builders'])];
+            foreach ($chunks as $c) {
+                $keys['c'.$c] = $pda(['dripstart', pack('v', $c)]);
+            }
+            $acc = \App\Chain\Solana\SolanaRpc::make()->accounts(array_values($keys));
+            $out = ['chunks' => [], 'unknown' => 0];
+            $b = $acc[$keys['builders']] ?? null;
+            if ($b && $b['owner'] === $program && substr($b['data'], 0, 8) === substr(hash('sha256', 'account:BuilderConfig', true), 0, 8) && strlen($b['data']) >= 72) {
+                $out['unknown'] = max(0, (int) unpack('q', substr($b['data'], -64, 8))[1]);
+            }
+            $disc = substr(hash('sha256', 'account:DripStartChunk', true), 0, 8);
+            foreach ($chunks as $c) {
+                $a = $acc[$keys['c'.$c]] ?? null;
+                if ($a && $a['owner'] === $program && substr($a['data'], 0, 8) === $disc) {
+                    $out['chunks'][$c] = base64_encode($a['data']);
+                }
+            }
+
+            return $out;
+        }, 60);
+        if (! $res) {
+            return $none;
+        }
+        $starts = [];
+        foreach ($flowIds as $id) {
+            $c = intdiv((int) $id, self::DRIP_START_PER_CHUNK);
+            if (! isset($res['chunks'][$c])) {
+                continue;
+            }
+            $d = base64_decode($res['chunks'][$c]);
+            $o = self::DRIP_START_HEADER_LEN + ((int) $id % self::DRIP_START_PER_CHUNK) * 4;
+            $v = strlen($d) >= $o + 4 ? unpack('V', substr($d, $o, 4))[1] : 0;
+            if ($v > 0) {
+                $starts[(string) $id] = $v;
+            }
+        }
+
+        return ['starts' => $starts, 'unknown' => (int) $res['unknown']];
     }
 
     public static function formatDust(int|string|null $e8, int $places = 2): string
@@ -272,9 +343,10 @@ class SolanaData
             ->map(fn ($r) => (array) $r)->all(), 15) ?? [];
         $out = [];
         $flow = self::flowRows('flovatar', array_column($rows, 'flow_id'));
+        $reg = self::dripStarts(array_column($rows, 'flow_id'));
         foreach ($rows as $r) {
             $a = is_array($r['attrs']) ? $r['attrs'] : (json_decode((string) $r['attrs'], true) ?: []);
-            $d = self::drip($a, $now);
+            $d = self::drip($a, $now, (int) ($reg['starts'][(string) $r['flow_id']] ?? 0), $reg['unknown']);
             $out[] = ['flow_id' => (string) $r['flow_id'], 'name' => (string) $r['name'], 'address' => (string) $r['address'],
                 'image' => self::image('flovatar', (string) $r['flow_id'], (string) $r['image'], isset($flow[(string) $r['flow_id']])), 'url' => self::itemPath('flovatar', (string) $r['flow_id']),
                 'drip' => $d + ['amount' => self::formatDust($d['amount_e8']), 'per_day' => self::formatDust($d['per_day_e8'], 4)]];
@@ -324,6 +396,7 @@ class SolanaData
             'claim' => 'Arrived through the Portal', 'mint' => 'Minted', 'transfer' => 'Transferred', 'buy' => 'Bought',
             'list' => 'Listed', 'delist' => 'Listing cancelled', 'edit' => 'Listing changed', 'equip' => 'Equipped',
             'unequip' => 'Unequipped', 'open_pack' => 'Pack opened', 'burn' => 'Burned', 'update' => 'Updated',
+            'dust_claim' => 'ĐUST arrived through the Portal',
         ][$type] ?? ucfirst(str_replace('_', ' ', $type));
     }
 
