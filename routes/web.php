@@ -84,6 +84,10 @@ if (\App\Support\SolFub::active()) {
     require __DIR__.'/solfub.php';
 }
 
+// Solana data pages (config/solana_chain.php, docs/SOLANA-SITE.md §F2/F4): showroom / collection / item pages of the
+// Solana host(s) read Solana. Off unless SOLANA_SITE_DATA=true; registered before the Flow routes, Solana host only.
+\App\Chain\Solana\SolSite::routes(__DIR__.'/solana-site.php');
+
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');

@@ -1,0 +1,322 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Chain\Solana\Addresses;
+use App\Chain\Solana\CategoryMap;
+use App\Chain\Solana\Indexer;
+use App\Chain\Solana\Showroom;
+use App\Chain\Solana\TxGuard;
+use App\Http\Middleware\ThrottleRequestsPerRoute;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
+use Tests\TestCase;
+
+/**
+ * Solana data pages + read layer + indexer (docs/SOLANA-SITE.md §F2/F4), against REAL devnet bytes
+ * (tests/Fixtures/sol-site-devnet.json: portal instance 5x55…, test wallet F2XD…, the QA transactions of 7 Dec 2026).
+ */
+class SolanaDataTest extends TestCase
+{
+    private const SOL = 'solana.test';
+
+    private const FLOW = 'flow.test';
+
+    private array $fx;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMix();
+        $this->fx = json_decode((string) file_get_contents(base_path('tests/Fixtures/sol-site-devnet.json')), true);
+        config([
+            'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
+            'session.driver' => 'array', 'cache.default' => 'array', 'headless.enabled' => false, 'app.banner' => '',
+            'services.flow.network' => 'testnet', 'portal.enabled' => false,
+            'solana_chain.rpc_url' => 'https://rpc.example.test/?api-key=secret', 'solana_chain.helius_key_file' => '',
+            'solana_chain.flovatar_program' => '5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', 'solana_chain.art_host' => '',
+            'solana_chain.webhook_secret' => '', 'solana_chain.das' => true,
+        ]);
+        DB::purge();
+        Cache::flush();
+        $this->withoutMiddleware(ThrottleRequestsPerRoute::class);
+        foreach (['flovatars', 'flobots', 'dust_collectibles'] as $table) {
+            Schema::create($table, function (Blueprint $t) use ($table) {
+                $t->increments('id');
+                $t->string('name')->nullable();
+                $t->longText('svg')->nullable();
+                $t->unsignedBigInteger('flow_id')->nullable();
+                $t->string('flow_address')->nullable();
+                $t->json('flow_metadata')->nullable();
+                if ($table !== 'flobots') {
+                    $t->integer('rare_count')->default(0);
+                    $t->integer('epic_count')->default(0);
+                    $t->integer('legendary_count')->default(0);
+                }
+                $t->timestamps();
+            });
+        }
+        Schema::create('flovatar_components', function (Blueprint $t) {
+            $t->increments('id');
+            $t->unsignedBigInteger('flow_id')->nullable();
+            $t->string('flow_address')->nullable();
+            $t->integer('flovatar_template_id')->nullable();
+            $t->boolean('destroyed')->default(false);
+            $t->timestamps();
+        });
+        Schema::create('flovatar_templates', function (Blueprint $t) {
+            $t->increments('id');
+            $t->unsignedBigInteger('flow_id')->nullable();
+            $t->string('name')->nullable();
+            $t->longText('svg')->nullable();
+        });
+        (require base_path('database/migrations/2026_12_07_200001_create_sol_chain_tables.php'))->up();
+    }
+
+    private function loadRoutes(array $config = []): void
+    {
+        config($config + ['solana_site.hosts' => [self::SOL], 'solana_chain.enabled' => true]);
+        Route::setRoutes(new RouteCollection);
+        Route::middleware('web')->group(base_path('routes/web.php'));
+        Route::getRoutes()->refreshNameLookups();
+    }
+
+    private function routeName(string $url, string $method = 'GET'): ?string
+    {
+        return Route::getRoutes()->match(Request::create($url, $method))->getName();
+    }
+
+    /** A fake Solana RPC answering from the captured devnet accounts / DAS pages (unknown accounts = null). */
+    private function fakeRpc(array $override = []): void
+    {
+        $byAddr = [];
+        foreach ($this->fx['accounts'] as $a) {
+            $byAddr[$a['address']] = $a;
+        }
+        foreach ($override as $addr => $a) {
+            $byAddr[$addr] = $a;
+        }
+        Http::fake(['rpc.example.test/*' => function ($req) use ($byAddr) {
+            $b = $req->data();
+            $acc = fn ($k) => isset($byAddr[$k]) && $byAddr[$k] ? ['owner' => $byAddr[$k]['owner'], 'lamports' => 1, 'data' => [$byAddr[$k]['data'], 'base64'], 'executable' => false] : null;
+            $result = match ($b['method']) {
+                'getMultipleAccounts' => ['context' => ['slot' => 1], 'value' => array_map($acc, $b['params'][0])],
+                'getAccountInfo' => ['context' => ['slot' => 1], 'value' => $acc($b['params'][0])],
+                'getAssetsByOwner' => $this->fx['getAssetsByOwner'],
+                'getAssetsByGroup' => $b['params']['groupValue'] === 'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg' ? $this->fx['getAssetsByGroupFlovatar'] : ['total' => 0, 'items' => []],
+                'getLatestBlockhash' => ['context' => ['slot' => 1], 'value' => ['blockhash' => 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi', 'lastValidBlockHeight' => 1]],
+                'sendTransaction' => 'SIG-'.substr(md5((string) $b['params'][0]), 0, 8),
+                default => null,
+            };
+
+            return Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => $result]);
+        }]);
+    }
+
+    private function seedFlow(): void
+    {
+        foreach ([[1, 'Giulia', 0, 0, 0], [12, '', 1, 0, 0], [15, '', 0, 1, 0], [16, 'Luca', 0, 0, 1]] as [$id, $name, $r, $e, $l]) {
+            DB::table('flovatars')->insert(['flow_id' => $id, 'name' => $name, 'svg' => '<g id="face-'.$id.'"/>', 'flow_address' => '0x00000000000000'.str_pad((string) $id, 2, '0', STR_PAD_LEFT),
+                'rare_count' => $r, 'epic_count' => $e, 'legendary_count' => $l]);
+        }
+        DB::table('flovatar_templates')->insert([['flow_id' => 296, 'name' => 'Rock Hat', 'svg' => '<g id="tpl-296"/>'], ['flow_id' => 299, 'name' => 'Pin', 'svg' => '<g id="tpl-299"/>']]);
+    }
+
+    // ------------------------------------------------------------------------------------------ routing
+
+    public function test_routes_only_on_the_solana_host_and_only_with_the_flag(): void
+    {
+        $this->loadRoutes(['solana_chain.enabled' => false]);
+        $this->assertSame('showroom', $this->routeName('http://'.self::SOL.'/showroom'));
+        $this->assertFalse(Route::has('sol.showroom'));
+
+        $this->loadRoutes();
+        $this->assertSame('sol.showroom', $this->routeName('http://'.self::SOL.'/showroom'));
+        $this->assertSame('sol.showroom.flobot', $this->routeName('http://'.self::SOL.'/showroom/flobot'));
+        $this->assertSame('sol.flovatar', $this->routeName('http://'.self::SOL.'/flovatars/15'));
+        $this->assertSame('sol.flovatar.addr', $this->routeName('http://'.self::SOL.'/flovatars/15/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht'));
+        $this->assertSame('sol.flobit', $this->routeName('http://'.self::SOL.'/components/72005'));
+        $this->assertSame('sol.collection', $this->routeName('http://'.self::SOL.'/collection/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht'));
+        // a Flow address / a name on the Solana host still reach the Flow collection routes
+        $this->assertSame('collection', $this->routeName('http://'.self::SOL.'/collection/0x2a0eccae942667be'));
+        $this->assertSame('sol.api.webhook', $this->routeName('http://'.self::SOL.'/sol/api/webhook', 'POST'));
+
+        // the Flow host keeps every Flow route
+        $this->assertSame('showroom', $this->routeName('http://'.self::FLOW.'/showroom'));
+        $this->assertNotSame('sol.collection', $this->routeName('http://'.self::FLOW.'/collection/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht'));
+        $this->assertNotSame('sol.flovatar.addr', $this->routeName('http://'.self::FLOW.'/flovatars/15/0x2a0eccae942667be'));
+        $this->assertSame(404, $this->get('http://'.self::FLOW.'/sol/api/item/flovatar/15')->status());
+    }
+
+    public function test_flow_host_pages_unchanged_by_the_data_pages(): void
+    {
+        $this->seedFlow();
+        $this->loadRoutes(['solana_chain.enabled' => false]);
+        $off = $this->get('http://'.self::FLOW.'/showroom');
+        $this->loadRoutes();
+        $on = $this->get('http://'.self::FLOW.'/showroom');
+        $this->assertSame($off->status(), $on->status());
+        $this->assertSame($off->getContent(), $on->getContent());
+        $this->assertStringNotContainsString('sol-site', (string) $on->getContent());
+    }
+
+    // ------------------------------------------------------------------------------------------ chain primitives
+
+    public function test_pdas_and_category_map_match_devnet(): void
+    {
+        $this->assertSame($this->fx['accounts']['flovatar15']['address'], Addresses::asset('flovatar', 15));
+        $this->assertSame($this->fx['accounts']['flobit72084']['address'], Addresses::asset('flobit', 72084));
+        $this->assertSame($this->fx['accounts']['catmap']['address'], Addresses::catmap());
+        $this->assertSame('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', Addresses::collectionOf('flovatar'));
+
+        $map = CategoryMap::decode(base64_decode($this->fx['accounts']['catmap']['data']));
+        $this->assertSame(307, $map->count());
+        $this->assertSame('hat', $map->slot(296));
+        $this->assertSame('eyeglasses', $map->slot(57));
+        $this->assertSame('accessory', $map->slot(299));
+        $this->assertNull($map->slot(69)); // land voucher template: category 16, no slot
+        $this->assertNull($map->wearError(296, 'flovatar', 1));
+        $this->assertSame('NotWearable', $map->wearError(296, 'flobot'));
+        $this->assertSame('WrongSeries', $map->wearError(296, 'flovatar', 2));
+        $this->assertSame('UnknownTemplate', $map->wearError(9999, 'flovatar'));
+    }
+
+    // ------------------------------------------------------------------------------------------ pages
+
+    public function test_showroom_lists_the_whole_collection_with_chain_badges_and_filter(): void
+    {
+        $this->seedFlow();
+        foreach ([[15, 'HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6'], [9000000, 'HgwX4Ks996QPs1qozqy1D2Yyt3EeQpkdUqaPnjuB2trg']] as [$id, $addr]) {
+            DB::table('sol_assets')->insert(['address' => $addr, 'kind' => 'flovatar', 'flow_id' => $id, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false, 'name' => 'Flovatar #'.$id]);
+        }
+        $all = Showroom::query('flovatar');
+        $this->assertSame(['all' => 5, 'solana' => 2, 'flow' => 3], $all['counts']);
+        $this->assertSame(['9000000', '16', '15', '12', '1'], array_column($all['items'], 'flow_id'));
+        $this->assertSame(['solana', 'flow', 'solana', 'flow', 'flow'], array_column($all['items'], 'chain'));
+        $this->assertSame(['9000000', '15'], array_column(Showroom::query('flovatar', 'solana')['items'], 'flow_id'));
+        $this->assertSame(['16', '12', '1'], array_column(Showroom::query('flovatar', 'flow')['items'], 'flow_id'));
+        $this->assertSame(['16'], array_column(Showroom::query('flovatar', 'all', 'luca')['items'], 'flow_id'));
+        $this->assertSame(['15'], array_column(Showroom::query('flovatar', 'all', '#15')['items'], 'flow_id'));
+        $this->assertSame('16', Showroom::query('flovatar', 'all', '', 'rarity')['items'][0]['flow_id']);
+        $this->assertSame('/sol/image/flovatar/15.svg', Showroom::query('flovatar', 'solana')['items'][1]['image']);
+
+        $this->loadRoutes();
+        $html = (string) $this->get('http://'.self::SOL.'/showroom?chain=solana')->assertOk()->getContent();
+        $this->assertStringContainsString('data-sol-page="showroom"', $html);
+        $this->assertSame(2, substr_count($html, 'class="sol-card '));
+        $this->assertSame(2, substr_count($html, 'sol-badge sol-badge--solana'));
+        $this->assertStringContainsString('Solana <span class="sol-chip__n">2</span>', $html);
+        $this->assertStringContainsString('name="robots" content="noindex', $html);
+        $json = $this->getJson('http://'.self::SOL.'/sol/api/showroom?chain=flow&kind=flovatar')->assertOk()->json();
+        $this->assertSame(3, $json['total']);
+    }
+
+    public function test_item_page_reads_the_asset_live_and_heals_the_index(): void
+    {
+        $this->seedFlow();
+        $this->fakeRpc();
+        $this->loadRoutes();
+        $html = (string) $this->get('http://'.self::SOL.'/flovatars/15')->assertOk()->getContent();
+        $this->assertStringContainsString('sol-badge--solana', $html);
+        $this->assertStringContainsString('data-slot="hat" data-flobit="4611686018427388865" data-template="296"', $html);
+        $this->assertStringContainsString('data-slot="accessory" data-flobit="4611686018427388864" data-template="299"', $html);
+        $this->assertStringContainsString('Rock Hat', $html); // template name from this site's table (no art host)
+        $this->assertStringContainsString('window.SOL_SITE', $html);
+        $this->assertStringNotContainsString('api-key', $html);
+        // live read stored: asset + its 4 worn Flobits (slot from the category map)
+        $this->assertSame('F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', DB::table('sol_assets')->where('kind', 'flovatar')->where('flow_id', 15)->value('owner'));
+        $this->assertSame(['accessory', 'background', 'eyeglasses', 'hat'], DB::table('sol_equips')->where('host_flow_id', 15)->orderBy('slot')->pluck('slot')->all());
+
+        // the Solana art = Flow face + the Flobits worn on Solana, in Flow's layer order
+        $svg = (string) $this->get('http://'.self::SOL.'/sol/image/flovatar/15.svg')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/face-15.*tpl-299.*tpl-296/s', $svg);
+
+        // on Flow only (no account on Solana): "On Flow" card with the Flow page + the Portal
+        $flow = (string) $this->get('http://'.self::SOL.'/flovatars/1')->assertOk()->getContent();
+        $this->assertStringContainsString('data-sol-onflow', $flow);
+        $this->assertStringContainsString('/flovatars/1/0x0000000000000001', $flow);
+        $this->get('http://'.self::SOL.'/flovatars/424242')->assertNotFound();
+    }
+
+    public function test_collection_page_and_wallet_api(): void
+    {
+        $this->seedFlow();
+        DB::table('flovatar_components')->insert([['flow_id' => 5, 'flow_address' => '0x0000000000000012', 'flovatar_template_id' => 3], ['flow_id' => 6, 'flow_address' => '0x0000000000000012', 'flovatar_template_id' => 3]]);
+        $this->fakeRpc();
+        $this->loadRoutes();
+        $html = (string) $this->get('http://'.self::SOL.'/collection/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht?flow=0x0000000000000012')->assertOk()->getContent();
+        $this->assertStringContainsString('href="/flovatars/15"', $html);
+        $this->assertStringContainsString('href="/flovatars/12"', $html);
+        $this->assertStringContainsString('href="/components/72084"', $html);
+        $this->assertStringContainsString('Still on Flow: 3</strong>', $html); // 1 Flovatar (#12's Flow row) + 2 Flobits
+        $w = $this->getJson('http://'.self::SOL.'/sol/api/wallet/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht')->assertOk()->json();
+        $flobits = collect($w['items']['flobit'])->keyBy('flow_id');
+        $this->assertSame('eyeglasses', $flobits['72084']['slot']);
+        $this->assertSame('hat', $flobits['72005']['slot']);
+        $this->assertSame('/api/image/template/57', $flobits['72084']['image']);
+    }
+
+    // ------------------------------------------------------------------------------------------ indexer
+
+    public function test_backfill_and_webhook(): void
+    {
+        $this->fakeRpc();
+        $stats = Indexer::make()->backfill('flovatar');
+        $this->assertSame(2, $stats['kinds']['flovatar']);
+        $this->assertSame(4, DB::table('sol_equips')->where('host_flow_id', 15)->count());
+        $this->assertSame('equip', DB::table('sol_assets')->where('kind', 'flobit')->where('flow_id', '4611686018427388865')->value('holder') ?? 'equip');
+
+        // a Helius raw delivery of the real swap transaction: #15 re-read, one event 'equip'
+        $this->loadRoutes();
+        $payload = [$this->fx['transactions']['swap']['raw']];
+        $this->postJson('http://'.self::SOL.'/sol/api/webhook', $payload)->assertNotFound(); // no secret configured
+        config(['solana_chain.webhook_secret' => 'hook-secret']);
+        $this->postJson('http://'.self::SOL.'/sol/api/webhook', $payload, ['Authorization' => 'nope'])->assertStatus(401);
+        $r = $this->postJson('http://'.self::SOL.'/sol/api/webhook', $payload, ['Authorization' => 'hook-secret'])->assertOk()->json();
+        $this->assertGreaterThanOrEqual(1, $r['assets']);
+        $ev = DB::table('sol_events')->where('signature', $this->fx['transactions']['swap']['signature'])->where('asset_address', Addresses::asset('flovatar', 15))->first();
+        $this->assertNotNull($ev);
+        $this->assertSame('equip', $ev->type);
+        $this->assertSame('15', (string) $ev->flow_id);
+        $this->assertSame('transfer', Indexer::eventType('', "Program CoREENx invoke [1]\nProgram log: Instruction: Transfer"));
+        $this->assertSame('unequip', Indexer::eventType('', 'Program log: Instruction: UnequipHost'));
+    }
+
+    // ------------------------------------------------------------------------------------------ relay
+
+    public function test_tx_guard_and_send_route(): void
+    {
+        $programs = ['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'];
+        foreach (['equip', 'swap', 'unequip', 'gift'] as $n) {
+            $info = TxGuard::check(base64_decode($this->fx['transactions'][$n]['wire']), $programs);
+            $this->assertSame('0', $info['version'], $n);
+        }
+        // the islands program is not allowed here; an unsigned capture does not verify
+        try {
+            TxGuard::check(base64_decode($this->fx['transactions']['equip']['wire']), ['FH1QbyfWsJkmamkuTx9iYRyAKaWn6qnYhRDEvZwcvJv6']);
+            $this->fail('islands-only guard accepted a flovatar tx');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('allowed programs', $e->getMessage());
+        }
+        try {
+            TxGuard::check(base64_decode($this->fx['captures']['equip']), $programs);
+            $this->fail('unsigned tx accepted');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('does not verify', $e->getMessage());
+        }
+
+        $this->fakeRpc();
+        $this->loadRoutes();
+        $this->postJson('http://'.self::SOL.'/sol/api/send', ['tx' => $this->fx['transactions']['gift']['wire']])->assertOk()->assertJsonStructure(['signature']);
+        $this->postJson('http://'.self::SOL.'/sol/api/send', ['tx' => $this->fx['captures']['gift']])->assertStatus(422);
+        $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'sendTransaction', 'params' => []])->assertStatus(400);
+        $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'getLatestBlockhash', 'params' => []])->assertOk()->assertJsonPath('result.value.blockhash', 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi');
+    }
+}

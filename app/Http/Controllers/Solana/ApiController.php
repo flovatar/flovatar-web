@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Http\Controllers\Solana;
+
+use App\Chain\Solana\Addresses;
+use App\Chain\Solana\Art;
+use App\Chain\Solana\CategoryMap;
+use App\Chain\Solana\Indexer;
+use App\Chain\Solana\Reader;
+use App\Chain\Solana\SolanaRpc;
+use App\Chain\Solana\TxGuard;
+use App\Http\Controllers\Controller;
+use App\Services\SolanaIslands\RpcError;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+use Throwable;
+
+/**
+ * /sol/api/* of the Solana host (docs/SOLANA-SITE.md §F2/F4). Reads are public chain data; the RPC proxy only lets
+ * through what the page needs (blockhash, simulate, statuses); /send broadcasts an already SIGNED transaction that only
+ * calls the flovatar program / mpl-core / ComputeBudget (TxGuard); /webhook takes Helius deliveries (authHeader secret).
+ * The keyed RPC URL never leaves the server.
+ */
+class ApiController extends Controller
+{
+    public const RPC_METHODS = ['getLatestBlockhash', 'simulateTransaction', 'getSignatureStatuses', 'getAccountInfo', 'getMultipleAccounts', 'getBalance', 'getMinimumBalanceForRentExemption'];
+
+    public function item(Request $r, string $kind, string $id)
+    {
+        if (! isset(config('solana_chain.kind_ids')[$kind]) || ! preg_match('/^\d{1,20}$/', $id)) {
+            abort(404);
+        }
+        try {
+            $item = Reader::make()->item($kind, $id, $r->boolean('fresh'));
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['error' => 'chain_unavailable'], 503);
+        }
+        if (! $item) {
+            return response()->json(['onSolana' => false, 'kind' => $kind, 'flowId' => $id, 'address' => Addresses::asset($kind, $id)], 404);
+        }
+
+        return response()->json(['onSolana' => true] + $item)->header('Cache-Control', 'no-store');
+    }
+
+    /** A wallet's items; Flobits carry slot / category / series from the on-chain map (the page filters what fits). */
+    public function wallet(Request $r, string $address)
+    {
+        try {
+            $w = Reader::make()->wallet($address, $r->boolean('fresh'));
+            $map = CategoryMap::load();
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['error' => 'chain_unavailable'], 503);
+        }
+        foreach ($w['items']['flobit'] ?? [] as $i => $f) {
+            $c = $map->template($f['template_id']);
+            $w['items']['flobit'][$i] = array_merge($f, ['slot' => $map->slot($f['template_id']), 'category' => $c['category'] ?? null,
+                'templateSeries' => $c['series'] ?? null, 'image' => Art::templateImage($f['template_id'])]);
+        }
+
+        return response()->json($w + ['owner' => $address])->header('Cache-Control', 'no-store');
+    }
+
+    public function rpc(Request $r)
+    {
+        $method = (string) $r->input('method');
+        if (! in_array($method, self::RPC_METHODS, true)) {
+            return response()->json(['error' => ['code' => -32601, 'message' => 'method not allowed']], 400);
+        }
+        try {
+            return response()->json(['result' => SolanaRpc::make()->call($method, (array) $r->input('params', []), 20)]);
+        } catch (RpcError $e) {
+            return response()->json(['error' => ['code' => $e->rpcCode, 'message' => $e->getMessage(), 'data' => $e->data]], 200);
+        } catch (Throwable $e) {
+            return response()->json(['error' => ['code' => -32000, 'message' => 'Solana RPC unavailable']], 503);
+        }
+    }
+
+    /** Broadcast a signed transaction for sign-only accounts (Privy): flovatar program / mpl-core only. */
+    public function send(Request $r)
+    {
+        $wire = base64_decode((string) $r->input('tx'), true);
+        if ($wire === false) {
+            return response()->json(['error' => 'bad transaction encoding'], 422);
+        }
+        try {
+            TxGuard::check($wire, [Addresses::program(), (string) config('solana_chain.mpl_core')]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['error' => 'refused: '.$e->getMessage()], 422);
+        }
+        try {
+            $sig = SolanaRpc::make()->call('sendTransaction', [base64_encode($wire), ['encoding' => 'base64', 'preflightCommitment' => 'confirmed', 'maxRetries' => 3]]);
+        } catch (RpcError $e) {
+            return response()->json(['error' => $e->getMessage(), 'data' => $e->data], 422);
+        } catch (Throwable $e) {
+            return response()->json(['error' => 'Solana RPC unavailable'], 503);
+        }
+
+        return response()->json(['signature' => $sig]);
+    }
+
+    /** Helius webhook (raw or enhanced): Authorization header = SOLANA_CHAIN_WEBHOOK_SECRET. */
+    public function webhook(Request $r)
+    {
+        $secret = (string) config('solana_chain.webhook_secret');
+        if ($secret === '') {
+            abort(404);
+        }
+        if (! hash_equals($secret, (string) $r->header('Authorization'))) {
+            return response()->json(['error' => 'unauthorized'], 401);
+        }
+        $payload = json_decode($r->getContent(), true);
+        if (! is_array($payload)) {
+            return response()->json(['error' => 'bad payload'], 422);
+        }
+        try {
+            $stats = Indexer::make()->webhook($payload);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['error' => 'not processed'], 500);
+        }
+
+        return response()->json(['ok' => true] + $stats);
+    }
+}

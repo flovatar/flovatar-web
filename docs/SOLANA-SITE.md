@@ -62,6 +62,62 @@ placement, noindex meta + header and their flags, Portal on `/` and `/portal`, `
 
 ## Not in F1
 
-Wallet button that says what it connects ("Connect Solana wallet"), first-visit banner, item/collection/showroom data
-from Solana (indexer, DAS), deep-link redirects between hosts, per-host canonical/sitemaps and static builds for the
-Solana host, Islands/FUB inside the v2 navigation.
+Wallet button that says what it connects ("Connect Solana wallet"), first-visit banner, deep-link redirects between
+hosts, per-host canonical/sitemaps and static builds for the Solana host, Islands/FUB inside the v2 navigation (track W1).
+
+## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)
+
+Off by default. With `SOLANA_SITE_DATA=true` (and `SOLANA_SITE_HOST` set) the Solana host serves these paths itself
+(`routes/solana-site.php`, registered by `App\Chain\Solana\SolSite::routes()` before the Flow routes, Solana host only;
+the Flow host keeps every Flow route and page, `tests/Feature/SolanaDataTest.php`):
+
+| Path (Solana host) | What |
+|---|---|
+| `/showroom`, `/showroom/flobot`, `/showroom/dust-collectible` | the whole collection (Luca Q4 a): Flow tables LEFT JOIN `sol_assets`, plus Solana-only items; badge **On Solana / On Flow** per card; chain filter all / solana / flow with counts; search (# or name), sort, pages. Plain GET links (no JS, cacheable). |
+| `/flovatars/{id}[/{addr}]`, `/flobots/{id}[/{addr}]`, `/components/{id}[/{addr}]` | item read live from its PDA `["asset", kind, id]`: art, worn Flobits per slot, traits, owner, explorer link. Not on Solana → "On Flow" card (Flow page + Portal). |
+| `/sol/image/flovatar/{id}.svg` | the Flovatar as it looks on Solana: Flow face (`flovatars.svg`) + the Flobits worn **on Solana**, Flow's layer order |
+| `/collection/{base58}` | a Solana wallet (DAS + raw reads), hosts with their slots; **"Still on Flow: N → Portal"** for `?flow=0x…` (remembered per browser). A `0x…`/name still reaches the Flow collection routes. |
+| `/my-collection` | connect → `/collection/{address}` |
+| `/sol/api/showroom`, `/sol/api/item/{kind}/{id}`, `/sol/api/wallet/{addr}` | JSON of the same reads (`?fresh=1` skips the 15 s cache) |
+| `POST /sol/api/rpc` | read-only RPC proxy (blockhash, simulate, statuses, accounts) — the keyed URL stays on the server |
+| `POST /sol/api/send` | broadcast for sign-only accounts (Privy): `App\Chain\Solana\TxGuard` = signed, ≤ 1,232 B, no ALT, only flovatar program / mpl-core / ComputeBudget |
+| `POST /sol/api/webhook` | Helius webhook (raw or enhanced); `Authorization` = `SOLANA_CHAIN_WEBHOOK_SECRET`, else 404 |
+
+**Env** (`config/solana_chain.php`): `SOLANA_SITE_DATA`, `SOLANA_CHAIN_CLUSTER` (devnet), `SOLANA_CHAIN_RPC_URL` **or**
+`SOLANA_CHAIN_HELIUS_KEY_FILE` (file holding a Helius URL/key: the key is read at runtime, the cluster's Helius host
+is used; never commit either), `SOLANA_CHAIN_FLOVATAR_PROGRAM` (devnet default = the **portal instance** `5x55…`, the
+one with the crossed assets and the typed-slot category map; `xKLZ…` on devnet has no category map, so equip there
+fails), `SOLANA_CHAIN_COLLECTIONS` (JSON, mainnet), `SOLANA_CHAIN_ART_HOST` (template/Flow art host; devnet crossings
+come from Flow testnet → `https://testnet.flovatar.com`; when set, template names from this DB are not shown because
+the ids differ), `SOLANA_CHAIN_WEBHOOK_SECRET`, `SOLANA_CHAIN_DAS` (force DAS on/off; default auto = Helius URL).
+
+**Read layer** `app/Chain/Solana/`: `SolanaRpc` (URL resolution, DAS flag), `Addresses` (PDAs: asset, equip, catmap;
+collection ↔ kind), `AssetData` (one shape from DAS or raw Core bytes; `eq:<flobit>` = template), `ChainReader`
+(collection / wallet / asset reads; DAS confirmed by raw accounts because DAS keeps burned assets), `CategoryMap`
+(on-chain map → slot, wear rules), `Reader` (item, wallet, still-on-Flow counts; every live read also upserts the
+index), `Showroom`, `Art`, `Indexer`, `TxGuard`, `SolSite`.
+
+**Indexer v1** (tables from `2026_12_07_200001_create_sol_chain_tables`, additive): `sol_assets` (address unique,
+`(kind, flow_id)` unique = the flow_id ↔ mint map, owner, holder wallet|equip|listing, equip_host, attrs, burnt),
+`sol_equips` (host, slot, Flobit, template), `sol_listings` (F5), `sol_events` (signature, type, asset). Feed:
+`php artisan sol:backfill [--kind=] [--listings]` (idempotent; run after deploy and on a schedule) + the webhook
+(touched accounts re-read from chain; mints and burns included) + self-healing writes from item reads.
+Helius webhook to create (owner step, paid plan): type raw (or enhanced), account addresses = the flovatar program,
+the 5 collections and TCMP, URL `https://<solana host>/sol/api/webhook`, authHeader = `SOLANA_CHAIN_WEBHOOK_SECRET`.
+
+**Owner tools (F4)** `resources/js/sol-site/` (bundle `js/sol-site.js` + `css/sol-site.css`): on an item page the
+connected owner gets, per slot, **Equip / Change (swap) / Remove**, a visual Flobit picker (only the Flobits whose
+template fits that slot and series, from the on-chain map; others greyed with the reason) and a two-step **Gift**.
+Transactions: `equip_host` / `unequip_host` (swap = `prev_flobit`, Flow's `setX` semantics) and mpl-core `TransferV1`;
+one instruction + compute limit, v0 **without lookup table**, owner pays; simulated through `/sol/api/rpc` first;
+program errors shown as sentences. Sizes: equip/unequip 569 B, swap 601 B, gift 316 B.
+Wallet: `window.FlovatarWallet` (track W1) `{connect, disconnect, address, signMessage, signAndSend(tx) → signature}`
++ window event `flovatar-wallet:change {address}`; until W1 lands `wallet.mjs` installs a stand-in over the injected
+Phantom / Solflare / Backpack providers (no Privy). For Privy accounts W1's `signAndSend` should sign and POST
+`{tx: base64}` to `/sol/api/send`.
+
+Tests: `php artisan test --filter=SolanaDataTest` (routing per host + flag, Flow host unchanged, PDAs + category map,
+showroom union/filter/search/sort, live item + index healing + Solana art, collection + still-on-Flow + wallet API,
+backfill + webhook with the real swap transaction, TxGuard + send/rpc), `node --test tests/js/sol-site.test.mjs`
+(builders byte-for-byte equal to the devnet transactions the page produced). Fixture: real devnet bytes
+`tests/Fixtures/sol-site-devnet.json` (public chain data).
