@@ -30,9 +30,34 @@ class SolanaPointers
         return Chain::solanaUrl().'/'.ltrim($path, '/');
     }
 
+    /** "Visit the Portal": flovatar.com/portal while that page is on (PORTAL_PAGE_MODE), else the Portal itself. */
     public static function portalUrl(): string
     {
-        return Chain::portalUrl();
+        return PortalPage::url();
+    }
+
+    /**
+     * "Visit the Portal" links on Flow-host pages (home hero + Portal card, /dust): the Flow host's own /portal page once
+     * it exists and is switched on (config portal_page.mode not 'off', route portal.page), else the Solana site's Portal.
+     */
+    public static function portalHref(): string
+    {
+        return PortalPage::url();
+    }
+
+    /**
+     * Sign-up / passkey entry points of the Flow site (nav "Sign up", home card, /passkey): with the pointers on they go
+     * to the Solana site's account (email + Face ID / passkey, no wallet needed). `?signup=1` opens its sign-in panel.
+     */
+    public static function signupUrl(): string
+    {
+        return self::url('/').'?signup=1';
+    }
+
+    /** GET /passkey answers with a redirect to signupUrl() (no stealth 404 for it). */
+    public static function passkeyRedirect(Request $request): bool
+    {
+        return $request->isMethod('GET') && $request->is('passkey') && self::enabled($request);
     }
 
     /** Chain pill in the navigation: the Solana site's own rule (Chain::showPill) or the pointers. */

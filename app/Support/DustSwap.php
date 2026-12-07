@@ -59,7 +59,6 @@ class DustSwap
             'lowLiquidityFlow' => (float) ($c['lowLiquidityFlow'] ?? 1000),
             'deadlineSeconds' => (int) ($c['deadlineSeconds'] ?? 300),
             'passkeyBuy' => self::passkeyBuyAllowed(),
-            'dustMarket' => DustMarket::enabled(),
         ];
     }
 

@@ -115,7 +115,7 @@ class PackRewindTest extends TestCase
     public function test_passkey_allowlist_has_rewind_templates_only_when_active(): void
     {
         $allow = TemplateRegistry::defaultAllow();
-        foreach (['rewind-buy-flow', 'rewind-buy-dust-with-flow', 'rewind-sv-buy-flow', 'rewind-sv-open'] as $id) {
+        foreach (['rewind-buy-flow', 'rewind-sv-buy-flow', 'rewind-sv-open'] as $id) {
             $this->assertArrayHasKey($id, $allow);
         }
         $manifest = TemplateRegistry::loadManifest();

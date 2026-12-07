@@ -332,6 +332,12 @@ Alpine.data('passkeyAuth', () => ({
 
     // detail.step === 'passkey' opens the Email + passkey form directly (v2 nav "Sign up"); default = the chooser
     openSignin(detail) {
+        // SOLANA_POINTERS: new accounts (email + Face ID / passkey) are made on the Solana side
+        const solanaSignup = window.PASSKEY_LOGIN && window.PASSKEY_LOGIN.solanaSignup;
+        if (solanaSignup && detail && detail.step === 'passkey') {
+            window.location.href = solanaSignup;
+            return;
+        }
         this.step = (detail && detail.step === 'passkey') ? 'passkey' : 'choice';
         this.error = '';
         this.emailError = '';
@@ -490,7 +496,7 @@ Alpine.data('passkeyAuth', () => ({
             } else if (out.email_verified === false) {
                 // accounts created before email codes existed: nudge once per sign-in (the panel shows the form on top)
                 await this.openAccount();
-                this.info = 'One quick thing: confirm your email with a 6-digit code (form above). It keeps your account recoverable and unlocks ĐUST quests.';
+                this.info = 'One quick thing: confirm your email with a 6-digit code (form above). It keeps your account recoverable.';
             }
         });
     },

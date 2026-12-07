@@ -190,9 +190,37 @@
                     <div class="txt-col">
                         <strong class="block-title">On the market</strong>
                         <h2>Fully Tradable</h2>
+@if(\App\Support\SolanaPointers::enabled())
+                        <p>Today ĐUST trades against FLOW on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>. When the Portal opens, ĐUST crosses to Solana with the rest of the ecosystem.</p>
+@else
                         <p>ĐUST is tradable against FLOW through a liquidity pool on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>.</p>
+@endif
                     </div>
                 </div>
+@if(\App\Support\SolanaPointers::enabled())
+                <div class="row" id="dust-solana" data-portal="dust">
+                    <div class="img-col">
+                        <div class="img">
+                            <div class="bg">
+                                <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
+                            </div>
+                            <div class="wrap">
+                                <div class="tokens">
+                                    <div class="token dust">
+                                        <img src="/images/token-dust.png" width="220" alt="">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="txt-col">
+                        <strong class="block-title">Next stop</strong>
+                        <h2>ĐUST moves to Solana</h2>
+                        <p>ĐUST will be migrated to Solana. Once the Portal is live, the Flovatar ecosystem lives there: your Flovatars, your Flobits and your ĐUST.</p>
+                        <a href="{{ \App\Support\SolanaPointers::portalHref() }}" class="btn-pink">Visit the Portal</a>
+                    </div>
+                </div>
+@endif
 
                 <div class="illustration planet">
                     <img src="/images/planet-ring.png" width="127" alt="">

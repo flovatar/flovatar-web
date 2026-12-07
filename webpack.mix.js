@@ -52,6 +52,10 @@ mix.js('resources/js/home-v2/index.js', 'js/home-v2.js');
 // Site v2 transaction loader "The Transtator" (toast + overlay): own bundle, loaded only by partials/v2/tx-loader.blade.php.
 mix.js('resources/js/tx-loader/index.js', 'js/tx-loader.js');
 
+// flovatar.com/portal (PORTAL_PAGE_MODE): own stylesheet + script (WebGL porthole + notify form), linked only by portal-page.blade.php.
+mix.js('resources/js/portal-page.js', 'js/portal-page.js');
+mix.sass('resources/scss/portal-page.scss', 'css/');
+
 mix.js('resources/js/app.js', 'js/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
@@ -62,7 +66,7 @@ mix.js('resources/js/standalone/pfp-tool.js', 'fx/j.js');
 mix.js('resources/js/standalone/admin-entry.js', 'fx/a.js');
 
 // Per-feature stylesheets for the lazy bundles (moved out of public/ by bin/fx-assets.mjs)
-['p', 'm', 'q', 't', 'i', 'u', 'r'].forEach((code) => mix.sass(`resources/scss/fx/${code}.scss`, 'fx/'));
+['p', 'i', 'u', 'r'].forEach((code) => mix.sass(`resources/scss/fx/${code}.scss`, 'fx/'));
     // .postCss('resources/css/app.css', 'public/css', [
     //     require('postcss-import'),
     //     require('tailwindcss')('./tailwind.config.js'),

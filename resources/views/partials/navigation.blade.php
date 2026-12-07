@@ -9,9 +9,6 @@
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile">
                     <button @click.prevent.stop="{!! \App\Support\PasskeyLogin::connectAction() !!}" class="btn"><span class="inner">{{ \App\Support\PasskeyLogin::enabled() ? 'Sign in' : 'Connect Wallet' }}</span></button>
                 </li>
-                <!--
-                <li class="{{request()->routeIs('getstarted') ? 'active ' : ''}}"><a href="{{ route('getstarted') }}">Get Started</a></li>
-                -->
                 <li class="{{request()->routeIs('builder') ? 'active ' : ''}}" id="nav-builder">
                     <a href="{{ route('builder') }}">Builder</a>
                     <div class="sub-menu menu-drop" id="sub-nav-builder">
@@ -35,6 +32,9 @@
                         </ul>
                     </div>
                 </li>
+@endif
+@if(\App\Support\PortalPage::enabled())
+                <li class="{{ request()->routeIs('portal.page') ? 'active ' : '' }}" id="nav-portal" data-portal-page="nav"><a href="{{ route('portal.page') }}">The Portal</a></li>
 @endif
                 <li class="{{request()->routeIs('showroom') ? 'active ' : ''}}" id="nav-showroom">
                     <a href="{{ route('showroom') }}">Showroom</a>
@@ -95,9 +95,6 @@
                         <li class="{{request()->routeIs('transactions') ? 'active ' : ''}}"><a x-bind:href="'/transactions/'+address()">My Transactions</a></li>
 @if(\App\Support\PasskeyLogin::enabled())
                         <li x-show="user && user.authType == 'passkey'"><a href="#" @click.prevent.stop="$dispatch('open-passkey-account')">Passkey account &amp; devices</a></li>
-@endif
-@if(\App\Support\DustQuests::enabled())
-                        <li x-show="user && user.authType == 'passkey'" class="{{ request()->routeIs('quests.page') ? 'active ' : '' }}"><a href="/quests" data-quests="nav">ĐUST Quests</a></li>
 @endif
                         @if(config('flovatar.isTest'))
                             <li><a href="https://testnet-faucet.onflow.org/fund-account" target="_blank" data-modal >Top up wallet</a></li>

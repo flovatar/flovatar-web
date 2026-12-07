@@ -5,14 +5,13 @@
 @php
     $hvOn = [
         'passkey' => \App\Support\PasskeyLogin::enabled(),
-        'market' => \App\Support\DustMarket::enabled(),
-        'quests' => \App\Support\DustQuests::enabled(),
+        'solana' => \App\Support\SolanaPointers::enabled(),
         'rewind' => \App\Support\PackRewind::enabled(),
         'islands' => \App\Support\Islands::enabled(),
         'fub' => \App\Support\Fub::enabled(),
-        'terrakit' => \App\Support\TerrakitCheck::enabled(),
     ];
-    $hvTestnet = (string) config('services.flow.network') === 'testnet';
+    // section numbers in page order, no gaps: the Portal section is there only with SOLANA_POINTERS
+    $hvNum = $hvOn['solana'] ? ['portal' => '01', 'wall' => '02', 'series' => '03'] : ['wall' => '01', 'series' => '02'];
     $hvSubmit = (string) config('site_v2.fotw_submit_url');
     $hvFirst = $lineup ? $picks[$lineup[0]] : null;
     try {
@@ -25,12 +24,11 @@
     <div class="hv" id="hv">
         @include('partials.v2.home-icons')
         @include('partials.v2.home-hero')
-        @include('partials.v2.home-live')
+        @if($hvOn['solana'])
+            @include('partials.v2.home-portal-story')
+        @endif
         @include('partials.v2.home-wall')
         @include('partials.v2.home-series')
-        @if($hvOn['terrakit'])
-            @include('partials.v2.home-terrakit')
-        @endif
         @include('partials.v2.home-outro')
         <script type="application/json" id="hv-data">@json(['items' => $picks, 'rail' => $lineup])</script>
     </div>
