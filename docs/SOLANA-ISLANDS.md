@@ -1,9 +1,10 @@
 # Asteroid Islands on Solana: `/islands` on the Solana host
 
 Holders bring Flovatars and TerraKits (land vouchers, minted as Flobits) to Solana through the Portal. On
-`solana.flovatar.com/islands` they then:
+`solana.flovatar.com` they then:
 
-- **terraform** an island: burn 1 TerraKit, or fuse 5 of the same rarity into the next tier, and get Asteroid `K313/####`
+- **terraform** an island at **`/builder/asteroid`** (the Islands builder v2, see [Builder](#builder-builderasteroid)): burn 1
+  TerraKit, or fuse 5 of the same rarity into the next tier, and get Asteroid `K313/####`
 - set **sky / effect / display / name**
 - place or remove **residents**: their own Flovatars, in premium slots and on the display screen
 
@@ -47,6 +48,41 @@ Off by default. Without `SOLANA_ISLANDS=true`, no route, markup or script of the
 - **Demo mode `?mock=1`** (like the Portal) signs and sends nothing. It gives you:
   - a demo Solana account (any email, any code; `000000` = wrong code; `?passkey=1` shows the optional Face ID parts)
   - 12 demo TerraKits and 3 demo Flovatars, with the real program config and the real template art
+
+## Builder (`/builder/asteroid`)
+
+Luca, 7 Dec 2026: the asteroid builder of the Solana site is the Flow testnet's **Islands builder v2** (Sportvatar-style:
+category column with icons, info card, thumbnail grid, big animated preview with rarity + burn badge, Randomize / Save
+PNG with the UNMINTED stamp / Terraform, review dialog with the burn confirmation, "Congratulations" → island page;
+phones = the Sportvatar mobile layout). It lives on Solana only; the old `/islands/terraform` page is gone.
+
+- **Routes** (`routes/solana-islands.php`, islands host only): `/builder/asteroid` → `SolanaIslandsController::builder`,
+  registered only when the islands host IS the Solana site host (`SOLANA_SITE_HOST`), because the page uses the site
+  layout (v2 navigation, chain pill, `window.FlovatarWallet`). `/islands/terraform` and `/islands/build` answer **302**
+  to `/builder/asteroid` (to `/islands` on an islands-only host). The Flow host keeps its own `/builder/asteroid`.
+  `Chain::servedOnSolana()` takes `builder/asteroid` off the Flow-only list (`solana_site.flow_only` `builder/*`) on the
+  Solana host while the islands are served there; it is also in the Solana sitemap.
+- **One builder, two chains.** Markup `resources/views/islands/partials/builder.blade.php` (shared with the Flow
+  host's `/islands/build`, whose output is byte-identical; chain-specific lines are column-0 `@if($isbSol)` blocks).
+  Component `resources/js/islands/builder.mjs` (`islandsBuilder(chain)`), with an adapter per chain:
+  - Flow: `resources/js/app/islands.js` (FCL scripts, Cadence transactions; fx bundle `i`)
+  - Solana: `resources/js/sol-asteroid/chain.mjs` (bundle `js/sol-asteroid.js` + `css/sol-asteroid.css` = the same
+    `layouts/_islands-builder.scss`), pushed into the layout's `head-scripts` so it registers `solAsteroidBuilder`
+    before app.js starts Alpine. **No FCL** in it.
+- **Solana adapter:** wallet = the site wallet (Connect opens the site picker); TerraKits = `GET /islands/api/wallet/{address}`
+  (`terrakits`, shown as "TerraKit #<flow id>", the asset is what burns; art = the voucher's Flow template image,
+  `SOLANA_CHAIN_ART_HOST` or this site); unopened TerraKit packs open in place only where the Solana pack pages are
+  served (`sol.api.packs` + `sol.api.pack-open`, same `open_pack` path as `/pack`); review = `simulateTransaction` of the
+  real terraform transaction through `/islands/api/rpc` ("The islands program accepts this scene"); terraform = the
+  program client's `terraformIx` (plain v0, no lookup table), signed with `FlovatarWallet.signTransaction`, relayed by
+  `/islands/api/send` (TxGuard), confirmed through the server RPC, then the serial is read back from
+  `/islands/api/islands` (island address = PDA of the first TerraKit) → `/islands/{serial}?new=1`. Paused program or a
+  wallet on another cluster → disabled CTA with the reason. Cost line: "network fee + storage (about 0.005 SOL)".
+- **No size figures for users:** the size meter is never rendered on the Solana host (even with
+  `ISLANDS_SHOW_SIZE_METER`), over-budget errors use the same "This combination can't be terraformed" text.
+- Devnet end-to-end (7 Dec 2026, local server, QA wallet `F2XD…t3Ht`): common TerraKit #72103 → **K313/0004** (island #4),
+  tx `CmHzzf8QK43dq3oKUuMseLDrt2WkqpfYYVbfFRLPtHgdqQHEB9HsFY2VjofSjBvuiahRv5LvJG3HpujnXVfk6HN`; the wallet-refusal path
+  shows "You cancelled the transaction in your wallet.".
 
 ## Integrator: deploy to solana.flovatar.com
 
@@ -103,7 +139,7 @@ transaction. It also documents the scripts:
 | What | Command |
 |---|---|
 | PHP | `php artisan test --filter='SolanaIslands'` |
-| JS | `node --test tests/js/sol-islands.test.mjs` |
+| JS | `node --test tests/js/sol-islands.test.mjs tests/js/islands-builder.test.mjs` |
 | E2E | `~/flovatar-kb/testnet/sol-islands-web/` (outside the repo: they use a devnet test keypair) |
 
 - **PHP** has two test files:
