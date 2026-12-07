@@ -8,7 +8,10 @@
  *   await w.connect()            → address (base58) | throws
  *   w.address                    → string | null   (property or function, both handled by addressOf())
  *   await w.signAndSend(tx)      → signature (base58) | {signature}   tx = an unsigned VersionedTransaction, payer = owner
- *   events: window 'flovatar-wallet:change' {detail: {address}} on connect / disconnect / account switch
+ *   events: window 'sol-wallet-change' (W1: detail = snapshot {address, signedIn, …}); the stand-in also fires
+ *           'flovatar-wallet:change' {detail: {address}}
+ * W1 (feature/solana-site-w1, public/js/sol-wallet.js) loads before app.js on the Solana host, so on a full build the
+ * stand-in is never installed; it remains for pages/tests without W1's script.
  */
 const PROVIDERS = [
     ['Phantom', () => (window.phantom && window.phantom.solana && window.phantom.solana.isPhantom ? window.phantom.solana : null)],
@@ -32,6 +35,7 @@ export function signatureOf(out) {
 
 function emit(address) {
     window.dispatchEvent(new CustomEvent('flovatar-wallet:change', {detail: {address}}));
+    window.dispatchEvent(new CustomEvent('sol-wallet-change', {detail: {address, signedIn: false}}));
 }
 
 export function createStandIn() {

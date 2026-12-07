@@ -112,9 +112,10 @@ Transactions: `equip_host` / `unequip_host` (swap = `prev_flobit`, Flow's `setX`
 one instruction + compute limit, v0 **without lookup table**, owner pays; simulated through `/sol/api/rpc` first;
 program errors shown as sentences. Sizes: equip/unequip 569 B, swap 601 B, gift 316 B.
 Wallet: `window.FlovatarWallet` (track W1) `{connect, disconnect, address, signMessage, signAndSend(tx) → signature}`
-+ window event `flovatar-wallet:change {address}`; until W1 lands `wallet.mjs` installs a stand-in over the injected
-Phantom / Solflare / Backpack providers (no Privy). For Privy accounts W1's `signAndSend` should sign and POST
-`{tx: base64}` to `/sol/api/send`.
++ window event `sol-wallet-change` (W1 landed in `feature/solana-site-w1`: `public/js/sol-wallet.js`, loaded before
+app.js, `signAndSend` signs, broadcasts and waits for confirmation); without W1's script `wallet.mjs` installs a
+stand-in over the injected Phantom / Solflare / Backpack providers (no Privy). For Privy accounts the relay
+`/sol/api/send` (TxGuard) is available.
 
 Tests: `php artisan test --filter=SolanaDataTest` (routing per host + flag, Flow host unchanged, PDAs + category map,
 showroom union/filter/search/sort, live item + index healing + Solana art, collection + still-on-Flow + wallet API,

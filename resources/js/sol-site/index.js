@@ -67,6 +67,9 @@ async function run(instructions, units, say) {
     throw new Error('Not confirmed yet. Check the explorer and reload in a minute.');
 }
 
+/** W1's wallet fires `sol-wallet-change` (detail = snapshot); the stand-in fires `flovatar-wallet:change`. */
+const onWalletChange = (cb) => { window.addEventListener('sol-wallet-change', cb); window.addEventListener('flovatar-wallet:change', cb); };
+
 const explorer = (type, id) => String(cfg.explorer || '').replace('{type}', type).replace('{id}', id);
 
 // ------------------------------------------------------------------------------------------------ item page
@@ -211,7 +214,7 @@ function itemPage(root) {
     }
 
     resolveHostOwner().then(refresh);
-    window.addEventListener('flovatar-wallet:change', refresh);
+    onWalletChange(refresh);
 }
 
 // ------------------------------------------------------------------------------------------------ collection pages
@@ -239,7 +242,7 @@ function myCollectionPage(root) {
     };
     const now = addressOf(wallet());
     if (now) { go(now); return; }
-    window.addEventListener('flovatar-wallet:change', (e) => { if (e.detail && e.detail.address) { go(e.detail.address); } });
+    onWalletChange(() => { const a = addressOf(wallet()); if (a) { go(a); } });
     if (msg) { msg.textContent = ''; }
 }
 
