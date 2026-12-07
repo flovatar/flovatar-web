@@ -25,9 +25,16 @@ class SiteV2
     /** Class added to <body> by every layout while v2 is active for the request. */
     public const BODY_CLASS = 'site-v2';
 
-    /** Is the v2 look rendered for this request? (Blade/controllers; marks a stealth render private.) */
+    /**
+     * Is the v2 look rendered for this request? (Blade/controllers; marks a stealth render private.)
+     * The Solana host (App\Support\Chain, SOLANA_SITE_V2) always gets it, whatever SITE_V2_MODE says.
+     */
     public static function active(?Request $request = null): bool
     {
+        if (Chain::forcesSiteV2($request)) {
+            return true;
+        }
+
         return Stealth::visible(self::FEATURE, $request);
     }
 
@@ -40,6 +47,7 @@ class SiteV2
     /**
      * ' site-v2' (leading space) while active, '' otherwise: appended to the layout's body class attribute.
      * The homepage also gets 'v2-nav-flow' (before 'site-v2'): its hero starts below the navigation bar instead of under it.
+     * The Solana host also gets 'chain-solana' (after 'site-v2'): the per-chain accent token --v2-chain.
      */
     public static function bodyClass(?Request $request = null): string
     {
@@ -48,7 +56,7 @@ class SiteV2
         }
         $request ??= request();
 
-        return ($request->routeIs('home') ? ' v2-nav-flow' : '').' '.self::BODY_CLASS;
+        return ($request->routeIs('home') ? ' v2-nav-flow' : '').' '.self::BODY_CLASS.(Chain::isSolana($request) ? ' chain-solana' : '');
     }
 
     /**

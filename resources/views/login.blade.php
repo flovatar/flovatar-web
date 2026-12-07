@@ -16,6 +16,9 @@
     <meta name="theme-color" content="#5f3faf">
 
     <meta name="description" content="Flovatar is a next generation PFP crypto project where people can become creator and choose any combination they like." />
+@if(\App\Support\Chain::noindex())
+    <meta name="robots" content="noindex, nofollow">
+@endif
     <link rel="canonical" href="https://flovatar.com/" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />

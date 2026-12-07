@@ -16,6 +16,10 @@
     <meta name="theme-color" content="#5f3faf">
 
     <meta name="description" content="Flovatar is a next generation NFT creativity platform where people can become creator and make their characters with any combination they like." />
+@if(\App\Support\Chain::noindex())
+    {{-- Solana host while it is reserved (SOLANA_SITE_NOINDEX, App\Support\Chain) --}}
+    <meta name="robots" content="noindex, nofollow">
+@endif
     @if(\App\Support\Headless::building())
     @if((\App\Support\Headless::context()['page'] ?? null) !== '404')
     <link rel="canonical" href="{{ \App\Support\Headless::canonicalUrl() }}" />
