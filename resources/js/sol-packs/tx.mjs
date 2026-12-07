@@ -12,7 +12,8 @@
  *   buyer (s,w), config, builders, sale (w) ["psale", id u32 LE], pack asset (w), pack collection (w), treasury (w)
  *   = config.treasury, dust mint (w), buyer ĐUST ATA (w; ĐUST sales only, else the program id = None), instructions
  *   sysvar, Token-2022, mpl-core, system. The program refuses when the price is above max_price (the page sends the
- *   price it showed, so a raised price never charges more than what the buyer saw).
+ *   price it showed, so a raised price never charges more than what the buyer saw). Reserved sales (sale.signer set):
+ *   an Ed25519 verify ix by that key over the reservation message goes first (packReservationMessage).
  */
 export const OPEN_PACK_DISCRIMINATOR = [75, 203, 144, 65, 63, 253, 103, 85];
 export const BUY_PACK_DISCRIMINATOR = [151, 46, 141, 93, 174, 5, 49, 173];
@@ -73,6 +74,34 @@ export function openPackData(packId, items, salt) {
 
 export function buyPackData(saleId, packId, maxPrice, expiry = 0) {
     return concat([Uint8Array.from(BUY_PACK_DISCRIMINATOR), u32le(saleId), u64le(packId), u64le(maxPrice), i64le(expiry)]);
+}
+
+export const PACK_DOMAIN = 'FLVPACK1';
+export const ED25519_PROGRAM = 'Ed25519SigVerify111111111111111111111111111';
+
+/**
+ * Pack reservation message (BUILDERS.md `buy_pack`; review L-5): "FLVPACK1" ‖ program ‖ sale_id u32 LE ‖ pack_id u64 LE
+ * ‖ buyer ‖ expiry i64 LE (92 B, spec v1/v1.1) ‖ sale epoch u32 LE (96 B, spec v1.2: bumped by every set_pack_sale /
+ * withdraw, so a reservation dies when the sale changes). `epoch` null = the v1 layout (sale account without epoch).
+ */
+export function packReservationMessage(web3, {program, saleId, packId, buyer, expiry, epoch = null}) {
+    const parts = [enc(PACK_DOMAIN), new web3.PublicKey(program).toBytes(), u32le(saleId), u64le(packId), new web3.PublicKey(buyer).toBytes(), i64le(expiry)];
+    if (epoch !== null && epoch !== undefined) { parts.push(u32le(epoch)); }
+    return concat(parts);
+}
+
+/**
+ * Native Ed25519 verify instruction with everything inline (offsets' instruction indexes = 0xFFFF, the only form the
+ * program accepts: leaf.rs verify_ed25519_ix). Layout: count 1, pad, 7×u16 offsets, pubkey @16, signature @48, msg @112.
+ */
+export function ed25519Instruction(web3, {publicKey, signature, message}) {
+    const pk = new web3.PublicKey(publicKey).toBytes();
+    if (signature.length !== 64) { throw new Error('An ed25519 signature is 64 bytes.'); }
+    const head = new Uint8Array(16);
+    const dv = new DataView(head.buffer);
+    head[0] = 1;
+    [48, 0xffff, 16, 0xffff, 112, message.length, 0xffff].forEach((v, i) => dv.setUint16(2 + i * 2, v, true));
+    return new web3.TransactionInstruction({programId: new web3.PublicKey(ED25519_PROGRAM), keys: [], data: concat([head, pk, signature, message])});
 }
 
 function pdaFn(web3, program) {
@@ -153,9 +182,12 @@ export function buyPackAccounts(web3, {program, saleId, packId, buyer, dustMint}
 
 /**
  * Unsigned buy_pack transaction. `price` = what the page showed (lamports for a SOL sale, ĐUST base units for a ĐUST
- * sale) and is sent as max_price; `dust` = true for a ĐUST sale (adds the buyer's ĐUST account).
+ * sale) and is sent as max_price; `dust` = true for a ĐUST sale (adds the buyer's ĐUST account). Reserved sales:
+ * `reservation` = {signer, signature (64 B), epoch} from the site's /sol/api/pack-reserve and `expiry` = its expiry; the
+ * message is rebuilt HERE from the transaction's own fields (never taken from the server), and the Ed25519 verify
+ * instruction goes before buy_pack.
  */
-export function buildBuyPackTx(web3, {program, buyer, saleId, packId, price, dust, treasury, dustMint, blockhash, expiry = 0}) {
+export function buildBuyPackTx(web3, {program, buyer, saleId, packId, price, dust, treasury, dustMint, blockhash, expiry = 0, reservation = null}) {
     const {PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction, ComputeBudgetProgram} = web3;
     if (BigInt(price) <= 0n) { throw new Error('This sale has no price.'); }
     const a = buyPackAccounts(web3, {program, saleId, packId, buyer, dustMint});
@@ -180,10 +212,16 @@ export function buildBuyPackTx(web3, {program, buyer, saleId, packId, price, dus
         ],
         data: buyPackData(saleId, packId, price, expiry),
     });
+    const ixs = [ComputeBudgetProgram.setComputeUnitLimit({units: BUY_CU_LIMIT})];
+    if (reservation) {
+        const message = packReservationMessage(web3, {program, saleId, packId, buyer, expiry, epoch: reservation.epoch});
+        ixs.push(ed25519Instruction(web3, {publicKey: reservation.signer, signature: reservation.signature, message}));
+    }
+    ixs.push(ix);
     const msg = new TransactionMessage({
         payerKey: buyerKey,
         recentBlockhash: blockhash,
-        instructions: [ComputeBudgetProgram.setComputeUnitLimit({units: BUY_CU_LIMIT}), ix],
+        instructions: ixs,
     }).compileToV0Message([]);
     return new VersionedTransaction(msg);
 }

@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign as edSign, verify as edVerify} from 'node:crypto';
 import * as web3 from '@solana/web3.js';
 import {buildBuyPackTx, buildOpenPackTx, buyPackAccounts, buyPackData, openPackAccounts, openPackComputeUnitLimit, openPackData, packCommitmentPreimage,
+    packReservationMessage, ED25519_PROGRAM,
     hexBytes, u32le, OPEN_PACK_DISCRIMINATOR, BUY_PACK_DISCRIMINATOR, MPL_CORE, TOKEN_2022, SYSVAR_INSTRUCTIONS, SYSTEM} from '../../resources/js/sol-packs/tx.mjs';
 
 const PORTAL = '5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K';
@@ -98,6 +99,45 @@ test('buy_pack data + tx: SOL sale (buyer_ata = None → program id), ĐUST sale
     const dix = dust.message.compiledInstructions[1];
     assert.equal(dk[dix.accountKeyIndexes[8]], buyPackAccounts(web3, {program: BUILDERS, saleId: 2, packId: '7', buyer: OWNER, dustMint: mint}).buyerAta.toBase58());
     assert.throws(() => buildBuyPackTx(web3, {program: BUILDERS, buyer: OWNER, saleId: 1, packId: '1', price: '0', dust: false, treasury, dustMint: mint, blockhash: BLOCKHASH}), /no price/);
+});
+
+test('reservation message: shared vector with PackReservation (PHP), 92 B v1 / 96 B v1.2 with the sale epoch', () => {
+    const base = {program: BUILDERS, saleId: 1, packId: '11349904', buyer: OWNER, expiry: 1765000000};
+    const m1 = packReservationMessage(web3, base);
+    const m2 = packReservationMessage(web3, {...base, epoch: 7});
+    assert.equal(m1.length, 92);
+    assert.equal(m2.length, 96);
+    assert.equal(sha(m1).toString('hex'), '51878fcdb4425d29b4546adbc3543644f9c73e9fa536bf99d38920b2e21847fa');
+    assert.equal(sha(m2).toString('hex'), 'b921a5af1098546aced34ac2337041646ae334986edb887d75ec205cf6acf1fc');
+});
+
+test('reserved buy_pack tx: [CU, Ed25519 verify (inline, indexes 0xFFFF), buy_pack(expiry)], signature checks out', () => {
+    const {publicKey, privateKey} = generateKeyPairSync('ed25519');
+    const signer = new web3.PublicKey(Buffer.from(publicKey.export({format: 'jwk'}).x, 'base64url')).toBase58();
+    const expiry = 1765000300;
+    const msg = packReservationMessage(web3, {program: BUILDERS, saleId: 1, packId: '11349904', buyer: OWNER, expiry, epoch: 7});
+    const signature = new Uint8Array(edSign(null, Buffer.from(msg), privateKey));
+    const tx = buildBuyPackTx(web3, {program: BUILDERS, buyer: OWNER, saleId: 1, packId: '11349904', price: '10000000', dust: true,
+        treasury: '6zHRCyEgNKJBkAHkniFz5kzyGDQqCdnGkbedyYhNwk66', dustMint: 'GmPfRKzZQXXvuTk8jPDac2fbx3Z4qGiDAzSCqzdUTPJL', blockhash: BLOCKHASH,
+        expiry, reservation: {signer, signature, epoch: 7}});
+    const m = tx.message;
+    const keys = m.staticAccountKeys.map((k) => k.toBase58());
+    assert.equal(m.compiledInstructions.length, 3);
+    const [, ed, buy] = m.compiledInstructions;
+    assert.equal(keys[ed.programIdIndex], ED25519_PROGRAM);
+    assert.equal(ed.accountKeyIndexes.length, 0);
+    const d = Buffer.from(ed.data);
+    assert.equal(d[0], 1);
+    const u16 = (o) => d.readUInt16LE(o);
+    assert.deepEqual([u16(2), u16(4), u16(6), u16(8), u16(10), u16(12), u16(14)], [48, 0xffff, 16, 0xffff, 112, 96, 0xffff]);
+    assert.equal(new web3.PublicKey(d.subarray(16, 48)).toBase58(), signer);
+    assert.deepEqual(new Uint8Array(d.subarray(112)), msg, 'the message is rebuilt from the tx fields');
+    assert.ok(edVerify(null, d.subarray(112), publicKey, d.subarray(48, 112)));
+    assert.equal(keys[buy.programIdIndex], BUILDERS);
+    assert.equal(Buffer.from(buy.data).readBigInt64LE(28), BigInt(expiry), 'buy_pack expiry = the reservation expiry');
+    assert.ok(tx.serialize().length <= 1232, 'fits (P1 measured 844 B for ĐUST + reservation)');
+    assert.throws(() => buildBuyPackTx(web3, {program: BUILDERS, buyer: OWNER, saleId: 1, packId: '1', price: '1', dust: false, treasury: OWNER,
+        dustMint: OWNER, blockhash: BLOCKHASH, expiry, reservation: {signer, signature: new Uint8Array(10), epoch: 7}}), /64 bytes/);
 });
 
 test('IDL check (when the private repo is on this machine): open_pack + buy_pack accounts, args, discriminators', (t) => {

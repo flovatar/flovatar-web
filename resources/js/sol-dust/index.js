@@ -35,6 +35,7 @@ function solDust() {
         data: null,
         busy: '',
         done: {},
+        paid: {},
         claimOn: !!BOOT.claim && !!BOOT.program,
         init() {
             const w = window.FlovatarWallet;
@@ -77,11 +78,31 @@ function solDust() {
                 const tx = buildClaimTx(w3, {program, flovatarId: f.flow_id, owner: this.address, payer: this.address, dustMint, blockhash: bh.value.blockhash});
                 const sig = await window.FlovatarWallet.signAndSend(tx);
                 this.done = {...this.done, [f.flow_id]: sig};
+                this.paidNote(f, sig);
                 setTimeout(() => this.load(), 2500);
             } catch (e) {
-                this.error = /reject|cancel/i.test(String(e && e.message)) ? 'You cancelled in your wallet. Nothing was sent.' : ((e && e.message) || String(e));
+                const m = (e && e.message) || String(e);
+                this.error = /reject|cancel/i.test(m) ? 'You cancelled in your wallet. Nothing was sent.'
+                    : (/DripCapReached/.test(m) ? 'Today\'s ĐUST drip cap is used up. Try again tomorrow; nothing was charged.'
+                        : (/NothingToClaim/.test(m) ? 'Nothing to claim yet: the drip pays once more than a day has passed.' : m));
             } finally {
                 this.busy = '';
+            }
+        },
+        /** Spec v1.2: a claim bigger than what's left of the day's cap pays the whole days that fit. Say how many. */
+        async paidNote(f, sig) {
+            const want = Number(f.drip && f.drip.days) || 0;
+            for (let i = 0; i < 4; i++) {
+                try {
+                    const res = await fetch('/sol/api/drip-claimed/' + encodeURIComponent(sig), {headers: {Accept: 'application/json'}, credentials: 'same-origin'});
+                    const d = res.ok ? await res.json() : {events: []};
+                    const ev = (d.events || []).find((e) => String(e.flow_id) === String(f.flow_id));
+                    if (ev) {
+                        this.paid = {...this.paid, [f.flow_id]: ev.days < want ? 'Paid ' + ev.days + ' of ' + want + ' days (today\'s ĐUST cap was reached; claim the rest tomorrow).' : 'Paid ' + ev.days + (ev.days === 1 ? ' day.' : ' days.')};
+                        return;
+                    }
+                } catch (e) { /* the tx page link stays */ }
+                await new Promise((r) => setTimeout(r, 1500));
             }
         },
         explorer(sig) { return window.FlovatarWallet ? window.FlovatarWallet.explorerTx(sig) : '#'; },

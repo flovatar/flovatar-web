@@ -81,12 +81,15 @@ Every `SOLANA_*` switch (`grep -ho "env('SOLANA[A-Z0-9_]*'" config/*.php | sort 
 | `SOLANA_SITE_CANONICAL` | `flow` | |
 | `SOLANA_SITE_V2` / `SOLANA_HOME_V2` | `true` / `true` | v2 pages + Solana home section |
 | `SOLANA_SITE_WELCOME` / `SOLANA_SITE_REDIRECTS` / `SOLANA_SITE_FLOW_PILL` | `true` / `true` / `false` | defaults |
+| `SOLANA_FLOW_CROSSLINKS` | `false` on the Solana staging site (it only acts on a Flow host); set it on a Flow testnet copy that shares the staging DB to see the Flow-side links | |
 | `SOLANA_SITE_BANNER` | empty (APP_BANNER is enough) | |
 | `SOLANA_SITE_DATA` | `true` | data pages (showroom, items, collection, rankings, activity, ĐUST, packs) |
 | `SOLANA_SITE_DATA_TTL` | `60` | |
 | `SOLANA_SITE_PACKS` | `true` | `/pack` on Solana |
 | `SOLANA_PACKS_PORTAL_API` | `https://solana.flovatar.com/portal-api` | pack salt + contents (devnet Portal service). After 16 Dec that host is mainnet: point it at the devnet service URL then |
 | `SOLANA_PACK_SALES` | `1` | builders sale ids |
+| `SOLANA_PACK_RESERVATION_KEY_FILE` | path of the devnet reservation keypair on the box (copy of `~/secure/solana-migration/keys/pack-reservation-devnet.json`, pubkey `AMa7LrMhYzADdJCXkCiXAwP7KCZU6AYu7RyZYyRtxjmk`, `chmod 600`, owner forge) | signs reserved pack sales; must be the sale's `signer` |
+| `SOLANA_PACK_RESERVATION_TTL` | `300` | seconds |
 | `SOLANA_SITE_DUST_MINT` | empty (= `SOLANA_MARKET_DUST_MINT`) | |
 | `SOLANA_CHAIN_CLUSTER` | `devnet` | |
 | `SOLANA_CHAIN_FLOVATAR_PROGRAM` | `5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K` | devnet Portal instance (default) |

@@ -47,6 +47,14 @@ class SolanaPagesController extends Controller
             'recent' => [], 'bad' => false]);
     }
 
+    /** What a claim_drip transaction paid (DripClaimed events; spec v1.2 pays only the days that fit the day's cap). */
+    public function dripClaimed(string $signature)
+    {
+        abort_unless((bool) config('solana_dust.claim'), 404);
+
+        return response()->json(['signature' => $signature, 'events' => SolanaData::dripClaimed($signature)])->header('Cache-Control', 'no-store');
+    }
+
     /** ĐUST balance + drip per Flovatar of a wallet (JSON for the ĐUST page; public chain data only). */
     public function dust(string $address)
     {
@@ -106,5 +114,42 @@ class SolanaPagesController extends Controller
         }
 
         return response()->json(SolanaPacks::sales() + ['enabled' => true])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Reservation for a reserved pack sale (App\Support\PackReservation): the server picks the pack and signs
+     * FLVPACK1(sale, pack, buyer, expiry[, epoch]) for the signed-in Solana wallet. Body: {sale_id}.
+     */
+    public function packReserve(\Illuminate\Http\Request $request)
+    {
+        $buyer = \App\Support\SolanaLogin::current($request);
+        if ($buyer === null) {
+            return response()->json(['error' => 'auth', 'message' => 'Sign in with your wallet to reserve a pack.'], 401)->header('Cache-Control', 'no-store');
+        }
+        $saleId = filter_var($request->input('sale_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]]);
+        if ($saleId === false) {
+            return response()->json(['error' => 'sale', 'message' => 'Unknown sale.'], 422)->header('Cache-Control', 'no-store');
+        }
+        try {
+            $r = \App\Support\PackReservation::reserve($saleId, $buyer);
+        } catch (\Throwable) {
+            $r = ['ok' => false, 'error' => 'rpc'];
+        }
+        if ($r['ok']) {
+            unset($r['ok']);
+
+            return response()->json($r)->header('Cache-Control', 'no-store');
+        }
+        [$status, $message] = match ($r['error']) {
+            'off' => [404, 'Reserved pack sales are not open on this site.'],
+            'sale' => [404, 'Unknown sale.'],
+            'open' => [409, 'This sale needs no reservation.'],
+            'other_key' => [409, 'This sale is reserved through another service.'],
+            'paused' => [409, 'This sale is paused.'],
+            'sold_out' => [409, 'No pack is free right now. Try again in a few minutes.'],
+            default => [503, 'The Solana network did not answer. Try again in a minute.'],
+        };
+
+        return response()->json(['error' => $r['error'], 'message' => $message], $status)->header('Cache-Control', 'no-store');
     }
 }

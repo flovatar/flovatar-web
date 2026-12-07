@@ -231,6 +231,9 @@
 
 
 
+@if(\App\Support\FlowCrosslinks::enabled() && ! \App\Support\Chain::isSolana())
+@include('partials.flow-crosslinks')
+@endif
 @stack('modals')
 
 </body>

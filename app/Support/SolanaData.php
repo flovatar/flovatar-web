@@ -92,7 +92,9 @@ class SolanaData
         $score = self::rarityScoreE8($n('rare'), $n('epic'), $n('legendary'));
         $perDay = self::dripAmountE8(1, $score, $rate);
         $raw = $attrs['last_drip'] ?? null;
-        $attrStart = is_numeric($raw) ? ((int) $raw === 0 ? (int) ($cfg['start'] ?? 1688768515) : (int) $raw) : null;
+        // the program parses the attribute as u32 (anything else = no attribute); 0 = the distribution start
+        $attrStart = is_string($raw) || is_int($raw) ? (preg_match('/^\d{1,10}$/', (string) $raw) && (int) $raw <= 4294967295 ? (int) $raw : null) : null;
+        $attrStart = $attrStart === 0 ? (int) ($cfg['start'] ?? 1688768515) : $attrStart;
         [$last, $source] = match (true) {
             $attrStart !== null => [max($attrStart, $registry), $registry > $attrStart ? 'registry' : 'attribute'],
             $registry > 0 => [$registry, 'registry'],
@@ -103,6 +105,7 @@ class SolanaData
             // no start known yet (claim leaf without the attribute, no registry entry): the program refuses it
             return ['known' => false, 'last' => null, 'days' => 0, 'amount_e8' => 0, 'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => null, 'source' => null];
         }
+        $last = max($last, (int) ($cfg['start'] ?? 1688768515)); // spec v1.2 (review M-2): never before the distribution start
         $diff = $now - $last;
         $days = $diff > $day ? intdiv($diff, $day) : 0;
 
@@ -115,9 +118,58 @@ class SolanaData
     public const DRIP_START_HEADER_LEN = 16;
 
     /**
+     * DripClaimed events (spec v1.2: a claim larger than the day's cap / vault pays the whole days that fit) of one
+     * confirmed transaction of the builders program: [{flow_id, owner, days, amount_e8, last_claimed}]. Read from the
+     * "Program data:" logs emitted inside the builders program's own invocation; [] when the tx failed or is unknown.
+     */
+    public static function dripClaimed(string $signature): array
+    {
+        $program = (string) config('solana_dust.builders_program');
+        if (! preg_match('/^[1-9A-HJ-NP-Za-km-z]{64,90}$/', $signature) || ! \App\Chain\Solana\Addresses::isAddress($program)) {
+            return [];
+        }
+        try {
+            $tx = SolanaRpc::make()->call('getTransaction', [$signature, ['encoding' => 'json', 'maxSupportedTransactionVersion' => 0, 'commitment' => 'confirmed']], 15);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return self::dripClaimedFromTx(is_array($tx) ? $tx : null, $program);
+    }
+
+    /** @internal parsing half of dripClaimed() (tests) */
+    public static function dripClaimedFromTx(?array $tx, string $program): array
+    {
+        if (! $tx || ($tx['meta']['err'] ?? null) !== null) {
+            return [];
+        }
+        $disc = substr(hash('sha256', 'event:DripClaimed', true), 0, 8);
+        $stack = [];
+        $out = [];
+        foreach ((array) ($tx['meta']['logMessages'] ?? []) as $line) {
+            if (preg_match('/^Program (\S+) invoke \[\d+\]$/', (string) $line, $m)) {
+                $stack[] = $m[1];
+            } elseif (preg_match('/^Program (\S+) (success|failed)/', (string) $line)) {
+                array_pop($stack);
+            } elseif (end($stack) === $program && str_starts_with((string) $line, 'Program data: ')) {
+                $d = base64_decode(substr((string) $line, 14), true);
+                if ($d === false || strlen($d) < 72 || substr($d, 0, 8) !== $disc) {
+                    continue;
+                }
+                $u64 = fn (int $o) => gmp_strval(gmp_import(strrev(substr($d, $o, 8)), 1, GMP_MSW_FIRST | GMP_BIG_ENDIAN));
+                $out[] = ['flow_id' => $u64(8), 'owner' => \App\Services\SolanaIslands\Decoder::b58encode(substr($d, 16, 32)),
+                    'days' => (int) $u64(48), 'amount_e8' => $u64(56), 'last_claimed' => unpack('q', substr($d, 64, 8))[1]];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Drip-start registry entries of the builders program (`["dripstart", u16 LE id / 2500]`: 16-byte header, then 2,500
-     * u32 LE Unix starts; 0 = none) for these Flovatar ids, and BuilderConfig.drip_unknown_start (last i64 before the
-     * 56 reserved bytes). Only with SOLANA_BUILDERS (the program must be on the cluster); cached.
+     * u32 LE Unix starts; 0 = none) for these Flovatar ids, and BuilderConfig.drip_unknown_start (the i64 at len − 64:
+     * v1.1 = before 56 reserved bytes, v1.2 = before freeze_flow_height u64 + 48 reserved — same offset, checked on a
+     * v1.2 localnet). Only with SOLANA_BUILDERS (the program must be on the cluster); cached.
      *
      * @return array{starts: array<string, int>, unknown: int}
      */

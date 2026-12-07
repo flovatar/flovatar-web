@@ -104,6 +104,10 @@ if (\App\Support\SolFub::active()) {
 \App\Chain\Solana\SolSite::routes(__DIR__.'/solana-site.php');
 // W1 Solana pages on the same switch: rankings, /transactions/{address} from the index, the ĐUST page's wallet JSON
 \App\Chain\Solana\SolSite::routes(__DIR__.'/solana-w1.php');
+// W1 Flow-host links to Solana (SOLANA_FLOW_CROSSLINKS, default off): "Moved to Solana" + "On Solana: N items" JSON
+if (\App\Support\FlowCrosslinks::enabled()) {
+    require __DIR__.'/flow-crosslinks.php';
+}
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');

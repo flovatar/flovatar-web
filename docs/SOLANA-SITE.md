@@ -16,6 +16,7 @@ host); reading/indexing, wallets, equip, market and builders come in later phase
 | `SOLANA_SITE_NOINDEX` | `true` | `<meta name="robots" content="noindex, nofollow">` + `X-Robots-Tag: noindex, nofollow` on every Solana-host response |
 | `SOLANA_HOME_V2` | `false` | `false`: `/` of the Solana host stays the **Portal** (needs `PORTAL_ENABLED=true` + `PORTAL_HOST` = the Solana host); the Portal is also at `/portal`. `true`: `/` is the v2 homepage leading with the Portal, the Portal lives at `/portal` only |
 | `SOLANA_SITE_FLOW_PILL` | `false` | also show the chain pill on the Flow host (changes the Flow pages; leave off until launch) |
+| `SOLANA_FLOW_CROSSLINKS` | `false` | Flow host: "Moved to Solana →" on showroom cards, "On Solana: N items" on collection pages, chain pill (§Flow host: links to Solana) |
 | `SOLANA_SITE_FLOW_ONLY` | see below | comma list of `Request::is()` patterns that only exist on Flow (replaces the default list) |
 
 Default Flow-only list: `treasure-hunting`, `pack/login` (Dapper / Flow Wallet pack login), `fub-sale`, `land-sale`,
@@ -201,7 +202,12 @@ on both hosts get `<link rel="alternate" href="…">` to the same item on the ot
   rarityScore from the `rare` / `epic` / `legendary` attributes. Start (v1.1, as the program takes it): the later of the
   `last_drip` attribute (0 = 2023-07-07 22:21:55 UTC) and the drip-start registry entry (`["dripstart", u16 LE id /
   2500]`, 16-byte header + 2,500 u32 Unix starts, admin-seeded from Flow `lastClaimedDust`), else the registry entry,
-  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". The registry and
+  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". Spec v1.2: the start is
+  never before the distribution start (review M-2), `last_drip` counts only as a u32, and a claim bigger than what's
+  left of the day's cap pays the whole days that fit: after a claim the page reads the `DripClaimed` event of the tx
+  (`GET /sol/api/drip-claimed/{signature}`, server-side getTransaction, only data logged by the builders program
+  itself) and says "Paid N of M days" when the cap cut it short; `DripCapReached` / `NothingToClaim` get plain
+  messages. The registry and
   `drip_unknown_start` are read from the builders program only with `SOLANA_BUILDERS` (`SolanaData::dripStarts`,
   cached 60 s; checked against P1's localnet: chunk PDAs = its `public.json`). **Claim** button only with
   `SOLANA_BUILDERS=true` (`SOLANA_BUILDERS_PROGRAM`, default the devnet builders id BuwUz…): the page reads the program's
@@ -258,7 +264,19 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
   packs each holds (Core assets owned by the sale PDA via getProgramAccounts, kept only when the address is the pack PDA
   `["asset",5,id]`), plus the Config's treasury and ĐUST mint. "Buy" sends `buy_pack(sale_id, pack_id, max_price =
   the price shown, expiry 0)`; a raised price makes the program refuse (PriceTooHigh) and nothing is charged. Sales with a
-  reservation key need a backend signature (not built): their button stays off. The relay must allow the builders
+  reservation key (`sale.signer`, P1 review L-5) are sold through the site's reservation backend when it holds that key
+  (`SOLANA_PACK_RESERVATION_KEY_FILE`: Solana keypair JSON, mode 0600, outside the repo; refused when group/world
+  readable or when its halves don't match): `POST /sol/api/pack-reserve {sale_id}` (web session + CSRF, signed-in Solana
+  wallet only, 10/min per IP) re-reads the sale, picks a random pack nobody else holds a reservation on (CSPRNG; one
+  open reservation per buyer and sale, the same answer until it expires) and returns `{pack_id, expiry, epoch, signer,
+  signature}` — ed25519 over `"FLVPACK1" ‖ program ‖ sale_id u32 ‖ pack_id u64 ‖ buyer ‖ expiry i64` plus `‖ epoch u32`
+  when the sale account has the v1.2 epoch (a set_pack_sale / withdraw voids outstanding reservations). The page
+  rebuilds the message from its own fields and sends `[CU, Ed25519 verify (inline), buy_pack(…, expiry)]`. Expiry =
+  now + `SOLANA_PACK_RESERVATION_TTL` (default 300 s). Without the key, or when the sale's signer is another key, the
+  reserved sale's button stays off (`reservable` in `/sol/api/pack-sales`). End-to-end on a private v1.2 localnet (P1
+  b990109, 8 Dec): sale 1's signer set to the site key, the site's reservation + the page's transaction (856 B) SENT
+  and the pack moved to the buyer; the same reservation by another wallet is refused (Ed25519 precompile) and an old
+  reservation after a `set_pack_sale` (epoch bump) fails with `BadReservation`. The relay must allow the builders
   program (W2's allowlist) before a buy can be sent. Localnet simulation (8 Dec, private chain on port 8960): the
   page's buy_pack passes every account check (a wrong treasury fails `WrongTreasury`) and stops at PackNotForSale for
   the smoke pack that was already sold; no unsold pack was left to buy.
@@ -274,6 +292,25 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
 - `/meme-maker` works on the Solana host (no Flow call on load); its "Connect Wallet" now opens the site wallet and
   "Add Flovatar" lists the connected wallet's Flovatars on Solana (`/sol/api/wallet/{address}`; images = the
   Flovatar face without background, Flow-side art). Flow host page unchanged.
+
+## Flow host: links to Solana (`SOLANA_FLOW_CROSSLINKS`, default off)
+
+Plan §3 on the Flow side. Off = the Flow host is byte-identical (FlowCrosslinksTest + cross-tree check of 13 Flow pages,
+old and v2 design). On (and a Solana host configured), on the Flow host only:
+
+- **Showroom cards** (`/showroom*`, `/explore`): cards of items that crossed get a purple "Moved to Solana →" badge and
+  link to the Solana item page. The page script (`partials/flow-crosslinks`, inline, no bundle) batches the ids it sees
+  into `GET /api/crosslinks/moved?kind=…&ids=…` (≤ 200 ids, 120/min): one `sol_assets` query (live, not burnt), no RPC.
+- **Flow collection page** (`/collection/{0x…}`, also headless shells): "On Solana: N items" with a link per Solana
+  wallet the Flow address sent items to through the Portal: `GET /api/crosslinks/linked/{0x…}` (30/min) reads the
+  Portal service (`SOLANA_PACKS_PORTAL_API` `/history?flow=` + `/job/{id}`: sender → `solanaAddress`, crossings past the
+  lock; newest 8 crossings, cached 10 min) and counts the live items each wallet holds now in `sol_assets`. Link =
+  that wallet's Solana collection with `?flow=0x…` (W2's "Still on Flow" box). Portal down → no box.
+- **Chain pill** on the Flow host (same as `SOLANA_SITE_FLOW_PILL`; v2 navigation only).
+
+Needs the `sol_assets` index on the Flow host's DB (shared DB with the Solana site, or `sol:backfill` + the webhook
+there). Checked locally against the devnet index + the real devnet Portal (Flow `0x27407eda8e2bb47c` → 3 Solana
+wallets, 56 items).
 
 ## Flow host guarantee
 

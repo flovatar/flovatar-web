@@ -267,4 +267,31 @@ class SolanaPacksTest extends TestCase
         $this->assertSame(['5012' => 1700000000], $r['starts']);
         $this->assertSame(1690000000, $r['unknown'], 'BuilderConfig.drip_unknown_start = last i64 before 56 reserved bytes');
     }
+
+    /** P1 spec v1.2: start never before the distribution start (M-2); last_drip parsed as u32; DripClaimed (partial days). */
+    public function test_drip_v12_start_clamp_and_claimed_event(): void
+    {
+        $start = 1688768515;
+        $now = 1765000000;
+        $d = \App\Support\SolanaData::drip(['rare' => '1'], $now, 1600000000);
+        $this->assertSame([$start, 'registry'], [$d['last'], $d['source']], 'a registry entry before 2023-07-07 starts at the distribution start');
+        $this->assertSame($start, \App\Support\SolanaData::drip([], $now, 0, 1500000000)['last'], 'drip_unknown_start clamped too');
+        $d = \App\Support\SolanaData::drip(['last_drip' => '1.5e9'], $now, 1700000000);
+        $this->assertSame([1700000000, 'registry'], [$d['last'], $d['source']], 'an attribute that is not a u32 counts as missing (program: parse::<u32>)');
+        $this->assertFalse(\App\Support\SolanaData::drip(['last_drip' => '-5'], $now)['known']);
+
+        $disc = substr(hash('sha256', 'event:DripClaimed', true), 0, 8);
+        $ev = fn (int $id, int $days) => 'Program data: '.base64_encode($disc.pack('P', $id).Decoder::b58decode(self::OWNER).pack('P', $days).pack('P', $days * 91447000).pack('q', $start + $days * 86400));
+        $tx = ['meta' => ['err' => null, 'logMessages' => [
+            'Program ComputeBudget111111111111111111111111111111 invoke [1]', 'Program ComputeBudget111111111111111111111111111111 success',
+            'Program '.self::BUILDERS.' invoke [1]', 'Program log: Instruction: ClaimDrip',
+            'Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [2]', $ev(99, 9), 'Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success',
+            $ev(12, 3), 'Program '.self::BUILDERS.' success',
+        ]]];
+        $this->assertSame([['flow_id' => '12', 'owner' => self::OWNER, 'days' => 3, 'amount_e8' => '274341000', 'last_claimed' => $start + 3 * 86400]],
+            \App\Support\SolanaData::dripClaimedFromTx($tx, self::BUILDERS), 'only data logged by the builders program itself');
+        $tx['meta']['err'] = ['InstructionError' => [1, ['Custom' => 6000]]];
+        $this->assertSame([], \App\Support\SolanaData::dripClaimedFromTx($tx, self::BUILDERS), 'failed tx = nothing paid');
+        $this->assertSame([], \App\Support\SolanaData::dripClaimed('not-a-signature'));
+    }
 }

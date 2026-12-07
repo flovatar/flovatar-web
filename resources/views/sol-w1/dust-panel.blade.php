@@ -52,6 +52,7 @@
                                 </td>
                                 <td>
                                     <template x-if="done[f.flow_id]"><a class="sol-note" :href="explorer(done[f.flow_id])" target="_blank" rel="noopener">Claimed ✓</a></template>
+                                    <template x-if="paid[f.flow_id]"><small class="sol-note" x-text="paid[f.flow_id]" data-sol-dust="paid"></small></template>
                                     <template x-if="claimOn && !done[f.flow_id]">
                                         <button type="button" class="v2-btn sol-btn-sm" :disabled="!f.drip.known || f.drip.days < 1 || !!busy" x-on:click="claim(f)" x-text="busy === f.flow_id ? 'Claiming…' : 'Claim'" data-sol-dust="claim"></button>
                                     </template>
