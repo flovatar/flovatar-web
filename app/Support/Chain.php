@@ -96,14 +96,17 @@ class Chain
         return (bool) config('solana_site.home_v2', false);
     }
 
-    /** Chain pill in the v2 navigation: always on the Solana host, on the Flow host only with SOLANA_SITE_FLOW_PILL. */
+    /**
+     * Chain pill in the v2 navigation: always on the Solana host, on the Flow host only with SOLANA_SITE_FLOW_PILL or
+     * SOLANA_FLOW_CROSSLINKS.
+     */
     public static function showPill(?Request $request = null): bool
     {
         if (! self::solanaSiteConfigured()) {
             return false;
         }
 
-        return self::isSolana($request) || (bool) config('solana_site.flow_pill', false);
+        return self::isSolana($request) || (bool) config('solana_site.flow_pill', false) || (bool) config('solana_site.flow_crosslinks', false);
     }
 
     /** Is this path a Flow-only feature (SOLANA_SITE_FLOW_ONLY)? */

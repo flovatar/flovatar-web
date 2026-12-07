@@ -38,6 +38,10 @@ return [
     'noindex' => (bool) env('SOLANA_SITE_NOINDEX', true),
     'home_v2' => (bool) env('SOLANA_HOME_V2', false),
     'flow_pill' => (bool) env('SOLANA_SITE_FLOW_PILL', false),
+    // Flow host → Solana links (App\Support\FlowCrosslinks): "Moved to Solana →" on showroom cards, "On Solana: N items"
+    // on Flow collection pages (wallets linked through the Portal), and the chain pill (implies flow_pill). Off = the
+    // Flow host is byte-identical.
+    'flow_crosslinks' => (bool) env('SOLANA_FLOW_CROSSLINKS', false),
 
     // Flow-only features (plan §1/§3): historical events, Dapper / Flow wallet flows, Flow sales pages, Flow EVM gallery.
     'flow_only' => $list(env('SOLANA_SITE_FLOW_ONLY'), [
