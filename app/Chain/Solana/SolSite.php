@@ -67,6 +67,7 @@ class SolSite
                 'program' => (string) config('solana_builders.program'),
                 'likeeSeries' => (array) config('solana_builders.likee_series'),
                 'getDust' => \App\Http\Controllers\Solana\BuilderController::getDustUrl(),
+                'market' => self::marketEnabled() ? '/market' : null,
             ] : null,
         ];
     }

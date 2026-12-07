@@ -26,6 +26,11 @@ class Art
 
     public static function itemImage(string $kind, string $flowId, bool $onSolana, bool $hasFlowRow = true, ?string $solImage = null): string
     {
+        // minted on Solana (builders: no Flow row) or a Flobot on Solana: composed from its template attributes
+        if ($onSolana && self::host() === '' && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
+            return '/sol/image/'.$kind.'/'.$flowId.'.svg';
+        }
+
         return match ($kind) {
             'flovatar' => $onSolana ? ($hasFlowRow ? '/sol/image/flovatar/'.$flowId.'.svg' : ($solImage ?: '/images/sol-placeholder.svg')) : '/api/image/'.$flowId,
             'flobot' => self::host().'/api/image/flobot/'.$flowId,
@@ -48,5 +53,58 @@ class Art
         $t = fn (string $slot) => isset($slots[$slot]) ? (string) TemplateSvgs::get((int) $slots[$slot]['template_id']) : '';
 
         return config('flovatar.svgOpen').($background ? $t('background') : '').$f->svg.$t('accessory').$t('eyeglasses').$t('hat').config('flovatar.svgClose');
+    }
+
+    /**
+     * SVG of a Solana asset composed from its on-chain template attributes (the builders write them; claims carry them):
+     * Flovatar = background, body, clothing, hair, eyes, nose, mouth, facial hair, accessory, eyeglasses, hat (the order of
+     * the minted image, resources/js/app/builder.js); Flobot = background, legs, body, arms, head, face (Flobot builder);
+     * Likee = the series' svg_prefix + layer 1..8 templates + svg_suffix (Likee builder). Null when nothing is known.
+     *
+     * @param  array<string, string>  $attrs  the asset's attributes
+     * @param  array<string, array{template_id: int}>  $slots  worn Flobits on Solana
+     */
+    public static function composedSvg(string $kind, array $attrs, array $slots = []): ?string
+    {
+        $tpl = fn ($id) => (int) $id > 0 ? (string) TemplateSvgs::get((int) $id) : '';
+        $slot = fn (string $s) => isset($slots[$s]) ? $tpl($slots[$s]['template_id']) : '';
+        if ($kind === 'flovatar') {
+            $body = '';
+            foreach (['body', 'clothing', 'hair', 'eyes', 'nose', 'mouth', 'facial_hair'] as $k) {
+                $body .= $tpl($attrs[$k] ?? 0);
+            }
+
+            return $body === '' ? null : config('flovatar.svgOpen').$slot('background').$body.$slot('accessory').$slot('eyeglasses').$slot('hat').config('flovatar.svgClose');
+        }
+        if ($kind === 'flobot') {
+            $body = '';
+            foreach (['legs', 'body', 'arms', 'head', 'face'] as $k) {
+                $body .= $tpl($attrs[$k] ?? 0);
+            }
+
+            return $body === '' ? null : config('flovatar.svgOpenFlobot').$slot('background').$body.config('flovatar.svgClose');
+        }
+        if ($kind === 'collectible') {
+            $sid = (int) ($attrs['series'] ?? 1);
+            $series = \App\Models\DustSeries::where('flow_id', $sid)->first(['svg_prefix', 'svg_suffix']);
+            if (! $series) {
+                return null;
+            }
+            $ids = [];
+            for ($l = 1; $l <= 8; $l++) {
+                if ((int) ($attrs['layer_'.$l] ?? 0) > 0) {
+                    $ids[] = (int) $attrs['layer_'.$l];
+                }
+            }
+            $svgs = \App\Models\DustTemplate::where('dust_series_id', $sid)->whereIn('flow_id', $ids)->pluck('svg', 'flow_id');
+            $body = '';
+            foreach ($ids as $id) {
+                $body .= (string) ($svgs[$id] ?? '');
+            }
+
+            return $body === '' ? null : ($series->svg_prefix ?: config('flovatar.svgOpenCollectible')).$body.($series->svg_suffix ?: config('flovatar.svgCloseCollectible'));
+        }
+
+        return null;
     }
 }

@@ -268,7 +268,8 @@ class SolanaW1DataTest extends TestCase
         $this->assertSame('https://'.self::SOL.'/flovatars/12', CrossChain::alternateUrl($req('http://localhost/flovatars/12/0x27407eda8e2bb47c')));
         $this->assertSame('https://testnet.flovatar.com/components/7', CrossChain::alternateUrl($req(self::SOL_URL.'/components/7')));
         $this->assertNull(CrossChain::alternateUrl($req('http://localhost/flovatars/12/0x27407eda8e2bb47c/download/svg')));
-        $this->assertNull(CrossChain::alternateUrl($req('http://localhost/collectibles/3/0x27407eda8e2bb47c')), 'no Solana page for collectibles');
+        // W2 slice 3: the Solana host has a Likee item page now (sol.collectible)
+        $this->assertSame('https://'.self::SOL.'/collectibles/3', CrossChain::alternateUrl($req('http://localhost/collectibles/3/0x27407eda8e2bb47c')));
         $this->assertNull(CrossChain::alternateUrl($req('http://localhost/privacy')));
 
         // in the layout head (a probe route registered first: the item controllers need the full item tables)

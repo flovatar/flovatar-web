@@ -472,4 +472,47 @@ class SolanaDataTest extends TestCase
         $this->assertContains('TCMPhJdwDryooaGtiocG1u3xcYbRpiJzb283XfCZsDp', $main);
         $this->assertSame([], $helpers);
     }
+
+    // ------------------------------------------------------------------------------------------ Likee + titles + composed art
+
+    public function test_likee_route_title_and_composed_art(): void
+    {
+        $this->loadRoutes();
+        $this->assertSame('sol.collectible', $this->routeName('http://'.self::SOL.'/collectibles/807'));
+        $this->assertSame('sol.collectible.addr', $this->routeName('http://'.self::SOL.'/collectibles/807/0x01cf0e2f2f715450'));
+        $this->assertSame('sol.image.composed', $this->routeName('http://'.self::SOL.'/sol/image/collectible/807.svg'));
+        $this->assertNotSame('sol.collectible', $this->routeName('http://'.self::FLOW.'/collectibles/807/0x01cf0e2f2f715450'));
+        // a Flow-address URL of a Likee stays on the Solana host (no address redirect to Flow)
+        $this->assertNull(\App\Support\CrossChain::redirectFor(Request::create('http://'.self::SOL.'/collectibles/807/0x01cf0e2f2f715450')));
+
+        // title: on-chain name attribute, else the part after " · " of the Core name, else a Core name without "#", else Flow
+        $T = fn (array $item, ?object $flow = null) => \App\Http\Controllers\Solana\ItemController::title($item, $flow);
+        $this->assertSame('Lumen Builder', $T(['name' => 'Flovatar #6721 · Lumen Builder', 'attributes' => ['name' => 'Lumen Builder']]));
+        $this->assertSame('Lulu', $T(['name' => 'Stardust Collectible #807 · Lulu', 'attributes' => []]));
+        $this->assertSame('', $T(['name' => 'Flovatar #12', 'attributes' => []]));
+        $this->assertSame('Old Flow name', $T(['name' => 'Flovatar #12', 'attributes' => []], (object) ['name' => 'Old Flow name']));
+
+        // composed art from template attributes (builder mints have no Flow row)
+        DB::table('flovatar_templates')->insert([['flow_id' => 55, 'svg' => '<g id="body"/>'], ['flow_id' => 311, 'svg' => '<g id="hair"/>'], ['flow_id' => 387, 'svg' => '<g id="hat"/>'], ['flow_id' => 633, 'svg' => '<g id="fb"/>']]);
+        $svg = \App\Chain\Solana\Art::composedSvg('flovatar', ['body' => '55', 'hair' => '311', 'facial_hair' => '0'], ['hat' => ['template_id' => 387]]);
+        $this->assertStringContainsString('<g id="body"/><g id="hair"/><g id="hat"/></svg>', $svg);
+        $this->assertStringContainsString('fill="#000"', \App\Chain\Solana\Art::composedSvg('flobot', ['body' => '633']));
+        $this->assertNull(\App\Chain\Solana\Art::composedSvg('flovatar', []));
+        Schema::create('dust_series', function (Blueprint $t) { $t->increments('id'); $t->unsignedBigInteger('flow_id'); $t->text('svg_prefix')->nullable(); $t->text('svg_suffix')->nullable(); $t->json('layers')->nullable(); $t->timestamps(); });
+        Schema::create('dust_templates', function (Blueprint $t) { $t->increments('id'); $t->unsignedBigInteger('flow_id'); $t->integer('dust_series_id'); $t->string('name')->nullable(); $t->longText('svg')->nullable(); $t->timestamps(); });
+        DB::table('dust_series')->insert(['id' => 9, 'flow_id' => 1, 'svg_prefix' => '<svg likee>', 'svg_suffix' => '</svg>']);
+        DB::table('dust_templates')->insert([['flow_id' => 34, 'dust_series_id' => 1, 'svg' => '<g l2/>'], ['flow_id' => 47, 'dust_series_id' => 1, 'svg' => '<g l3/>']]);
+        $this->assertSame('<svg likee><g l2/><g l3/></svg>', \App\Chain\Solana\Art::composedSvg('collectible', ['series' => '1', 'layer_2' => '34', 'layer_3' => '47']));
+        $this->assertSame('/sol/image/collectible/807.svg', \App\Chain\Solana\Art::itemImage('collectible', '807', true, false));
+        $this->assertSame('/sol/image/flovatar/6721.svg', \App\Chain\Solana\Art::itemImage('flovatar', '6721', true, false));
+
+        // a Likee still on Flow: the "On Flow" card with the Flow URL shape /collectibles/{id}/{address}
+        DB::table('dust_collectibles')->insert(['flow_id' => 5, 'name' => 'Lulu', 'flow_address' => '0x01cf0e2f2f715450']);
+        $this->fakeRpc();
+        $html = (string) $this->get('http://'.self::SOL.'/collectibles/5')->assertOk()->getContent();
+        $this->assertStringContainsString('data-sol-onflow', $html);
+        $this->assertStringContainsString('/collectibles/5/0x01cf0e2f2f715450" data-flow-link', $html);
+        $this->assertStringContainsString('Stardust Collectibles', $html);
+        $this->assertStringContainsString('<span class="sol-item__name" data-sol-name>Lulu</span>', $html);
+    }
 }

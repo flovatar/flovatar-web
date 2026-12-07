@@ -5,12 +5,15 @@
     Still on Flow: "On Flow" card with the Flow page and the Portal.
 --}}
 @php
-    $labels = ['flovatar' => 'Flovatar', 'flobot' => 'Flobot', 'flobit' => 'Flobit'];
+    $labels = ['flovatar' => 'Flovatar', 'flobot' => 'Flobot', 'flobit' => 'Flobit', 'collectible' => 'Likee'];
+    $kickers = ['flovatar' => ['/showroom', 'Flovatars'], 'flobot' => ['/showroom/flobot', 'Flobots'], 'flobit' => ['/showroom', 'Flobits'], 'collectible' => ['/showroom/dust-collectible', 'Stardust Collectibles']];
     $label = $labels[$kind];
     $slotNames = ['accessory' => 'Accessory', 'hat' => 'Hat', 'eyeglasses' => 'Eyeglasses', 'background' => 'Background', 'other' => 'Other'];
     $hostSlots = $kind === 'flovatar' ? ['accessory', 'hat', 'eyeglasses', 'background'] : ($kind === 'flobot' ? ['background'] : []);
     $tname = fn ($tid) => ($templates[(int) $tid] ?? '') !== '' ? $templates[(int) $tid] : 'Template #'.$tid;
-    $title = $item && $item['name'] !== '' && ! str_contains($item['name'], '#') ? $item['name'] : (($flow->name ?? '') !== '' ? $flow->name : '');
+    $title = $title ?? '';
+    $attrs = $item ? (array) ($item['attributes'] ?? []) : [];
+    $flags = (int) ($attrs['flags'] ?? 0);
 @endphp
 <x-guest-layout>
     @include('sol-site.partials.assets')
@@ -20,8 +23,8 @@
                 <img src="{{ $image }}" alt="{{ $label }} #{{ $id }}" width="600" height="600" data-sol-art>
             </div>
             <div class="sol-item__info">
-                <p class="v2-kicker"><a href="/{{ $kind === 'flobit' ? 'showroom' : ($kind === 'flobot' ? 'showroom/flobot' : 'showroom') }}">{{ $label }}s</a></p>
-                <h1 class="v2-giant sol-item__title">#{{ $id }}@if($title !== '') <span class="sol-item__name">{{ $title }}</span>@endif</h1>
+                <p class="v2-kicker"><a href="{{ $kickers[$kind][0] }}">{{ $kickers[$kind][1] }}</a></p>
+                <h1 class="v2-giant sol-item__title">#{{ $id }}@if($title !== '') <span class="sol-item__name" data-sol-name>{{ $title }}</span>@endif</h1>
                 <p class="sol-item__badges">
                     @include('sol-site.partials.badge', ['chain' => $item ? 'solana' : 'flow'])
                     @if($item && ($item['listing'] ?? null))<span class="v2-tag v2-tag--new" data-sol-listed>Listed for sale</span>@endif
@@ -55,6 +58,11 @@
                             <dt>Slot</dt><dd>{{ $slotNames[$slotOf($item['template_id']) ?? 'other'] ?? 'Not wearable' }}</dd>
                         @endif
                         @if($item['series'])<dt>Series</dt><dd>{{ $item['series'] }}</dd>@endif
+                        @if(($attrs['rarity'] ?? '') !== '')<dt>Rarity</dt><dd>{{ ucfirst($attrs['rarity']) }}</dd>@endif
+                        @if((int) ($attrs['mint'] ?? 0) > 0 && $kind === 'collectible')<dt>Mint</dt><dd>#{{ (int) $attrs['mint'] }}</dd>@endif
+                        @if((int) ($attrs['story_count'] ?? 0) > 0)<dt>Story</dt><dd data-sol-story>{{ (int) $attrs['story_count'] }} {{ (int) $attrs['story_count'] === 1 ? 'chapter' : 'chapters' }}</dd>@endif
+                        @if(($attrs['position'] ?? '') !== '')<dt>Position</dt><dd data-sol-position>{{ implode(', ', array_map(fn ($v) => rtrim(rtrim(trim($v), '0'), '.'), explode(',', (string) $attrs['position']))) }}</dd>@endif
+                        @if($flags & 3)<dt>Unlocked</dt><dd data-sol-unlocked>{{ implode(', ', array_filter([($flags & 1) ? '3D' : null, ($flags & 2) ? 'Chat' : null])) }}</dd>@endif
                     </dl>
 
                     @if($hostSlots)
@@ -77,7 +85,24 @@
                         <button type="button" class="v2-btn v2-btn--ghost sol-btn-sm" data-sol-connect>Owner? Connect your Solana wallet</button>
                     </p>
 
-                    @php($traits = array_filter(['body', 'hair', 'facial_hair', 'eyes', 'nose', 'mouth', 'clothing'], fn ($k) => isset($item['attributes'][$k]) && (int) $item['attributes'][$k] > 0))
+                    @php($traits = $kind !== 'flovatar' ? [] : array_filter(['body', 'hair', 'facial_hair', 'eyes', 'nose', 'mouth', 'clothing'], fn ($k) => isset($item['attributes'][$k]) && (int) $item['attributes'][$k] > 0))
+                    @php($parts = $kind === 'flobot' ? array_filter(['body', 'head', 'arms', 'legs', 'face'], fn ($k) => (int) ($attrs[$k] ?? 0) > 0) : [])
+                    @if($parts)
+                        <h2 class="sol-h2">Parts</h2>
+                        <dl class="sol-facts sol-facts--traits" data-sol-parts>
+                            @foreach($parts as $k)
+                                <dt>{{ ucfirst($k) }}</dt><dd>{{ $tname($attrs[$k]) }}</dd>
+                            @endforeach
+                        </dl>
+                    @endif
+                    @if($layers ?? [])
+                        <h2 class="sol-h2">Layers</h2>
+                        <dl class="sol-facts sol-facts--traits" data-sol-layers>
+                            @foreach($layers as $l)
+                                <dt>{{ $l['label'] }}</dt><dd>{{ $l['name'] !== '' ? $l['name'] : 'Template #'.$l['template'] }}</dd>
+                            @endforeach
+                        </dl>
+                    @endif
                     @if($traits)
                         <h2 class="sol-h2">Traits</h2>
                         <dl class="sol-facts sol-facts--traits">

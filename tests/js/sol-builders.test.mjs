@@ -234,3 +234,14 @@ test('Config decoder: dust_mint + paused at the IDL offsets', () => {
     const data = Buffer.concat([Buffer.from(B.ACCOUNT_DISC.Config), ...fixed.map((f) => encode(f.type, v[camel(f.name)])), Buffer.alloc(64)]);
     assert.deepEqual(B.decodeConfig(new Uint8Array(data)), {dustMint: run.dustMint, paused: true});
 });
+
+test('builder pages on the Solana host: Flow storefront links -> Solana market', async () => {
+    const {marketHref} = await import('../../resources/js/sol-builders/links.mjs');
+    assert.equal(marketHref('/marketplace#templatecat=spark&sortby=pricelow', '/market'), '/market?kind=flobit');
+    assert.equal(marketHref('/marketplace#templatecat=boost&rarity=epic&sortby=pricelow', '/market'), '/market?kind=flobit');
+    assert.equal(marketHref('/marketplace#templatecat=flobits&templateid=387', '/market'), '/market?kind=flobit');
+    assert.equal(marketHref('/marketplace', '/market'), '/market');
+    assert.equal(marketHref('/marketplaces-of-the-world', '/market'), null);
+    assert.equal(marketHref('/market', '/market'), null);
+    assert.equal(marketHref('/marketplace', null), null); // market off: the Flow-only note explains
+});

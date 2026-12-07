@@ -11,6 +11,7 @@
  * Config: window.SOL_SITE.builders (SolSite::clientConfig: program, getDust, likeeSeries) — null when the flag is off.
  */
 import * as B from './tx.mjs';
+import {marketHref} from './links.mjs';
 import {configPda} from '../sol-site/tx.mjs';
 import {api, accountData, accountsData, run} from '../sol-site/client.mjs';
 import {wallet, addressOf, requireWallet} from '../sol-site/wallet.mjs';
@@ -251,7 +252,7 @@ export function customBox({item, say, done}) {
     const kind = item.kind === 'flovatar' ? 1 : 4;
     const prefix = kind === 1 ? 'flovatar_' : 'likee_';
     const box = h('div', {class: 'sol-custom', 'data-sol-custom': true}, h('h3', {class: 'sol-h3'}, 'Customise'));
-    const note = h('p', {class: 'sol-note'}, 'Each change burns ĐUST from your wallet. ');
+    const note = h('p', {class: 'sol-note'}, 'Each change burns ĐUST from your wallet. ', h('a', {href: bcfg().getDust || '/get-dust', 'data-sol-get-dust': true}, 'Get ĐUST'), ' ');
     box.append(note);
     const priced = (key) => h('small', {class: 'sol-price', 'data-sol-price': prefix + key});
     const row = (label, key, input, build, extra = null) => {
@@ -272,7 +273,7 @@ export function customBox({item, say, done}) {
             const ixs = await build(st);
             const price = st.builders.prices[prefix + PRICE_KEY[key]];
             const bal = await dustBalance(owner(), st.config.dustMint);
-            if (price != null && bal < price) { throw new Error('Not enough ĐUST: this costs ' + B.formatDust(price) + ' ĐUST, you have ' + B.formatDust(bal) + '.'); }
+            if (price != null && bal < price) { throw new Error('Not enough ĐUST: this costs ' + B.formatDust(price) + ' ĐUST, you have ' + B.formatDust(bal) + '. Get ĐUST: ' + (bcfg().getDust || '/get-dust')); }
             say('Preparing…');
             const sig = await run(ixs, B.CU.set_name, say, ERRORS);
             await done(sig, 'Saved. It shows on the item in a minute.');
@@ -328,8 +329,25 @@ function builderBar(bar) {
     render();
 }
 
+/**
+ * Solana host: the Flow builder views link to the Flow storefront (/marketplace#templatecat=…). Point them at the Solana
+ * market (Flobits: /market?kind=flobit) — static links rewritten, dynamic (x-bind) ones caught on click.
+ */
+function solanaMarketLinks() {
+    const market = bcfg().market;
+    if (!market) { return; }
+    const fix = (a) => { const to = marketHref(a.getAttribute('href'), market); if (to) { a.setAttribute('href', to); } };
+    document.querySelectorAll('a[href^="/marketplace"]').forEach(fix);
+    document.addEventListener('click', (e) => {
+        const a = e.target && e.target.closest && e.target.closest('a[href]');
+        const to = a && marketHref(a.getAttribute('href'), market);
+        if (to) { e.preventDefault(); window.location.href = to; }
+    }, true);
+}
+
 export function bootBuilders() {
     if (!bcfg()) { return; }
+    if (document.querySelector('[data-sol-page="builder"]')) { solanaMarketLinks(); }
     const bar = document.querySelector('[data-sol-page="builder"]');
     if (bar) { builderBar(bar); }
 }
