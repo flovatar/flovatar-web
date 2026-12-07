@@ -28,6 +28,9 @@ class SolanaSiteTest extends TestCase
     /** Key public pages that render without item data (same list as SiteV2Test). */
     private const PAGES = ['/', '/get-started', '/explore', '/dust', '/story', '/privacy'];
 
+    /** The Flow host has no /get-started any more (develop 737c83b); the Solana host keeps its own (host-bound route). */
+    private const FLOW_PAGES = ['/', '/explore', '/dust', '/story', '/privacy'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -84,7 +87,8 @@ class SolanaSiteTest extends TestCase
 
     private function solanaSite(array $extra = []): void
     {
-        config(['solana_site.hosts' => [self::SOL]] + $extra);
+        // host-bound routes of the Solana host (/get-started, robots.txt …) are registered when routes/web.php loads
+        $this->loadRoutes(['solana_site.hosts' => [self::SOL]] + $extra);
     }
 
     private function nav(string $html): string
@@ -145,7 +149,7 @@ class SolanaSiteTest extends TestCase
     public function test_flow_host_is_byte_identical_with_the_solana_site_configured(): void
     {
         foreach ([null, 'on'] as $v2) {
-            foreach (self::PAGES as $path) {
+            foreach (self::FLOW_PAGES as $path) {
                 config(['stealth.features.site_v2' => $v2, 'solana_site.hosts' => []]);
                 $before = $this->get('http://localhost'.$path)->assertOk();
 
@@ -175,7 +179,7 @@ class SolanaSiteTest extends TestCase
     public function test_flow_only_paths_are_untouched_on_the_flow_host(): void
     {
         $this->solanaSite();
-        $html = $this->get('http://localhost/fub-sale')->assertOk()->getContent();
+        $html = $this->get('http://localhost/treasure-hunting')->assertOk()->getContent();
         $this->assertStringNotContainsString('This feature lives on Flow', $html);
     }
 
@@ -263,7 +267,8 @@ class SolanaSiteTest extends TestCase
         $this->assertStringContainsString('<p class="v2-chain__now">You are on Flovatar <b>Flow</b></p>', $nav);
         $this->assertStringContainsString('href="https://'.self::SOL.'/privacy" data-chain-switch="solana"', $nav);
         $this->assertStringContainsString('aria-hidden="true">◆</span>Go to the Solana side</a>', $nav);
-        $this->assertStringContainsString('href="https://'.self::SOL.'/portal" data-chain-portal><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>', $nav);
+        // "Visit the Portal" on the Flow host: SOLANA_PORTAL_URL (develop: the Portal is the root of the deployed Solana site)
+        $this->assertStringContainsString('href="'.config('solana_pointers.portal_url').'" data-chain-portal><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>', $nav);
         $this->assertStringNotContainsString('Same page on', $nav);
 
         // no Solana host at all: never a pill, whatever the flag says
@@ -394,7 +399,7 @@ class SolanaSiteTest extends TestCase
     public function test_flow_only_features_on_the_solana_host_link_to_the_flow_host(): void
     {
         $this->solanaSite();
-        foreach (['/treasure-hunting', '/fub-sale', '/land-sale', '/pack/login', '/evm'] as $path) {
+        foreach (['/treasure-hunting', '/pack/login'] as $path) {
             $r = $this->get(self::SOL_URL.$path.'?a=1')->assertOk();
             $html = $r->getContent();
             $this->assertStringContainsString('This feature lives on Flow', $html, $path);

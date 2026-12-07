@@ -141,7 +141,11 @@ if (\App\Support\FlowCrosslinks::enabled()) {
 Route::get('/', HomeController::class)->name('home');
 // flovatar.com/portal (PORTAL_PAGE_MODE, docs/PORTAL-PAGE.md): always registered, 404 while the mode is off (the flip is
 // env + config:cache, no route cache change). Notify form: per-IP + per-address limits in the controller.
-Route::get('portal', [\App\Http\Controllers\PortalPageController::class, 'show'])->name('portal.page');
+// Not where the Portal itself is enabled (PORTAL_ENABLED: the Solana host, /portal = the crossing UI above): the same URI
+// registered here would replace that route.
+if (! config('portal.enabled')) {
+    Route::get('portal', [\App\Http\Controllers\PortalPageController::class, 'show'])->name('portal.page');
+}
 Route::post('portal/notify', [\App\Http\Controllers\PortalPageController::class, 'notify'])->name('portal.notify');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');

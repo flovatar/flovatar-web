@@ -27,7 +27,7 @@ class FlowCrosslinksTest extends TestCase
 
     private const WALLET = 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht';
 
-    private const PAGES = ['/', '/get-started', '/explore', '/dust', '/story', '/privacy'];
+    private const PAGES = ['/', '/explore', '/dust', '/story', '/privacy'];
 
     private array $portal = [];
 
@@ -119,7 +119,7 @@ class FlowCrosslinksTest extends TestCase
         $flow = $this->get(self::FLOW.'/explore')->assertOk()->getContent();
         $this->assertStringContainsString("b.textContent = 'Moved to Solana \\u2192';", $flow);
         $this->assertStringContainsString('/api/crosslinks/linked/', $flow);
-        $this->assertStringNotContainsString('v2-chain', $flow, 'old Flow navigation (site v2 off): no pill markup to add');
+        $this->assertStringContainsString('v2-chain', $flow, 'old Flow navigation (site v2 off): the pill too (develop c8cf3aa: both navs)');
         config(['stealth.features.site_v2' => 'on']);
         $this->assertStringContainsString('v2-chain', $this->get(self::FLOW.'/explore')->getContent(), 'v2 Flow navigation: the chain pill (implies SOLANA_SITE_FLOW_PILL)');
         config(['stealth.features.site_v2' => null]);

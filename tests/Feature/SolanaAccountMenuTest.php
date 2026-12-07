@@ -210,7 +210,7 @@ class SolanaAccountMenuTest extends TestCase
     public function test_flow_host_is_byte_identical(): void
     {
         foreach ([null, 'on'] as $v2) {
-            foreach (['/privacy', '/get-started', '/dust'] as $path) {
+            foreach (['/privacy', '/dust'] as $path) {
                 config(['stealth.features.site_v2' => $v2]);
                 $this->loadRoutes([]);
                 $before = $this->get('http://localhost'.$path)->assertOk()->getContent();

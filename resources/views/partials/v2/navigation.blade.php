@@ -112,7 +112,7 @@
                             <li><a href="{{ route('story') }}">A Dust Odyssey</a></li>
                             <li><a href="{{ route('explore') }}">Explore</a></li>
 @if(\App\Support\Chain::isSolana())
-                            <li><a href="{{ route('getstarted') }}">Get started</a></li>
+                            <li><a href="{{ url('/get-started') }}">Get started</a></li>
 @endif
                             <li><a href="https://toucans.ecdao.org/p/FlovatarDAO/" target="_blank" rel="noopener">DAO</a></li>
                         </ul>

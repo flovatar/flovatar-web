@@ -290,6 +290,7 @@ class SolanaWalletTest extends TestCase
 
     public function test_solana_host_nav_has_the_solana_wallet_and_no_fcl(): void
     {
+        $this->reloadWebRoutes(); // /get-started is a host-bound route of the Solana host
         foreach (['/privacy', '/get-started', '/dust'] as $path) {
             $html = $this->get(self::SOL_URL.$path)->assertOk()->getContent();
             preg_match('#<nav id="main-nav".*?</nav>#s', $html, $nav);

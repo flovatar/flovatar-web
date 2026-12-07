@@ -295,7 +295,7 @@ class SolanaW1DataTest extends TestCase
 
     public function test_flow_host_unchanged_with_the_slice_on(): void
     {
-        foreach (['/', '/dust', '/privacy', '/get-started'] as $path) {
+        foreach (['/', '/dust', '/privacy'] as $path) {
             config(['solana_site.hosts' => [], 'solana_chain.enabled' => false]);
             $this->loadRoutes(['solana_chain.enabled' => false]);
             $before = $this->get('http://localhost'.$path)->assertOk()->getContent();

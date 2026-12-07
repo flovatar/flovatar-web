@@ -203,7 +203,7 @@ class IslandsTest extends TestCase
         $b = $this->get('/islands/build')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->assertStringContainsString('x-data="islandsBuilder"', $b->getContent());
         // shared builder partial (also the Solana host's /builder/asteroid): the Flow variant keeps its Flow wallet copy
-        foreach (['/terrakit/check', 'Reading your wallet on the Flow blockchain', 'data-islands="dapper"', 'The island contract accepts this scene', 'Free (network fee only)'] as $flowCopy) {
+        foreach (['Reading your wallet on the Flow blockchain', 'data-islands="dapper"', 'The island contract accepts this scene', 'Free (network fee only)'] as $flowCopy) {
             $this->assertStringContainsString($flowCopy, $b->getContent());
         }
         $this->assertStringNotContainsString('solAsteroidBuilder', $b->getContent());

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /**
@@ -43,8 +42,8 @@ class PortalTest extends TestCase
         $this->assertFalse(Route::has('portal'));
         $this->assertFalse(Route::has('portal.home'));
         $this->assertSame('home', $this->routeName('http://solana.example.test/'));
-        $this->expectException(NotFoundHttpException::class);
-        $this->routeName('http://solana.example.test/portal');
+        // with the Portal off, /portal is the Flow site's Portal page route (PORTAL_PAGE_MODE, 404 while that mode is off)
+        $this->assertSame('portal.page', $this->routeName('http://solana.example.test/portal'));
     }
 
     public function test_portal_page_when_enabled(): void

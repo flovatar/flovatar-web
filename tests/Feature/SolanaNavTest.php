@@ -225,7 +225,7 @@ class SolanaNavTest extends TestCase
     public function test_flow_host_pages_stay_byte_identical_with_the_nav_features_on(): void
     {
         foreach ([null, 'on'] as $v2) {
-            foreach (['/', '/privacy', '/get-started', '/dust', '/login'] as $path) {
+            foreach (['/', '/privacy', '/dust', '/login'] as $path) {
                 config(['stealth.features.site_v2' => $v2, 'solana_site.hosts' => [], 'solana_islands.enabled' => false]);
                 $before = $this->get('http://localhost'.$path)->assertOk()->getContent();
                 config(['solana_site.hosts' => [self::SOL], 'solana_islands.enabled' => true, 'solana_islands.host' => self::SOL]);
@@ -238,6 +238,7 @@ class SolanaNavTest extends TestCase
 
     public function test_solana_host_copy_speaks_solana(): void
     {
+        $this->loadRoutes(); // /get-started is a host-bound route of the Solana host
         $gs = $this->get(self::SOL_URL.'/get-started')->assertOk()->getContent();
         $this->assertStringContainsString('SET UP A SOLANA WALLET', $gs);
         $this->assertStringContainsString('GET SOL AND ĐUST', $gs);
@@ -248,9 +249,8 @@ class SolanaNavTest extends TestCase
         foreach (['Blocto', 'Dapper', 'GET FLOW CURRENCY', 'SET UP A FLOW WALLET', 'Flow Wallet', 'Built on Flow'] as $flowCopy) {
             $this->assertStringNotContainsString($flowCopy, $gsBody, "get-started: $flowCopy");
         }
-        $flowGs = $this->get('http://localhost/get-started')->getContent();
-        $this->assertStringContainsString('SET UP A FLOW WALLET', $flowGs);
-        $this->assertStringNotContainsString('SOLANA WALLET', $flowGs);
+        // the Flow site dropped /get-started (develop 737c83b, testnet reveal cleanup)
+        $this->get('http://localhost/get-started')->assertNotFound();
 
         // the Flow account set-up + Flow/Dapper wallet chooser modals are not on Solana pages
         foreach (['/get-started', '/privacy', '/dust'] as $path) {
