@@ -63,7 +63,7 @@
                 <h2 class="sol-h2">Listed for sale <span class="sol-chip__n">{{ count($wallet['listed']) }}</span></h2>
                 <ul class="sol-list">
                     @foreach($wallet['listed'] as $l)
-                        <li><a href="/{{ ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'components'][$l['kind']] ?? 'flovatars' }}/{{ $l['flow_id'] }}">{{ ucfirst((string) $l['kind']) }} #{{ $l['flow_id'] }}</a></li>
+                        <li><a href="/{{ ['flovatar' => 'flovatars', 'flobot' => 'flobots', 'flobit' => 'components', 'collectible' => 'collectibles'][$l['kind']] ?? 'flovatars' }}/{{ $l['flow_id'] }}">{{ ucfirst((string) $l['kind']) }} #{{ $l['flow_id'] }}</a></li>
                     @endforeach
                 </ul>
             @endif

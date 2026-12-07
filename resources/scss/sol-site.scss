@@ -152,4 +152,10 @@
 }
 .sol-builder-bar__chain { color: var(--v2-solana, #9945FF); text-transform: uppercase; }
 .sol-builder-bar__note, .sol-builder-bar__err { flex: 1 1 100%; opacity: .8; }
+// phone: one compact row (the header already has Connect) so the parts tray stays usable
+@media (max-width: 600px) {
+    .sol-builder-bar { left: 6px; right: 6px; gap: 4px 10px; padding: 4px 8px; font-size: 13px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+    .sol-builder-bar [data-sol-builder-connect], .sol-builder-bar__note { display: none; }
+    .sol-builder-bar__err { flex: 0 0 auto; }
+}
 .sol-builder-bar__err:empty { display: none; }
