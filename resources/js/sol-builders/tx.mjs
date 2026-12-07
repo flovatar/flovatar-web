@@ -1,11 +1,11 @@
 /**
- * Builders on the Solana site (docs/SOLANA-SITE.md §F7, P1's spec v1.1: flovatar-solana docs/BUILDERS.md + the published IDL
+ * Builders on the Solana site (docs/SOLANA-SITE.md §F7, P1's spec v1.2: flovatar-solana docs/BUILDERS.md + the published IDL
  * scripts/builders/flovatar-builders.idl.json, copied to tests/js/fixtures/). Pure module (no window): node tests import it
  * and check every instruction against the IDL (tests/js/sol-builders.test.mjs).
  *
  * Instructions (user side): mint_flovatar_from_spark, build_flobot, mint_likee, set_name, add_story, set_position,
  * unlock, claim_drip. Each tx: plain v0, no lookup table (social-login wallets can't sign ALT txs), owner pays, a CU
- * limit (300k for the Flovatar / Flobot builders, 200k for the rest, P1's measurements), ≤ 1,232 B.
+ * limit (v1.2: 400k for the Flovatar from a Spark — worst case 297k CU —, 300k Flobot, 200k the rest), ≤ 1,232 B.
  * ĐUST is Token-2022 (dust_mint = the program's config.dust_mint); prices are burned from the owner's ATA.
  */
 import {PublicKey, SystemProgram, TransactionInstruction} from '@solana/web3.js';
@@ -15,7 +15,7 @@ import {MPL_CORE, u64le, assetPda, collectionPda, equipPda, configPda, authority
 export const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 export const DUST = 100_000_000n; // ĐUST has 8 decimals (Flow UFix64)
-export const CU = {mint_flovatar_from_spark: 300000, build_flobot: 300000, mint_likee: 200000, set_name: 200000,
+export const CU = {mint_flovatar_from_spark: 400000, build_flobot: 300000, mint_likee: 200000, set_name: 200000,
     add_story: 200000, set_position: 200000, unlock: 200000, claim_drip: 200000};
 export const KIND = {flovatar: 1, flobit: 2, flobot: 3, likee: 4, pack: 5};
 // registry kinds (["reg", k, chunk] / ["uniq", k, sha256])
@@ -169,7 +169,8 @@ export function decodeBuilderConfig(d) {
     out.dripDayAmount = rdU64(d, o); o += 8;
     out.dripTotal = rdU64(d, o); o += 8;
     out.dripVaultBump = d[o]; o += 1;
-    out.dripUnknownStart = d.length >= o + 8 ? v.getBigInt64(o, true) : 0n; // spec v1.1
+    out.dripUnknownStart = d.length >= o + 8 ? v.getBigInt64(o, true) : 0n; o += 8; // spec v1.1
+    out.freezeFlowHeight = d.length >= o + 8 ? rdU64(d, o) : 0n; // spec v1.2: 0 = mints refused (FreezeNotRecorded)
     return out;
 }
 /** ["config"] Config → {dustMint, paused} (IDL layout: admin, claim_authority, treasury, dust_mint @104, snapshot_root, paused @168). */
@@ -377,6 +378,20 @@ export function claimDripIx({program, payer, owner, flovatarId, dustMint}) {
     return ix(program, 'claim_drip', keys, b.u64(flovatarId));
 }
 
+/**
+ * Name check of set_name (spec v1.2, Flow String.length): 3..31 grapheme clusters, no control characters, UTF-8 bytes
+ * ≤ 64 (Flovatar) / 31 (Likee). Returns '' when fine, else the reason.
+ */
+export function nameProblem(name, kind = 1) {
+    const n = String(name);
+    if (n !== n.trim()) { return 'No spaces at the start or the end.'; }
+    if (/\p{Cc}/u.test(n)) { return 'No line breaks, tabs or other control characters.'; }
+    const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(n)].length : [...n].length;
+    if (graphemes < 3 || graphemes > 31) { return 'Names are 3 to 31 characters.'; }
+    if (te.encode(n).length > (Number(kind) === 4 || kind === 'likee' ? 31 : 64)) { return 'That name is too long.'; }
+    return '';
+}
+
 /** Messages for the builders' program errors (IDL codes 6053–6088). */
 export const BUILDER_ERRORS = {
     6053: 'The builder is paused right now. Try again later.',
@@ -409,4 +424,7 @@ export const BUILDER_ERRORS = {
     6082: 'The drip vault is empty right now.',
     6083: 'Today’s drip limit is reached. Try again tomorrow (UTC).',
     6084: 'The ĐUST account does not belong to the owner.',
+    6089: 'The drip start changed. Reload and try again.',
+    6090: 'The Solana builders open once the Flow mint has closed.',
+    6091: 'This item’s data can’t be read. Reload and try again.',
 };

@@ -144,6 +144,7 @@ const mixins = {
             const sig = await act('Creating your Flovatar', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.flovatar)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 const spark = this.getSpark();
                 if (!spark || !this.hasAllComponents()) { throw new Error('You need a Spark, and one boost for each rare / epic / legendary trait.'); }
                 const traits = B.FLOVATAR_TRAITS.map((k) => Number(this.templateIds[k] || 0));
@@ -170,6 +171,7 @@ const mixins = {
             const sig = await act('Building your Flobot', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.flobot)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 const kits = this.getFlobotKit();
                 if (!kits || !this.hasAllComponents()) { throw new Error('You need a Flobot kit of this rarity (or 5 kits of the rarity below).'); }
                 const parts = B.FLOBOT_PARTS.map((k) => Number(this.templateIds[k] || 0));
@@ -216,6 +218,7 @@ const mixins = {
             const sig = await act('Minting your Likee', async (say) => {
                 const st = await chainState(true);
                 if (st.config.paused || (st.builders.pauseFlags & B.PAUSE.likee)) { throw new Error(ERRORS[6053]); }
+                if (!st.builders.freezeFlowHeight) { throw new Error(ERRORS[6090]); }
                 await this.solLoadSeries();
                 const t = this.solTemplates();
                 const price = this.solCurrentPrice();
@@ -282,7 +285,8 @@ export function customBox({item, say, done}) {
     if (!attrs.name || /^Flovatar #|^Stardust Collectible #/.test(String(attrs.name))) {
         box.append(row('Set name', 'name', name, async (st) => {
             const n = name.value.trim();
-            if ([...n].length < 3 || [...n].length > 31) { throw new Error(ERRORS[6072]); }
+            const bad = B.nameProblem(n, kind);
+            if (bad) { throw new Error(bad); }
             const reg = kind === 1 ? B.REG.flovatarName : B.REG.likeeName;
             const chk = await registryCheck(reg, n);
             if (!chk.free) { throw new Error(ERRORS[6062]); }

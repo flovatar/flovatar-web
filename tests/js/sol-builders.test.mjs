@@ -203,7 +203,7 @@ test('account decoders: BuilderConfig (IDL layout), registry chunk, Likee series
     const v = {bump: 254, pauseFlags: 4, registriesLocked: 62, nextFlovatarId: 6722n, nextFlobotId: 615n, nextLikeeId: 808n,
         prices: {flovatarName: 10000000000n, flovatarStory: 5000000000n, flovatar_3d: 15000000000n, flovatarChat: 500000000000n, flovatarPosition: 1000000000n, likeeName: 10000000000n, likeeStory: 5000000000n, likeePosition: 1000000000n},
         newMintDripFromStart: true, mintedFlovatars: 1n, mintedFlobots: 1n, mintedLikees: 1n, dripStart: 1688768515n, dripRate: 91447000n, dripEnd: 0n,
-        dripMaxPerDay: 1000000000000n, dripDay: 20430, dripDayAmount: 5n, dripTotal: 6n, dripVaultBump: 253, dripUnknownStart: 1690000000n, reserved: new Array(56).fill(0)};
+        dripMaxPerDay: 1000000000000n, dripDay: 20430, dripDayAmount: 5n, dripTotal: 6n, dripVaultBump: 253, dripUnknownStart: 1690000000n, freezeFlowHeight: 173348794n, reserved: new Array(48).fill(0)};
     const data = Buffer.concat([Buffer.from(B.ACCOUNT_DISC.BuilderConfig), ...def.map((f) => encode(f.type, v[camel(f.name)]))]);
     const d = B.decodeBuilderConfig(new Uint8Array(data));
     assert.equal(d.nextFlovatarId, 6722n);
@@ -213,6 +213,7 @@ test('account decoders: BuilderConfig (IDL layout), registry chunk, Likee series
     assert.equal(d.dripRate, 91447000n);
     assert.equal(d.dripVaultBump, 253);
     assert.equal(d.dripUnknownStart, 1690000000n);
+    assert.equal(d.freezeFlowHeight, 173348794n); // v1.2
     const chunk = Buffer.concat([Buffer.from(B.ACCOUNT_DISC.RegistryChunk), Buffer.from([1]), encode('u16', 2), Buffer.from([255]), encode('u64', 100n), encode('u64', 2n ** 64n - 1n), encode('u32', 3), encode('u64', 150n), encode('u64', 170n), encode('u64', 999n)]);
     const c = B.decodeRegistryChunk(new Uint8Array(chunk));
     assert.deepEqual([c.regKind, c.chunk, c.lo, c.values.length], [1, 2, 100n, 3]);
@@ -244,4 +245,16 @@ test('builder pages on the Solana host: Flow storefront links -> Solana market',
     assert.equal(marketHref('/marketplaces-of-the-world', '/market'), null);
     assert.equal(marketHref('/market', '/market'), null);
     assert.equal(marketHref('/marketplace', null), null); // market off: the Flow-only note explains
+});
+
+test('v1.2: set_name rule = Flow String.length (grapheme clusters), no control chars, byte caps; 400k CU for the Flovatar mint', () => {
+    assert.equal(B.CU.mint_flovatar_from_spark, 400000);
+    assert.equal(B.nameProblem('Lumen'), '');
+    assert.match(B.nameProblem('e\u0301\u0302'), /3 to 31/);            // 1 grapheme
+    assert.equal(B.nameProblem('👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧'), '');                 // 3 graphemes (families), 54 B ≤ 64
+    assert.match(B.nameProblem('👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧', 4), /too long/);       // Likee: 31 B cap
+    assert.match(B.nameProblem('ab\ncd'), /control/);
+    assert.match(B.nameProblem(' Lumen'), /spaces/);
+    assert.match(B.nameProblem('x'.repeat(32)), /3 to 31/);
+    assert.ok(B.BUILDER_ERRORS[6090].includes('Flow mint'));
 });
