@@ -6,13 +6,13 @@
  *     wallet/chain calls (components = the connected wallet's Solana Flobits, availability = the builders' registries,
  *     create = a Solana transaction signed by window.FlovatarWallet). Installed when this module loads, i.e. before
  *     app.js starts Alpine. Flow host: the mixins are never defined, the Flow builders are unchanged.
- *  2. /dust/claim: ĐUST balance, the drip of each Flovatar (Flow FlovatarInbox rules) with a Claim button, Get ĐUST.
+ *  2. The Solana strip of the builder pages (wallet, ĐUST balance, Get ĐUST, link to the drip: W1's /dust page claims it).
  *  3. Customisations in the item page owner tools (name / story / position / unlock 3D + chat), ĐUST burned.
  * Config: window.SOL_SITE.builders (SolSite::clientConfig: program, getDust, likeeSeries) — null when the flag is off.
  */
 import * as B from './tx.mjs';
 import {configPda} from '../sol-site/tx.mjs';
-import {api, accountData, accountsData, run, explorer} from '../sol-site/client.mjs';
+import {api, accountData, accountsData, run} from '../sol-site/client.mjs';
 import {wallet, addressOf, requireWallet} from '../sol-site/wallet.mjs';
 
 const bcfg = () => ((window.SOL_SITE || {}).builders) || null;
@@ -310,59 +310,6 @@ export function customBox({item, say, done}) {
     return box;
 }
 
-// ------------------------------------------------------------------------------------------------ 2. /dust/claim
-
-function dustPage(root) {
-    const out = root.querySelector('[data-sol-dust-out]');
-    const balEl = root.querySelector('[data-sol-dust-balance]');
-    const cta = root.querySelector('[data-sol-dust-cta]');
-    const status = h('p', {class: 'sol-status', role: 'status', 'aria-live': 'polite'});
-    const say = (msg, kind = '') => { status.className = 'sol-status' + (kind ? ' is-' + kind : ''); status.textContent = msg; };
-    async function render() {
-        const me = addressOf(wallet());
-        if (cta) { cta.hidden = !!me; }
-        out.replaceChildren();
-        if (!me) { if (balEl) { balEl.textContent = '—'; } return; }
-        out.append(h('p', {class: 'sol-note'}, 'Reading your Flovatars…'));
-        try {
-            const st = await chainState(true);
-            const bal = await dustBalance(me, st.config.dustMint);
-            if (balEl) { balEl.textContent = B.formatDust(bal) + ' ĐUST'; }
-            const w = await api('/wallet/' + me + '?fresh=1');
-            const flovatars = ((w && w.items && w.items.flovatar) || []);
-            const now = Math.floor(Date.now() / 1000);
-            const paused = st.config.paused || (st.builders.pauseFlags & B.PAUSE.drip);
-            const list = h('ul', {class: 'sol-drip', 'data-sol-drip': true});
-            let total = 0n;
-            for (const f of flovatars) {
-                const a = f.attributes || {};
-                const p = B.dripPreview({lastDrip: a.last_drip == null ? null : Number(a.last_drip), rare: Number(a.rare || 0), epic: Number(a.epic || 0), legendary: Number(a.legendary || 0), now, builders: st.builders});
-                total += p.amount;
-                const btn = h('button', {type: 'button', class: 'v2-btn sol-btn-sm', 'data-sol-claim': f.flow_id, disabled: paused || !p.days ? true : null,
-                    onclick: async () => {
-                        try {
-                            const sig = await run([B.createAtaIdempotentIx({payer: me, owner: me, mint: st.config.dustMint}),
-                                B.claimDripIx({program: program(), payer: me, owner: me, flovatarId: f.flow_id, dustMint: st.config.dustMint})], B.CU.claim_drip, say, ERRORS);
-                            say('Claimed. ', 'ok');
-                            status.append(h('a', {href: explorer('tx', sig), target: '_blank', rel: 'noopener'}, 'View transaction'));
-                            await render();
-                        } catch (e) { say((e && e.message) || String(e), 'err'); }
-                    }}, p.days ? 'Claim ' + B.formatDust(p.amount) + ' ĐUST' : 'Nothing yet');
-                list.append(h('li', {class: 'sol-drip__row'},
-                    h('a', {href: '/flovatars/' + f.flow_id}, f.name || ('Flovatar #' + f.flow_id)),
-                    h('span', {class: 'sol-note'}, p.unknown ? 'drip start unknown (claimed through the Portal?)' : (p.days ? p.days + ' days' : 'less than a day since the last claim')),
-                    btn));
-            }
-            out.replaceChildren(
-                h('p', {}, flovatars.length ? 'Your Flovatars earn ĐUST every day (Flow rule: (3 + rarity score) × 0.91447 per day). Claimable now: ' + B.formatDust(total) + ' ĐUST.' : 'No Flovatar on Solana in this wallet.'),
-                paused ? h('p', {class: 'sol-status is-err'}, 'The drip is paused right now.') : '',
-                list, status);
-        } catch (e) { out.replaceChildren(h('p', {class: 'sol-status is-err'}, (e && e.message) || String(e))); }
-    }
-    window.addEventListener('sol-wallet-change', render);
-    render();
-}
-
 /** The Solana strip of a builder page: connect button / ĐUST balance; errors of the chain state (not deployed…). */
 function builderBar(bar) {
     const bal = bar.querySelector('[data-sol-dust-balance]');
@@ -383,8 +330,6 @@ function builderBar(bar) {
 
 export function bootBuilders() {
     if (!bcfg()) { return; }
-    const dust = document.querySelector('[data-sol-page="dust"]');
-    if (dust) { dustPage(dust); }
     const bar = document.querySelector('[data-sol-page="builder"]');
     if (bar) { builderBar(bar); }
 }

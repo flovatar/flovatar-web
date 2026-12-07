@@ -1,5 +1,5 @@
 /**
- * Builders on the Solana site (docs/SOLANA-SITE.md §F6, P1's spec: flovatar-solana docs/BUILDERS.md + the published IDL
+ * Builders on the Solana site (docs/SOLANA-SITE.md §F7, P1's spec v1.1: flovatar-solana docs/BUILDERS.md + the published IDL
  * scripts/builders/flovatar-builders.idl.json, copied to tests/js/fixtures/). Pure module (no window): node tests import it
  * and check every instruction against the IDL (tests/js/sol-builders.test.mjs).
  *
@@ -82,6 +82,9 @@ export const registryChunkPda = (program, regKind, chunk) => pda(program, enc('r
 export const uniqueMarkPda = (program, regKind, hash) => pda(program, enc('uniq'), Uint8Array.of(regKind), hash);
 export const likeeSeriesPda = (program, series) => pda(program, enc('lseries'), b.u64(series));
 export const dripVaultAuthorityPda = (program) => pda(program, enc('dripvault'));
+/** spec v1.1: Flow drip starts of Flovatar ids chunk × 2500 … (u32 Unix s each, 0 = none), may be uninitialised. */
+export const DRIP_START_PER_CHUNK = 2500;
+export const dripStartChunkPda = (program, flovatarId) => pda(program, enc('dripstart'), b.u16(Number(BigInt(flovatarId) / BigInt(DRIP_START_PER_CHUNK))));
 export const ataOf = (owner, mint, tokenProgram = TOKEN_2022) =>
     PublicKey.findProgramAddressSync([pk(owner).toBytes(), pk(tokenProgram).toBytes(), pk(mint).toBytes()], pk(ATA_PROGRAM))[0];
 
@@ -165,7 +168,8 @@ export function decodeBuilderConfig(d) {
     out.dripDay = v.getUint32(o, true); o += 4;
     out.dripDayAmount = rdU64(d, o); o += 8;
     out.dripTotal = rdU64(d, o); o += 8;
-    out.dripVaultBump = d[o];
+    out.dripVaultBump = d[o]; o += 1;
+    out.dripUnknownStart = d.length >= o + 8 ? v.getBigInt64(o, true) : 0n; // spec v1.1
     return out;
 }
 /** ["config"] Config → {dustMint, paused} (IDL layout: admin, claim_authority, treasury, dust_mint @104, snapshot_root, paused @168). */
@@ -199,6 +203,11 @@ export function likeePrice(series, templates) {
     }
     return total;
 }
+/** ["dripstart", c] entry of a Flovatar (u32 at 16 + (id % 2500) × 4), 0 = none / uninitialised account. */
+export function dripStartEntry(d, flovatarId) {
+    const o = 16 + Number(BigInt(flovatarId) % BigInt(DRIP_START_PER_CHUNK)) * 4;
+    return d && d.length >= o + 4 ? dv(d).getUint32(o, true) : 0;
+}
 /** Token(-2022) account amount (offset 64). */
 export const tokenAmount = (d) => (d && d.length >= 72 ? rdU64(d, 64) : 0n);
 
@@ -216,10 +225,16 @@ export function rarityScoreE8(rare, epic, legendary) {
 export function dripAmount(days, scoreE8, rate) {
     return (BigInt(days) * (3n * DUST + BigInt(scoreE8)) * BigInt(rate)) / DUST;
 }
-/** What claim_drip would pay now: {days, amount} (amount in 1e-8 ĐUST); days = 0 when nothing is claimable. */
-export function dripPreview({lastDrip, rare = 0, epic = 0, legendary = 0, now, builders}) {
-    if (lastDrip == null) { return {days: 0, amount: 0n, unknown: true}; }
-    const last = Number(lastDrip) === 0 ? Number(builders.dripStart) : Number(lastDrip);
+/**
+ * What claim_drip would pay now: {days, amount} (amount in 1e-8 ĐUST); days = 0 when nothing is claimable.
+ * Start (spec v1.1): the `last_drip` attribute (0 = distribution start) and the drip-start registry entry
+ * (`registryStart`, 0 = none) — the later wins when both exist — else builders.dripUnknownStart (0 = unknown).
+ */
+export function dripPreview({lastDrip, registryStart = 0, rare = 0, epic = 0, legendary = 0, now, builders}) {
+    const attr = lastDrip == null ? null : (Number(lastDrip) === 0 ? Number(builders.dripStart) : Number(lastDrip));
+    const reg = Number(registryStart || 0);
+    let last = attr != null && reg ? Math.max(attr, reg) : (attr != null ? attr : (reg || Number(builders.dripUnknownStart || 0)));
+    if (!last) { return {days: 0, amount: 0n, unknown: true}; }
     let t = Number(now);
     if (Number(builders.dripEnd) > 0) { t = Math.min(t, Number(builders.dripEnd)); }
     const diff = t - last;
@@ -346,12 +361,16 @@ export function createAtaIdempotentIx({payer, owner, mint}) {
         data: Uint8Array.of(1),
     });
 }
-/** claim_drip (permissionless; pays the CURRENT owner). The owner's ĐUST account must exist: prepend createAtaIdempotentIx. */
+/**
+ * claim_drip (permissionless; pays the CURRENT owner). The owner's ĐUST account must exist: prepend
+ * createAtaIdempotentIx. Spec v1.1: + drip_start_chunk ["dripstart", id / 2500] after the Flovatar collection.
+ */
 export function claimDripIx({program, payer, owner, flovatarId, dustMint}) {
     const vaultAuth = dripVaultAuthorityPda(program);
     const keys = [
         meta(payer, true, true), meta(owner), meta(configPda(program)), meta(buildersPda(program), true), meta(authorityPda(program)),
-        meta(assetPda(program, KIND.flovatar, flovatarId), true), meta(collectionPda(program, KIND.flovatar), true), meta(vaultAuth),
+        meta(assetPda(program, KIND.flovatar, flovatarId), true), meta(collectionPda(program, KIND.flovatar), true),
+        meta(dripStartChunkPda(program, flovatarId)), meta(vaultAuth),
         meta(ataOf(vaultAuth, dustMint), true), meta(ataOf(owner, dustMint), true), meta(dustMint), meta(TOKEN_2022), meta(MPL_CORE),
         meta(SystemProgram.programId),
     ];

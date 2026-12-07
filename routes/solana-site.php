@@ -37,7 +37,8 @@ if (\App\Chain\Solana\SolSite::buildersEnabled()) {
     Route::get('flobot/builder', [BuilderController::class, 'flobot'])->name('sol.flobot.builder');
     Route::get('builder/dust', [BuilderController::class, 'likee'])->name('sol.builder.dust');
     Route::get('builder/dust/{series}', [BuilderController::class, 'likee'])->whereNumber('series')->name('sol.builder.dust.series');
-    Route::get('dust/claim', [BuilderController::class, 'dust'])->name('sol.dust.claim');
+    // the drip + Claim button live on W1's ĐUST page (/dust, resources/views/sol-w1/dust-panel.blade.php)
+    Route::redirect('dust/claim', '/dust', 302)->name('sol.dust.claim');
 }
 
 Route::prefix('sol/api')->middleware('throttle:240,1')->group(function () use ($b58) {

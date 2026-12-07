@@ -1030,6 +1030,9 @@
           "writable": true
         },
         {
+          "name": "drip_start_chunk"
+        },
+        {
           "name": "drip_vault_authority",
           "pda": {
             "seeds": [
@@ -5467,6 +5470,100 @@
       ]
     },
     {
+      "name": "write_drip_starts",
+      "docs": [
+        "Flow drip starts per Flovatar id (fallback for assets without `last_drip`; AU-26 floor). Entries only grow."
+      ],
+      "discriminator": [
+        197,
+        51,
+        85,
+        206,
+        149,
+        33,
+        190,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "chunk",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  114,
+                  105,
+                  112,
+                  115,
+                  116,
+                  97,
+                  114,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "chunk_index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "chunk_index",
+          "type": "u16"
+        },
+        {
+          "name": "offset",
+          "type": "u16"
+        },
+        {
+          "name": "values",
+          "type": {
+            "vec": "u32"
+          }
+        }
+      ]
+    },
+    {
       "name": "write_rarities",
       "discriminator": [
         219,
@@ -5623,6 +5720,19 @@
         250,
         204,
         130
+      ]
+    },
+    {
+      "name": "DripStartChunk",
+      "discriminator": [
+        83,
+        185,
+        222,
+        181,
+        31,
+        63,
+        3,
+        133
       ]
     },
     {
@@ -6528,6 +6638,11 @@
       "code": 6088,
       "name": "IdsMayOnlyGrow",
       "msg": "Ids may only increase"
+    },
+    {
+      "code": 6089,
+      "name": "DripStartMayOnlyGrow",
+      "msg": "A drip start may only grow"
     }
   ],
   "types": [
@@ -6690,11 +6805,19 @@
             "type": "u8"
           },
           {
+            "name": "drip_unknown_start",
+            "docs": [
+              "drip start for a Flovatar with neither a `last_drip` attribute nor a drip-start registry entry",
+              "(0 = refuse with DripStartUnknown). Admin-set (`set_builders.drip.unknown_start`)."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "reserved",
             "type": {
               "array": [
                 "u8",
-                64
+                56
               ]
             }
           }
@@ -7158,6 +7281,13 @@
           {
             "name": "max_per_day",
             "type": "u64"
+          },
+          {
+            "name": "unknown_start",
+            "docs": [
+              "start for Flovatars with no attribute and no registry entry; 0 = refuse (DripStartUnknown)"
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -7186,6 +7316,34 @@
           {
             "name": "last_claimed",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DripStartChunk",
+      "docs": [
+        "`[\"dripstart\", chunk u16 LE]` header; DRIP_START_PER_CHUNK u32 LE entries follow at DRIP_START_HEADER_LEN."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "chunk",
+            "type": "u16"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "pad",
+            "type": {
+              "array": [
+                "u8",
+                5
+              ]
+            }
           }
         ]
       }

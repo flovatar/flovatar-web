@@ -9,7 +9,7 @@
         <span class="sol-builder-bar__chain"><span aria-hidden="true">&#9670;</span> Builds on Solana</span>
         <span class="sol-builder-bar__dust">ĐUST <b data-sol-dust-balance>—</b></span>
         <a class="sol-builder-bar__link" href="{{ $getDust }}" data-sol-get-dust>Get ĐUST</a>
-        <a class="sol-builder-bar__link" href="/dust/claim">Claim drip</a>
+        <a class="sol-builder-bar__link" href="/dust">Claim drip</a>
         <button type="button" class="v2-btn sol-btn-xs" data-sol-connect data-sol-builder-connect>Connect wallet</button>
         @if($kind === 'likee')
             <small class="sol-builder-bar__note">The price is read from Solana; you never burn more than the price shown when you sign.</small>

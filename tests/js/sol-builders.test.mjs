@@ -160,18 +160,19 @@ test('customisations: set_name (643 B) / add_story / set_position / unlock vs ID
     assert.throws(() => B.addStoryIx({program: P, owner: OWNER, kind: 3, assetId: 1, text: 'x', dustMint: MINT}), /Flovatar or Likee/);
 });
 
-test('claim_drip vs IDL (+ owner ATA create first): crank-paid size = localnet (699 B), owner-paid smaller', () => {
+test('claim_drip (spec v1.1, + drip_start_chunk) vs IDL (+ owner ATA create first): crank-paid size = localnet (732 B)', () => {
     const crank = Keypair.generate().publicKey;
     const ix = B.claimDripIx({program: P, payer: crank, owner: OWNER, flovatarId: 6721, dustMint: MINT});
     const a = checkAgainstIdl('claim_drip', ix, {flovatarId: 6721n});
     assert.equal(a.drip_vault.toBase58(), run.dripVault);
     assert.equal(a.owner_ata.toBase58(), B.ataOf(OWNER, MINT).toBase58());
+    assert.equal(a.drip_start_chunk.toBase58(), PublicKey.findProgramAddressSync([Buffer.from('dripstart'), Buffer.from([2, 0])], new PublicKey(P))[0].toBase58()); // 6721 / 2500 = 2
     const ata = B.createAtaIdempotentIx({payer: crank, owner: OWNER, mint: MINT});
     assert.equal(ata.keys[1].pubkey.toBase58(), a.owner_ata.toBase58());
     assert.deepEqual([...ata.data], [1]);
-    assert.equal(buildTx({payer: crank, blockhash: BH, instructions: [ata, ix], units: B.CU.claim_drip}).serialize().length, 699);
+    assert.equal(buildTx({payer: crank, blockhash: BH, instructions: [ata, ix], units: B.CU.claim_drip}).serialize().length, 732);
     const own = B.claimDripIx({program: P, payer: OWNER, owner: OWNER, flovatarId: 6721, dustMint: MINT});
-    assert.ok(buildTx({payer: OWNER, blockhash: BH, instructions: [B.createAtaIdempotentIx({payer: OWNER, owner: OWNER, mint: MINT}), own], units: B.CU.claim_drip}).serialize().length < 699);
+    assert.ok(buildTx({payer: OWNER, blockhash: BH, instructions: [B.createAtaIdempotentIx({payer: OWNER, owner: OWNER, mint: MINT}), own], units: B.CU.claim_drip}).serialize().length < 732);
 });
 
 test('drip math = Flow rule (localnet smoke paid 3,423.77568 ĐUST for a common Flovatar)', () => {
@@ -182,6 +183,16 @@ test('drip math = Flow rule (localnet smoke paid 3,423.77568 ĐUST for a common 
     assert.deepEqual([p.days, p.amount], [1248, 342377568000n]);
     assert.equal(B.dripPreview({lastDrip: 1700000000, now: 1700000000 + 86400, builders}).days, 0); // > 1 day needed
     assert.equal(B.dripPreview({lastDrip: null, now: 1, builders}).unknown, true);
+    // v1.1 start order: attribute vs registry entry (later wins), else the admin default for unknown starts
+    const t0 = 1700000000;
+    assert.equal(B.dripPreview({lastDrip: null, registryStart: t0, now: t0 + 3 * 86400 + 1, builders}).days, 3);
+    assert.equal(B.dripPreview({lastDrip: t0, registryStart: t0 + 86400, now: t0 + 3 * 86400 + 1, builders}).days, 2);
+    assert.equal(B.dripPreview({lastDrip: 0, registryStart: t0, now: t0 + 2 * 86400 + 1, builders}).days, 2); // 0 = distribution start, older
+    assert.equal(B.dripPreview({lastDrip: null, now: t0 + 5 * 86400 + 1, builders: {...builders, dripUnknownStart: BigInt(t0)}}).days, 5);
+    const chunk = new Uint8Array(16 + 2500 * 4);
+    new DataView(chunk.buffer).setUint32(16 + (6721 % 2500) * 4, t0, true);
+    assert.equal(B.dripStartEntry(chunk, 6721), t0);
+    assert.equal(B.dripStartEntry(null, 6721), 0);
     // Flow getRarityScore: (5r + 25e + 125l + commons - 6) * 100 / 744
     assert.equal(B.rarityScoreE8(2, 1, 0), ((2n * 5n + 25n + 3n - 6n) * 100n * 100000000n) / 744n);
     assert.equal(B.parseDust('1,234.5'), 123450000000n);
@@ -192,7 +203,7 @@ test('account decoders: BuilderConfig (IDL layout), registry chunk, Likee series
     const v = {bump: 254, pauseFlags: 4, registriesLocked: 62, nextFlovatarId: 6722n, nextFlobotId: 615n, nextLikeeId: 808n,
         prices: {flovatarName: 10000000000n, flovatarStory: 5000000000n, flovatar_3d: 15000000000n, flovatarChat: 500000000000n, flovatarPosition: 1000000000n, likeeName: 10000000000n, likeeStory: 5000000000n, likeePosition: 1000000000n},
         newMintDripFromStart: true, mintedFlovatars: 1n, mintedFlobots: 1n, mintedLikees: 1n, dripStart: 1688768515n, dripRate: 91447000n, dripEnd: 0n,
-        dripMaxPerDay: 1000000000000n, dripDay: 20430, dripDayAmount: 5n, dripTotal: 6n, dripVaultBump: 253, reserved: new Array(64).fill(0)};
+        dripMaxPerDay: 1000000000000n, dripDay: 20430, dripDayAmount: 5n, dripTotal: 6n, dripVaultBump: 253, dripUnknownStart: 1690000000n, reserved: new Array(56).fill(0)};
     const data = Buffer.concat([Buffer.from(B.ACCOUNT_DISC.BuilderConfig), ...def.map((f) => encode(f.type, v[camel(f.name)]))]);
     const d = B.decodeBuilderConfig(new Uint8Array(data));
     assert.equal(d.nextFlovatarId, 6722n);
@@ -201,6 +212,7 @@ test('account decoders: BuilderConfig (IDL layout), registry chunk, Likee series
     assert.equal(d.prices.flovatar_chat, 500000000000n);
     assert.equal(d.dripRate, 91447000n);
     assert.equal(d.dripVaultBump, 253);
+    assert.equal(d.dripUnknownStart, 1690000000n);
     const chunk = Buffer.concat([Buffer.from(B.ACCOUNT_DISC.RegistryChunk), Buffer.from([1]), encode('u16', 2), Buffer.from([255]), encode('u64', 100n), encode('u64', 2n ** 64n - 1n), encode('u32', 3), encode('u64', 150n), encode('u64', 170n), encode('u64', 999n)]);
     const c = B.decodeRegistryChunk(new Uint8Array(chunk));
     assert.deepEqual([c.regKind, c.chunk, c.lo, c.values.length], [1, 2, 100n, 3]);

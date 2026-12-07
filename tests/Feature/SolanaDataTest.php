@@ -422,11 +422,10 @@ class SolanaDataTest extends TestCase
             $this->assertLessThan(strpos($html, '<body'), (int) strpos($html, 'js/sol-site.js'), $path); // in <head>: mixins before app.js starts Alpine
             $this->assertStringNotContainsString('api-key', $html, $path);
         }
-        $dust = (string) $this->get('http://'.self::SOL.'/dust/claim')->assertOk()->getContent();
-        $this->assertStringContainsString('data-sol-page="dust"', $dust);
-        $this->assertStringContainsString('href="https://jup.ag" data-sol-get-dust', $dust);   // market off: Jupiter
+        $this->get('http://'.self::SOL.'/dust/claim')->assertRedirect('/dust');                  // the drip lives on W1's ĐUST page
+        $this->assertStringContainsString('href="https://jup.ag" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/builder')->getContent()); // market off: Jupiter
         $this->loadRoutes($this->builderConfig(true, ['solana_market.enabled' => true, 'solana_market.host' => self::SOL]));
-        $this->assertStringContainsString('href="/get-dust" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/dust/claim')->getContent());
+        $this->assertStringContainsString('href="/get-dust" data-sol-get-dust', (string) $this->get('http://'.self::SOL.'/builder')->getContent());
         // the item page passes the attributes the customisations need (name / flags)
         $this->fakeRpc();
         $this->assertStringContainsString('"attributes":{', (string) $this->get('http://'.self::SOL.'/flovatars/15')->getContent());
