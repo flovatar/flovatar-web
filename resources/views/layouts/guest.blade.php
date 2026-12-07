@@ -32,6 +32,10 @@
     <link rel="canonical" href="https://flovatar.com/" />
 @endif
     @endif
+@if(($xchainAlt = \App\Support\CrossChain::alternateUrl()) !== null)
+    {{-- the same item on the other chain's site (public Solana site + Solana item pages only) --}}
+    <link rel="alternate" href="{{ $xchainAlt }}" data-chain-alternate="{{ \App\Support\Chain::isSolana() ? 'flow' : 'solana' }}" />
+@endif
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     @php($ogItem = trim($__env->yieldPushContent('og')))

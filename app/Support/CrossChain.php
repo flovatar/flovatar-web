@@ -54,6 +54,27 @@ class CrossChain
         return $url === null ? null : $url.($query !== '' ? '?'.$query : '');
     }
 
+    /**
+     * `<link rel="alternate">` of an item page: the same item on the other chain's site (the item id is the same on both
+     * chains). Only once the Solana site is public (SOLANA_SITE_NOINDEX off) and the Solana host has item pages
+     * (SOLANA_SITE_DATA); before that nothing changes on either host.
+     */
+    public static function alternateUrl(?Request $request = null): ?string
+    {
+        $request ??= request();
+        if (! Chain::solanaSiteConfigured() || config('solana_site.noindex', true) || ! config('solana_chain.enabled', false)) {
+            return null;
+        }
+        $seg = $request->segments();
+        if (count($seg) < 2 || count($seg) > 3 || ! isset(self::ITEM_SEGMENTS[$seg[0]]) || ! preg_match('/^\d{1,20}$/', $seg[1])
+            || ! \Illuminate\Support\Facades\Route::has('sol.'.self::ITEM_SEGMENTS[$seg[0]])) {
+            return null;
+        }
+        $origin = Chain::isSolana($request) ? Chain::flowUrl() : Chain::solanaUrl();
+
+        return $origin === '' ? null : $origin.'/'.$seg[0].'/'.$seg[1];
+    }
+
     /** 302 target on the other chain's host, or null (stay). GET/HEAD only, and only with a Solana host configured. */
     public static function redirectFor(Request $request): ?string
     {

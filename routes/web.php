@@ -102,6 +102,8 @@ if (\App\Support\SolFub::active()) {
 // Solana data pages (config/solana_chain.php, docs/SOLANA-SITE.md §F2/F4): showroom / collection / item pages of the
 // Solana host(s) read Solana. Off unless SOLANA_SITE_DATA=true; registered before the Flow routes, Solana host only.
 \App\Chain\Solana\SolSite::routes(__DIR__.'/solana-site.php');
+// W1 Solana pages on the same switch: rankings, /transactions/{address} from the index, the ĐUST page's wallet JSON
+\App\Chain\Solana\SolSite::routes(__DIR__.'/solana-w1.php');
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('builder', BuilderController::class)->name('builder');

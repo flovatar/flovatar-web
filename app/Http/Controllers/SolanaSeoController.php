@@ -39,9 +39,42 @@ class SolanaSeoController extends Controller
         foreach (self::paths($request) as $path) {
             $xml .= '  <url><loc>'.htmlspecialchars($request->getSchemeAndHttpHost().($path === '/' ? '/' : '/'.$path), ENT_XML1).'</loc></url>'."\n";
         }
+        foreach (self::itemPaths() as $path) {
+            $xml .= '  <url><loc>'.htmlspecialchars($request->getSchemeAndHttpHost().$path, ENT_XML1).'</loc></url>'."\n";
+        }
         $xml .= '</urlset>'."\n";
 
         return response($xml, 200, ['Content-Type' => 'application/xml; charset=utf-8', 'Cache-Control' => 'public, max-age=3600']);
+    }
+
+    /**
+     * Item pages of the items that live on Solana (sol_assets, not burnt), for the kinds the Solana host has item pages
+     * for (W2's data pages, SOLANA_SITE_DATA). Max 40,000 (one sitemap file holds 50,000).
+     *
+     * @return array<int, string>
+     */
+    public static function itemPaths(int $max = 40000): array
+    {
+        if (! config('solana_chain.enabled', false)) {
+            return [];
+        }
+        $out = [];
+        foreach (\App\Support\CrossChain::ITEM_SEGMENTS as $segment => $kind) {
+            if (! \Illuminate\Support\Facades\Route::has('sol.'.$kind) || count($out) >= $max) {
+                continue;
+            }
+            try {
+                $ids = \Illuminate\Support\Facades\DB::table('sol_assets')->where('kind', $kind)->where('burnt', false)
+                    ->orderBy('flow_id')->limit($max - count($out))->pluck('flow_id');
+            } catch (\Throwable) {
+                $ids = [];
+            }
+            foreach ($ids as $id) {
+                $out[] = '/'.$segment.'/'.$id;
+            }
+        }
+
+        return $out;
     }
 
     /** @return array<int, string> path list of the Solana host sitemap */
@@ -59,7 +92,7 @@ class SolanaSeoController extends Controller
         }
         $flowOnly = array_values(array_filter((array) config('solana_site.flow_only', []), static fn ($p) => is_string($p) && $p !== ''));
 
-        return array_values(array_unique(array_filter($paths, static function (string $p) use ($flowOnly) {
+        $public = array_values(array_unique(array_filter($paths, static function (string $p) use ($flowOnly) {
             foreach ($flowOnly as $pattern) {
                 if (\Illuminate\Support\Str::is($pattern, ltrim($p, '/'))) {
                     return false;
@@ -68,5 +101,11 @@ class SolanaSeoController extends Controller
 
             return true;
         })));
+        // W1 Solana pages (routes/solana-w1.php; /transactions there is the Solana activity page, not the Flow one)
+        if (\Illuminate\Support\Facades\Route::has('sol.rankings')) {
+            array_push($public, 'rankings', 'transactions');
+        }
+
+        return $public;
     }
 }

@@ -22,6 +22,9 @@
         </div>
     </section>
 
+@if(\App\Support\SolanaData::enabled())
+@include('sol-w1.dust-panel')
+@endif
 @include('partials.dust-swap-widget')
     <section class="explore-features dust-features">
         <div class="first-division">

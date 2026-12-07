@@ -180,6 +180,36 @@ plus `/islands`, `/fub`, `/market` when served on this host). **Owner step:** th
 `public/robots.txt` before PHP, so on the Solana host nginx needs `location = /robots.txt { try_files /index.php?$query_string; }`
 (or equivalent) for the per-host file to be used. The static (headless) build renders the Flow frontend only
 (`HEADLESS_FRONTEND_URL` host): checked with the Solana host configured, the built shells and sitemap are identical.
+Once the site is public (noindex off) and `SOLANA_SITE_DATA` is on, the sitemap also lists `/rankings`, `/transactions`
+and the item page of every live Solana asset (`sol_assets`, kinds with a Solana item page, max 40,000), and item pages
+on both hosts get `<link rel="alternate" href="…">` to the same item on the other host (`CrossChain::alternateUrl`;
+`/flovatars|flobots|components/{id}[/{owner}]`). While noindex is on neither host changes.
+
+## Solana home, ĐUST, rankings, activity (`SOLANA_SITE_DATA`)
+
+`App\Support\SolanaData` reads W2's index (`sol_assets`, `sol_events`) and, for ĐUST amounts only, the server RPC
+(`getTokenSupply`, `getTokenAccountsByOwner`, `getTokenLargestAccounts`; the keyed URL stays on the server). Cached
+(`SOLANA_SITE_DATA_TTL`, 60 s; rankings 5–10 min). Every read degrades to an empty state. Config: `config/solana_dust.php`.
+
+- **Homepage** (Solana host, `SOLANA_HOME_V2`): section "Flovatar on Solana" after the Portal band
+  (`partials/v2/home-solana`): Flovatars / Flobits on Solana, arrivals through the Portal (`claim` events), ĐUST supply,
+  the featured Flovatar (one of the 12 rarest by Flow rarity score, a different one each UTC day, preferring ones with
+  art), the latest 8 arrivals, a Portal call to action and links to ĐUST / rankings / activity.
+- **ĐUST page** (`/dust`, `sol-w1/dust-panel`, `js/sol-dust.js`): for the connected site wallet, the ĐUST balance, the
+  drip waiting for each of its Flovatars and the per-day rate. Rule = the builders program (`claim_drip`, P1 spec v1;
+  FlovatarInbox): claimable when more than one day passed since `last_drip` (0 = 2023-07-07 22:21:55 UTC); amount =
+  days × (3 + rarityScore) × 0.91447, rarityScore from the `rare` / `epic` / `legendary` attributes; assets without
+  `last_drip` (before the builders upgrade) show "Starts after the drip upgrade". **Claim** button only with
+  `SOLANA_BUILDERS=true` (`SOLANA_BUILDERS_PROGRAM`, default the devnet builders id BuwUz…): the page reads the program's
+  Config (ĐUST mint) and a blockhash through `/sol/api/rpc`, builds `[CU limit 200k, idempotent owner ATA (Token-2022),
+  claim_drip(id)]` (plain v0, no ALT, `resources/js/sol-dust/claim.mjs`) and sends it with `FlovatarWallet.signAndSend`
+  (server relay; the relay's allowlist must include the builders program). JSON: `GET /sol/api/dust/{address}`.
+- **Rankings** (`/rankings`): rarest Flovatars on Solana, wallets with the most Flovatars (worn / listed items not
+  counted), largest ĐUST holders (token account owners; program vaults can appear).
+- **Activity** (`/transactions`, `/transactions/{solana address}`): from `sol_events` (events whose new owner is the
+  address + events of the items it holds), newest first, 50 per page; `/transactions` = address search + latest
+  arrivals; a `0x…` address goes to the Flow site. With the data pages on, these replace the "lives on Flow" note.
+- Nav (ĐUST menu) and footer get Rankings / Activity on the Solana host with the data pages on.
 
 ## Flow host guarantee
 
@@ -199,7 +229,8 @@ disconnect, signAndSend, relay send/confirm incl. lost answers, CSRF).
 
 ## Not done yet
 
-`alternate` (hreflang-style) links between the hosts; Solana item pages in the sitemap (W2's data pages). Solana data (indexer, DAS), the flow_id ↔ mint map
+Live drip claim (needs the builders program on the site's cluster + the relay allowlist); Solana-side history before the
+indexer ran (backfill stores assets, not past events). Solana data (indexer, DAS), the flow_id ↔ mint map
 (`App\Chain\CrossChainMap`) and the market: sections below.
 
 ## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)

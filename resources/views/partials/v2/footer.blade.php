@@ -24,6 +24,9 @@
 @endif
                     <li><a href="{{ route('showroom') }}">Showroom</a></li>
                     <li><a href="{{ route('dust') }}">ĐUST</a></li>
+@if(\App\Support\SolanaData::enabled())
+                    <li><a href="/rankings" data-sol-nav="footer-rankings">Rankings</a></li>
+@endif
 @if(\App\Support\Islands::enabled() && ! \App\Support\Chain::isSolana())
                     <li><a href="/islands" data-islands="footer">Islands</a></li>
 @endif
