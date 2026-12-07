@@ -17,6 +17,7 @@ import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasske
 import * as P from './program.mjs';
 import {loadTemplates, artDataUri, sceneSvg, blobUrl, anchorsFor} from './scene.mjs';
 import {layerOptions, mutableNoun} from '../islands/compose.mjs';
+import {relayFromApi} from '../sol-wallet/send.mjs';
 
 const BOOT = window.SOL_ISLANDS || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -93,12 +94,13 @@ async function blockhash() {
  * and the Islands host without the site wallet keep the store's own wallets.
  */
 const SITE = !MOCK && window.FlovatarWallet && (window.FlovatarWallet.cluster || 'devnet') === (BOOT.cluster || 'devnet') ? window.FlovatarWallet : null;
+// the islands relay (/islands/api/rpc + /send) for FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs: fresh
+// blockhash right before the wallet, re-ask after a slow wallet, re-broadcast until confirmed)
+const islandsRelay = relayFromApi(api, b64);
 const siteAdapter = (snap) => ({
     id: 'site', name: (snap.wallet && snap.wallet.name) || 'Solana wallet', address: snap.address,
     async send(tx) {
-        const wire = await SITE.signTransaction(tx);
-        const res = await api.send(b64(wire));
-        return res.signature;
+        return SITE.signAndSend(tx, {relay: islandsRelay});
     },
     disconnect: () => SITE.disconnect(),
 });

@@ -17,6 +17,7 @@ import * as P from '../sol-islands/program.mjs';
 import {shortAddr} from '../sol-islands/wallet.mjs';
 import {designation, setDesignationPrefix, friendlyChainError} from '../islands/compose.mjs';
 import {buildOpenPackTx} from '../sol-packs/tx.mjs';
+import {relayFromApi} from '../sol-wallet/send.mjs';
 
 const BOOT = (typeof window !== 'undefined' && window.SOL_ASTEROID) || {};
 const api = createApi(BOOT.api || '/islands/api');
@@ -38,26 +39,42 @@ async function blockhash() {
     return r.value.blockhash;
 }
 
-/** Wait for a signature on the islands cluster (server RPC, never a public endpoint from the browser). */
-async function confirm(sig, seconds = 75) {
-    for (let i = 0; i < seconds; i++) {
-        await sleep(i < 5 ? 600 : 1200);
-        let st = null;
-        try { st = (await api.rpc('getSignatureStatuses', [[sig], {searchTransactionHistory: false}])).value[0]; } catch (e) { continue; }
-        if (st && st.err) { const err = new Error(P.programErrorMessage(st.err) || 'The transaction failed on Solana.'); err.sig = sig; throw err; }
-        if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) { return st; }
-    }
-    const err = new Error('Solana did not confirm the transaction in time. It may still land: check the explorer, then reload.');
-    err.sig = sig;
-    throw err;
+const SIGN_PROMPT = 'Approve the transaction in your wallet\u2026';
+
+/**
+ * Every transaction here goes through FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs): blockhash fetched
+ * right before the wallet, automatic re-ask when a slow wallet (Phantom) let it expire, skipPreflight + re-broadcast
+ * until confirmed or provably expired. Terraform relays through the islands relay (/islands/api/rpc + /send, islands
+ * instructions only), pack opening through the site relay (/sol/api).
+ */
+const islandsRelay = relayFromApi(api, b64);
+
+/** Status of a signature (with history), null when unknown or unreadable. */
+async function statusOf(sig) {
+    try { return (await api.rpc('getSignatureStatuses', [[sig], {searchTransactionHistory: true}])).value[0] || null; } catch (e) { return null; }
 }
 
-/** The terraform transaction of this design (unsigned): 1 TerraKit, or 5 of one rarity. */
-export async function terraformTx({owner, deeds, layers, tint}) {
+/**
+ * After an error that left a signature behind ("not confirmed in time", a lost answer): did it land anyway? Polls a few
+ * times; true when confirmed without error, false otherwise (the caller then reports the error and offers Try again).
+ */
+async function landedAfterAll(sig, tries = 6) {
+    if (!sig) { return false; }
+    for (let i = 0; i < tries; i++) {
+        const st = await statusOf(sig);
+        if (st && st.err) { return false; }
+        if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) { return true; }
+        await sleep(1500);
+    }
+    return false;
+}
+
+/** The terraform transaction of this design (unsigned): 1 TerraKit, or 5 of one rarity. `bh` = blockhash (fetched when absent). */
+export async function terraformTx({owner, deeds, layers, tint}, bh = null) {
     const cfg = await loadConfig();
     const vouchers = deeds.map((d) => d.asset);
     const ix = P.terraformIx({program: cfg.program, owner, vouchers, layers, tint: tint || null, voucherCollection: cfg.voucherCollection});
-    return {cfg, vouchers, ...P.ownerTx({payer: owner, blockhash: await blockhash(), ixs: [ix], cuLimit: P.CU.terraform(vouchers.length)})};
+    return {cfg, vouchers, ...P.ownerTx({payer: owner, blockhash: bh || await blockhash(), ixs: [ix], cuLimit: P.CU.terraform(vouchers.length)})};
 }
 
 /** Dry run with the program (no signature needed). Throws with the program's reason. */
@@ -141,10 +158,14 @@ export const solanaChain = {
         const owner = W && W.snapshot().address;
         if (!owner) { throw new Error('Connect your wallet first.'); }
         const d = await getJson('/sol/api/pack-open/' + encodeURIComponent(id));
-        const tx = buildOpenPackTx(web3, {program: BOOT.packsProgram, owner, packId: d.pack_id, items: d.items, salt: d.salt, blockhash: await blockhash()});
-        const sig = await W.signAndSend(tx, {confirm: false});
-        onSent();
-        await confirm(sig);
+        const make = ({blockhash: bh}) => buildOpenPackTx(web3, {program: BOOT.packsProgram, owner, packId: d.pack_id, items: d.items, salt: d.salt, blockhash: bh});
+        let sig = null;
+        try {
+            await W.signAndSend(make, {onSent: (s) => { sig = s; onSent(); }});
+        } catch (e) {
+            if (e && (e.unknown || e.transient) && await landedAfterAll(e.signature || sig)) { return; }
+            throw e;
+        }
     },
     errorText,
     readError: 'We couldn\u2019t read your account on Solana. Try again.',
@@ -153,20 +174,33 @@ export const solanaChain = {
         const {tx} = await terraformTx({owner: user.addr, deeds, layers, tint});
         await simulate(tx);
     },
-    signPrompt: 'Approve the transaction in your wallet\u2026',
+    signPrompt: SIGN_PROMPT,
     async terraform({deeds, layers, tint, user, onTx, onStatus}) {
         const W = wallet();
         if (!W || !user) { throw new Error('Connect your wallet first.'); }
         const {cfg, vouchers, tx} = await terraformTx({owner: user.addr, deeds, layers, tint});
         await simulate(tx);
-        const wire = await W.signTransaction(tx);
-        const sig = (await api.send(b64(wire))).signature;
-        onTx(sig);
-        onStatus('Terraforming\u2026 waiting for Solana to confirm the transaction.');
-        await confirm(sig);
+        // the wallet is asked with a blockhash fetched right then (and again, rebuilt, if a slow wallet let it expire)
+        const make = async ({blockhash: bh}) => (await terraformTx({owner: user.addr, deeds, layers, tint}, bh)).tx;
+        const island = P.islandPda(vouchers[0], cfg.program).toBase58();
+        let sig = null;
+        try {
+            sig = await W.signAndSend(make, {relay: islandsRelay,
+                onStatus: (stage, text) => { if (stage === 'resign' || stage === 'expired') { onStatus(text); } else if (stage === 'sign') { onStatus(SIGN_PROMPT); } },
+                onSent: (s) => { sig = s; onTx(s); onStatus('Terraforming\u2026 waiting for Solana to confirm the transaction.'); }});
+        } catch (e) {
+            // "not confirmed in time" / lost answers: it may have landed after all — never report a landed terraform as failed
+            const left = e && e.signature ? e.signature : sig;
+            const maybe = e && !e.chainError && !e.refused && !e.expired && left;
+            if (!(maybe && await landedAfterAll(left))) {
+                if (e && e.expired) { e.message = e.message + ' Your TerraKits are still in your wallet.'; }
+                throw e;
+            }
+            sig = left;
+            onTx(sig);
+        }
         onStatus('Your island is ready\u2026');
         // the serial is read back from the program (the island's address = PDA of the first TerraKit)
-        const island = P.islandPda(vouchers[0], cfg.program).toBase58();
         for (let i = 0; i < 20; i++) {
             const list = (await api.islands().catch(() => ({islands: []}))).islands || [];
             const hit = list.find((x) => x.asset === island);

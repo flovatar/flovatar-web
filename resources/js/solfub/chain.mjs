@@ -1,9 +1,10 @@
 // Solana FUB chain access (reads + broadcast of already-signed transactions), shared by the page, the operator CLI
 // (bin/solfub-operator.mjs) and the localnet harness (tools/solfub/localnet-e2e.mjs). Never signs anything: signatures
 // come from the user's wallet (page) or the operator key file (CLI).
-import {Connection, PublicKey} from '@solana/web3.js';
+import {Connection, PublicKey, VersionedTransaction} from '@solana/web3.js';
 import {Buffer} from 'buffer';
 import {b58encode} from '../portal/core.mjs';
+import {signSendConfirm, relayFromConnection} from '../sol-wallet/send.mjs';
 import * as C from './client.mjs';
 import {islandAvailability} from './attachment.mjs';
 
@@ -40,6 +41,7 @@ export function createChain(opts) {
     const conn = opts.connection || new Connection(resolveRpcUrl(opts.rpc, base), {commitment, fetch: opts.fetch});
     let cfgCache = null;
     let islandsCache = null;
+    const relay = relayFromConnection(conn);
 
     const chain = {
         conn, program, cluster: opts.cluster,
@@ -169,7 +171,27 @@ export function createChain(opts) {
             const r = await conn.simulateTransaction(tx, {sigVerify: false, replaceRecentBlockhash: true, commitment});
             return {err: r.value.err, logs: r.value.logs || [], unitsConsumed: r.value.unitsConsumed};
         },
-        /** broadcast signed wire bytes and wait for confirmation */
+        /**
+         * A browser wallet signs, this page broadcasts, waits for confirmation (../sol-wallet/send.mjs signSendConfirm):
+         * blockhash fetched right before the wallet, automatic re-ask when a slow wallet (Phantom) let it expire,
+         * skipPreflight + re-broadcast of the same bytes until confirmed or provably expired. `sign(VersionedTransaction)`
+         * -> wire bytes; `tx` (prebuilt, its blockhash is refreshed) or `build({blockhash, lastValidBlockHeight})`.
+         * Resolves with the signature; chain failures carry `err` (+ `chainError`) and `signature`.
+         */
+        async sendWithWallet({tx = null, build = null, sign, check = null, onStatus, onSent, timers = {}}) {
+            try {
+                const out = await signSendConfirm({
+                    rpc: relay, broadcast: (w) => relay.broadcast(w), ...(build ? {build} : {tx}), check, commitment, ...timers,
+                    sign: (wire, built) => sign(built instanceof VersionedTransaction ? built : VersionedTransaction.deserialize(wire)),
+                    onStatus, onSent,
+                });
+                return out.signature;
+            } catch (e) {
+                if (e && e.chainError) { e.err = e.chainError; }
+                throw e;
+            }
+        },
+        /** broadcast signed wire bytes and wait for confirmation (CLI / operator: signed by a key file, no wallet) */
         async sendSigned(wire, {timeoutMs = 60000} = {}) {
             const sig = await conn.sendRawTransaction(wire, {skipPreflight: false, preflightCommitment: commitment});
             const t0 = Date.now();

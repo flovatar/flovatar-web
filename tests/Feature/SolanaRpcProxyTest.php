@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Chain\Solana\RpcProxy;
+use App\Chain\Solana\SendRelay;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Services\SolanaIslands\Decoder;
 use App\Support\SolFub;
@@ -245,7 +246,7 @@ class SolanaRpcProxyTest extends TestCase
         $cfg = ['encoding' => 'base64', 'skipPreflight' => false, 'preflightCommitment' => 'confirmed'];
         $this->rpc(self::req('sendTransaction', [self::signedTx(self::FUB), $cfg]))->assertOk()->assertJsonStructure(['result']);
         $this->assertSame('sendTransaction', $this->sent[0]['method']);
-        $this->assertSame($cfg, $this->sent[0]['params'][1]);
+        $this->assertSame($cfg + ['maxRetries' => 5], $this->sent[0]['params'][1]);
         $this->assertRefused($this->rpc(self::req('sendTransaction', [self::tx(self::FUB), $cfg])), -32602, 'does not verify');           // unsigned
         $this->assertRefused($this->rpc(self::req('sendTransaction', [self::signedTx(self::FUB, true), $cfg])), -32602, 'does not verify');
         $this->assertRefused($this->rpc(self::req('sendTransaction', [self::signedTx(RpcProxy::SYSTEM), $cfg])), -32602, 'no allowed instruction');
@@ -281,6 +282,47 @@ class SolanaRpcProxyTest extends TestCase
         $this->assertSame(-32429, $res->json('error.code'));
         $this->rpc(self::req('getGenesisHash'))->assertOk()->assertJsonStructure(['result']); // reads unaffected
         $this->assertCount(3, $this->sent);
+    }
+
+    public function test_slow_wallet_flow_reads_default_skip_preflight_and_rebroadcasts_outside_the_budget(): void
+    {
+        // expiry reads of resources/js/sol-wallet/send.mjs
+        $this->rpc(self::req('getBlockHeight', [['commitment' => 'confirmed']]))->assertOk()->assertJsonStructure(['result']);
+        $this->assertSame([['commitment' => 'confirmed']], $this->sent[0]['params']);
+        $this->rpc(self::req('isBlockhashValid', [self::OWNER, ['commitment' => 'confirmed', 'x' => 1]]))->assertOk()->assertJsonStructure(['result']);
+        $this->assertSame([self::OWNER, ['commitment' => 'confirmed']], $this->sent[1]['params']);
+        $this->assertRefused($this->rpc(self::req('isBlockhashValid', ['nope'])), -32602, 'address');
+
+        // a send without skipPreflight gets skipPreflight + maxRetries (the page simulated before the wallet)
+        config(['solana_rpc_proxy.sends_per_minute' => 1]);
+        RateLimiter::clear('sol-rpc-send:'.sha1('203.0.113.7'));
+        $tx = self::signedTx(self::FUB);
+        $this->rpc(self::req('sendTransaction', [$tx, ['encoding' => 'base64']]))->assertOk();
+        $this->assertSame(['encoding' => 'base64', 'skipPreflight' => true, 'maxRetries' => 5], end($this->sent)['params'][1]);
+        // the SAME signed bytes again and again (re-broadcast every ~2 s): not counted as new transactions
+        for ($i = 0; $i < 4; $i++) {
+            $this->rpc(self::req('sendTransaction', [$tx, ['encoding' => 'base64', 'skipPreflight' => true]]))->assertOk();
+        }
+        // a NEW transaction is still limited
+        $this->rpc(self::req('sendTransaction', [self::signedTx(self::FUB), ['encoding' => 'base64']]))->assertStatus(429);
+        // Phantom's guard instructions next to ours pass; alone they are refused
+        RateLimiter::clear('sol-rpc-send:'.sha1('203.0.113.7'));
+        config(['solana_rpc_proxy.sends_per_minute' => 30]);
+        $this->rpc(self::req('simulateTransaction', [self::txWith([self::FUB, SendRelay::LIGHTHOUSE]), ['encoding' => 'base64', 'sigVerify' => false]]))->assertOk()->assertJsonStructure(['result']);
+        $this->assertRefused($this->rpc(self::req('simulateTransaction', [self::txWith([SendRelay::LIGHTHOUSE]), ['encoding' => 'base64', 'sigVerify' => false]])), -32602, 'no allowed instruction');
+    }
+
+    /** unsigned legacy tx calling each of $programs once */
+    private static function txWith(array $programs): string
+    {
+        $pk = sodium_crypto_sign_publickey(sodium_crypto_sign_keypair());
+        $keys = array_values(array_unique($programs));
+        $msg = chr(1).chr(0).chr(count($keys)).chr(1 + count($keys)).$pk.implode('', array_map(fn ($p) => Decoder::b58decode($p), $keys)).str_repeat("\x07", 32).chr(count($programs));
+        foreach ($programs as $p) {
+            $msg .= chr(1 + array_search($p, $keys, true)).chr(1).chr(0).chr(1)."\x01";
+        }
+
+        return base64_encode(chr(1).str_repeat("\0", 64).$msg);
     }
 
     // ---------------------------------------------------------------------------------------------------- envelope / limits

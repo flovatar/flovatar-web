@@ -102,6 +102,20 @@ export function createRelayRpc(relay, {fetchImpl = (...a) => fetch(...a), sleep 
             e.transient = true;
             throw e;
         },
+        /**
+         * One broadcast for ./send.mjs (signSendConfirm): skipPreflight (the page simulated before the wallet), the
+         * server adds maxRetries. Resolves with the signature; a 422 = refused by the server (`refused`, nothing sent);
+         * anything else = transient (the caller polls the status and broadcasts again).
+         */
+        async broadcast(wire) {
+            const answer = await post(relay.send, {tx: toBase64(wire), skipPreflight: true});
+            const data = answer.data;
+            if (answer.status >= 200 && answer.status < 300 && data && data.signature) { return data.signature; }
+            const e = new Error((data && data.error) || ('The Solana relay answered ' + answer.status + '.'));
+            e.logs = data && data.data && Array.isArray(data.data.logs) ? data.data.logs : [];
+            if (answer.status === 422) { e.refused = true; } else { e.transient = true; }
+            throw e;
+        },
         async confirm(signature) {
             const start = Date.now();
             for (;;) {
@@ -123,5 +137,5 @@ export function createRelayRpc(relay, {fetchImpl = (...a) => fetch(...a), sleep 
 /** No relay on this page (Solana data pages off): signing works, sending is refused (never the public RPC). */
 export function createNoSendRpc() {
     const off = async () => { throw new Error('Sending Solana transactions is not available on this page.'); };
-    return {call: off, send: off, confirm: off, simulate: off};
+    return {call: off, send: off, broadcast: off, confirm: off, simulate: off};
 }

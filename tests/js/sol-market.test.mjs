@@ -132,4 +132,11 @@ test('site wallet: sign with FlovatarWallet, broadcast through the market relay;
     await assert.rejects(sendWithSiteWallet(signer, {n: 1}, async () => ({error: 'refused: instruction outside the market program'})), /refused/);
     const legacy = {signAndSend: async () => ({signature: 'SIG2'})};
     assert.equal(await sendWithSiteWallet(legacy, {}, async () => { throw new Error('not used'); }), 'SIG2');
+    // with the market's read RPC: FlovatarWallet.signAndSend with the market relay (send.mjs: re-ask + re-broadcast)
+    let seen = null;
+    const site = {signTransaction: async () => { throw new Error('not used'); }, signAndSend: async (t, opts) => { seen = opts; return 'SIG3'; }};
+    const marketSend = async (b64) => ({signature: 'M-' + b64});
+    assert.equal(await sendWithSiteWallet(site, {n: 5}, marketSend, async (m) => m), 'SIG3');
+    assert.equal(await seen.relay.call('getBlockHeight', []), 'getBlockHeight');
+    assert.equal(await seen.relay.broadcast(Uint8Array.from([1, 2])), 'M-' + Buffer.from([1, 2]).toString('base64'));
 });

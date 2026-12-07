@@ -49,7 +49,7 @@ Route::prefix('sol/api')->middleware('throttle:240,1')->group(function () use ($
     Route::get('item/{kind}/{id}', [ApiController::class, 'item'])->where('kind', '[a-z]+')->whereNumber('id')->name('sol.api.item');
     Route::get('wallet/{address}', [ApiController::class, 'wallet'])->where('address', $b58)->name('sol.api.wallet');
     Route::post('rpc', [ApiController::class, 'rpc'])->middleware('throttle:300,1')->name('sol.api.rpc');
-    Route::post('send', [ApiController::class, 'send'])->middleware('throttle:20,1')->name('sol.api.send');
+    Route::post('send', [ApiController::class, 'send'])->middleware('throttle:sol-send')->name('sol.api.send');
 });
 // Helius webhook: no throttle by IP (Helius delivers from a few addresses); the authHeader secret is the gate
 Route::post('sol/api/webhook', [ApiController::class, 'webhook'])->name('sol.api.webhook');

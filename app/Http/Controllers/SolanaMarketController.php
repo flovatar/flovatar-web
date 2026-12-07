@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Chain\Solana\SendRelay;
 use App\Services\SolanaIslands\Decoder;
 use App\Services\SolanaIslands\Rpc;
 use App\Services\SolanaIslands\RpcError;
@@ -137,7 +138,7 @@ class SolanaMarketController extends Controller
 
     // ------------------------------------------------------------------------------------------------ RPC + send
 
-    private const READ_METHODS = ['getLatestBlockhash', 'getSignatureStatuses', 'getBalance', 'getAccountInfo', 'getMultipleAccounts', 'simulateTransaction', 'getBlockHeight'];
+    private const READ_METHODS = ['getLatestBlockhash', 'getSignatureStatuses', 'getBalance', 'getAccountInfo', 'getMultipleAccounts', 'simulateTransaction', 'getBlockHeight', 'isBlockhashValid'];
 
     /** Read-only RPC for the page (keyed URL stays on the server). simulateTransaction never verifies or sends. */
     public function rpc(Request $request)
@@ -170,12 +171,13 @@ class SolanaMarketController extends Controller
             return response()->json(['error' => 'bad transaction'], 400);
         }
         try {
-            $tx = TxGuard::check($wire, MarketDecoder::TCMP);
+            $tx = TxGuard::check($wire, MarketDecoder::TCMP, SendRelay::WALLET_GUARDS);
         } catch (InvalidArgumentException $e) {
             return response()->json(['error' => 'refused: '.str_replace('islands', 'market', $e->getMessage())], 400);
         }
         try {
-            $sig = $this->rpc->call('sendTransaction', [base64_encode($wire), ['encoding' => 'base64', 'preflightCommitment' => 'confirmed', 'maxRetries' => 5]]);
+            // skipPreflight by default (the page simulated before the wallet) + maxRetries; re-broadcasts: SendRelay
+            $sig = SendRelay::send(fn ($m, $p) => $this->rpc->call($m, $p), $wire, SendRelay::skipPreflight($request));
         } catch (RpcError $e) {
             $logs = is_array($e->data) ? ($e->data['logs'] ?? []) : [];
 

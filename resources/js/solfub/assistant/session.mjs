@@ -286,19 +286,37 @@ export function createAssistant(deps) {
             const w = wallet();
             const chain = deps.chain();
             await chain.assert();
-            const tx = K.buildRefillTx(p, await chain.blockhash());
-            const sim = await chain.simulate(tx);
+            const sim = await chain.simulate(K.buildRefillTx(p, await chain.blockhash()));
             guard(e0);
             if (sim.err) { throw new Refused('The refill would fail on chain now: ' + JSON.stringify(sim.err)); }
-            set({refillStatus: 'Confirm in your wallet…'});
-            const wire = await w.signTransaction(tx);
+            set({refillStatus: 'Confirm in your wallet…', signature: null});
+            // ../../sol-wallet/send.mjs via chain.sendWithWallet: blockhash fetched right before the wallet, the exact
+            // bytes check on what it signed, re-ask (rebuilt, fresh blockhash) when a slow wallet let it expire,
+            // skipPreflight + re-broadcast of the same signed bytes until confirmed or provably expired
+            let sent;
+            try {
+                sent = await chain.sendWithWallet({
+                    build: ({blockhash}) => K.buildRefillTx(p, blockhash),
+                    sign: async (t) => { const wire = await w.signTransaction(t); guard(e0); return wire; },
+                    check: (wire, unsigned, built) => {
+                        const signed = K.checkSignedWire(wire, built);
+                        refuseUnless(signed.checks, 'Not sending: the wallet changed the transaction');
+                    },
+                    onStatus: (stage, text) => {
+                        if (e0 !== epoch) { return; }
+                        set({refillStatus: stage === 'sign' ? 'Confirm in your wallet…' : (stage === 'send' ? 'Sending to Solana devnet…' : text)});
+                    },
+                    onSent: (sig) => { plan = null; set({signature: sig, plan: null, simulated: false}); },
+                    timers: {sleep},
+                });
+            } catch (e) {
+                if (e && e.expired) {
+                    // never landed: nothing was burned. The same pinned plan can be paid again (intent permitting).
+                    if (e0 === epoch) { plan = p; set({plan: p, simulated: true, signature: null, refillStatus: e.message}); }
+                }
+                throw e;
+            }
             guard(e0);
-            const signed = K.checkSignedWire(wire, tx);
-            refuseUnless(signed.checks, 'Not sending: the wallet changed the transaction');
-            plan = null;
-            set({refillStatus: 'Sending to Solana devnet…', signature: signed.signature, plan: null, simulated: false});
-            const sent = await chain.sendSigned(Uint8Array.from(wire));
-            need(sent === signed.signature, 'The network reported another signature.');
             await K.waitFinalized(chain.conn, sent, {sleep, now, onStatus: (s) => { if (e0 === epoch) { set({refillStatus: 'On chain: ' + s + ' (waiting for finalized)…'}); } }});
             guard(e0);
             const ta = await chain.conn.getAccountInfo(new PublicKey(p.tokenAccount), 'finalized');

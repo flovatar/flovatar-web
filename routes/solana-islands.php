@@ -38,5 +38,5 @@ Route::prefix('islands/api')->middleware('throttle:240,1')->group(function () {
     Route::get('wallet/{address}', [C::class, 'apiWallet'])->where('address', '[1-9A-HJ-NP-Za-km-z]{32,44}')->name('sol-islands.api.wallet');
     Route::get('art/{asset}', [C::class, 'art'])->where('asset', '[1-9A-HJ-NP-Za-km-z]{32,44}')->name('sol-islands.api.art');
     Route::post('rpc', [C::class, 'rpc'])->middleware('throttle:300,1')->name('sol-islands.api.rpc');
-    Route::post('send', [C::class, 'send'])->middleware('throttle:20,1')->name('sol-islands.api.send');
+    Route::post('send', [C::class, 'send'])->middleware('throttle:sol-send')->name('sol-islands.api.send');
 });

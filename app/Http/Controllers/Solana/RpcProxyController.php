@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Solana;
 
 use App\Chain\Solana\RpcProxy;
+use App\Chain\Solana\SendRelay;
 use App\Chain\Solana\SolanaRpc;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -67,9 +68,14 @@ class RpcProxyController extends Controller
 
             return [self::error($id, $code, $e->getMessage() === 'method not allowed' ? 'method not allowed: '.substr($method, 0, 64) : 'refused: '.$e->getMessage()), 200];
         }
+        $sendSig = null;
         if (in_array($method, RpcProxy::SEND_METHODS, true)) {
-            $key = 'sol-rpc-send:'.sha1((string) $r->ip());
-            $max = (int) config('solana_rpc_proxy.sends_per_minute', 30);
+            // re-broadcasts of a transaction already accepted here (slow-wallet flow, resources/js/sol-wallet/send.mjs)
+            // don't eat the per-IP budget of new transactions; they have their own cap per signature
+            $sendSig = SendRelay::signatureOf((string) base64_decode((string) ($params[0] ?? ''), true));
+            $again = SendRelay::seen($sendSig);
+            $key = $again ? 'sol-rpc-again:'.$sendSig : 'sol-rpc-send:'.sha1((string) $r->ip());
+            $max = $again ? SendRelay::AGAIN_PER_MINUTE : (int) config('solana_rpc_proxy.sends_per_minute', 30);
             if (RateLimiter::tooManyAttempts($key, $max)) {
                 return [self::error($id, -32429, 'too many transactions from this address: wait a minute'), 429];
             }
@@ -90,6 +96,9 @@ class RpcProxyController extends Controller
         // a JSON-RPC envelope passes as is (some nodes send errors with a 4xx status); anything else = unavailable
         if (! is_object($j) || ! (($res->successful() && property_exists($j, 'result')) || property_exists($j, 'error'))) {
             return [self::error($id, -32005, 'Solana RPC unavailable'), 503];
+        }
+        if ($sendSig !== null && property_exists($j, 'result')) {
+            SendRelay::remember($sendSig);
         }
 
         return [$raw, 200];

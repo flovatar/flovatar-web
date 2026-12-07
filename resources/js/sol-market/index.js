@@ -119,7 +119,7 @@ function walletStore() {
             if (!this.address) { return null; }
             if (MOCK) { return {id: 'demo', name: 'Demo account', address: this.address, send: async () => 'demo'}; }
             const w = fw();
-            return w ? {id: 'site', name: this.walletName || 'Solana wallet', address: this.address, send: (tx) => sendWithSiteWallet(w, tx, api.send)} : null;
+            return w ? {id: 'site', name: this.walletName || 'Solana wallet', address: this.address, send: (tx) => sendWithSiteWallet(w, tx, api.send, api.rpc)} : null;
         },
         get isFace() { const w = fw(); return !!(w && /email|account/i.test(String(w.walletName || ''))); },
         short(a) { return shortAddr(a || this.address); },

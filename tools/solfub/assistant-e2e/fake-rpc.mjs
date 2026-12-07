@@ -67,6 +67,8 @@ export function createFakeChain({config = {}} = {}) {
         switch (method) {
         case 'getGenesisHash': return DEVNET.genesis;
         case 'getSlot': return slot;
+        case 'getBlockHeight': return slot; // (block height = slot here: lastValidBlockHeight = slot + 150)
+        case 'isBlockhashValid': return {context: ctx(), value: true};
         case 'getLatestBlockhash': return {context: ctx(), value: {blockhash: new PublicKey(crypto.randomBytes(32)).toBase58(), lastValidBlockHeight: slot + 150}};
         case 'getAccountInfo': return {context: ctx(), value: info(accounts.get(params[0]))};
         case 'getBalance': return {context: ctx(), value: 1e9};

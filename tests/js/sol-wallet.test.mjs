@@ -83,6 +83,9 @@ const memory = () => { const d = {}; return {getItem: (k) => (k in d ? d[k] : nu
 
 /** an unsigned "transaction": compact-u16 1 + 64 zero bytes + message bytes */
 const unsignedTx = (msgLen = 40) => { const t = new Uint8Array(1 + 64 + msgLen); t[0] = 1; for (let i = 65; i < t.length; i++) { t[i] = i & 0xff; } return t; };
+/** a well-formed unsigned v0 transaction (1 signer = `payer`, one instruction): its blockhash can be refreshed */
+const realTx = (payer) => Uint8Array.from([1, ...new Array(64).fill(0), 0x80, 1, 0, 1, 2, ...b58decode(payer), ...crypto.randomBytes(32),
+    ...crypto.randomBytes(32), 1, 1, 1, 0, 1, 7, 0]);
 
 // ------------------------------------------------------------------------------------------------ SIWS
 
@@ -205,8 +208,17 @@ function setup({reject = false, chainId = 'devnet', storage = memory()} = {}) {
     const adapter = standardAdapter(w, 'devnet');
     const api = fakeApi([kp], {chainId});
     const sent = [];
-    const rpc = {async send(wire) { sent.push(wire); return firstSignature(wire); }, async confirm(sig) { sent.push('confirm:' + sig); return {}; }};
-    const wallet = createWallet({adapters: () => [adapter], api, rpc, host: HOST, chainId: 'devnet', storage});
+    // the relay of ./send.mjs: {call (read RPC), broadcast}; every status read = confirmed
+    const rpc = {
+        async call(method, params) {
+            if (method === 'getLatestBlockhash') { return {value: {blockhash: b58encode(crypto.randomBytes(32)), lastValidBlockHeight: 2000}}; }
+            if (method === 'getBlockHeight') { return 1000; }
+            if (method === 'getSignatureStatuses') { sent.push('confirm:' + params[0][0]); return {value: [{confirmationStatus: 'confirmed', err: null}]}; }
+            throw new Error('unexpected ' + method);
+        },
+        async broadcast(wire) { sent.push(wire); return firstSignature(wire); },
+    };
+    const wallet = createWallet({adapters: () => [adapter], api, rpc, host: HOST, chainId: 'devnet', storage, sendTimers: {sleep: async () => {}}});
     return {kp, w, adapter, api, rpc, sent, wallet, storage};
 }
 
@@ -290,10 +302,13 @@ test('signMessage / signAndSend: wallet signs, page sends to the site RPC and co
     await s.wallet.connect('phantom');
     const sig = await s.wallet.signMessage('free text');
     assert.equal(verify(s.kp, utf8('free text'), sig), true);
-    const txid = await s.wallet.signAndSend(unsignedTx());
+    const stale = realTx(s.kp.address);
+    const txid = await s.wallet.signAndSend(stale);
     assert.ok(txid);
     assert.equal(s.sent.length, 2);
     assert.equal(s.sent[1], 'confirm:' + txid);
+    assert.notDeepEqual(s.sent[0].subarray(1 + 64 + 1 + 3 + 1 + 64, 1 + 64 + 1 + 3 + 1 + 96), stale.subarray(1 + 64 + 1 + 3 + 1 + 64, 1 + 64 + 1 + 3 + 1 + 96), 'fresh blockhash');
+    assert.equal(verify(s.kp, s.sent[0].subarray(65), s.sent[0].subarray(1, 65)), true);
     await assert.rejects(s.wallet.signAndSend(unsignedTx(TX_MAX_BYTES)), /too large/);
     assert.equal(s.wallet.snapshot().status, 'idle');
 });
@@ -369,6 +384,20 @@ test('relay rpc: send POSTs {tx} to the server relay, confirm polls the server R
         return {status: 422, json: async () => ({error: 'Transaction simulation failed', data: {logs: ['l1']}})};
     }, sleep: async () => {}});
     await assert.rejects(refused.send(signedWire()), (e) => /simulation failed/.test(e.message) && e.logs[0] === 'l1');
+});
+
+test('relay rpc broadcast (send.mjs): {tx, skipPreflight: true}; 422 = refused (nothing sent), 429/5xx = transient', async () => {
+    const bodies = [];
+    const answer = (status, json) => async (url, opts) => { bodies.push([url, JSON.parse(opts.body)]); return {status, json: async () => json}; };
+    const ok = createRelayRpc({send: '/sol/api/send', rpc: '/sol/api/rpc'}, {fetchImpl: answer(200, {signature: 'SIG'})});
+    assert.equal(await ok.broadcast(signedWire()), 'SIG');
+    assert.equal(bodies[0][0], '/sol/api/send');
+    assert.equal(bodies[0][1].skipPreflight, true);
+    await assert.rejects(createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: answer(422, {error: 'refused: instruction outside the allowed programs'})}).broadcast(signedWire()),
+        (e) => e.refused === true && /refused/.test(e.message));
+    for (const st of [429, 503]) {
+        await assert.rejects(createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: answer(st, {error: 'x'})}).broadcast(signedWire()), (e) => e.transient === true && !e.refused);
+    }
 });
 
 test('relay rpc: a lost answer (429 / 5xx / network) is checked against the chain before failing', async () => {

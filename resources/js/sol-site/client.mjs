@@ -52,8 +52,10 @@ export async function run(instructions, units, say = () => {}, errors = null) {
         if (m && errors) { const code = m[0].includes('0x') ? parseInt(m[1], 16) : Number(m[1]); if (errors[code]) { return errors[code]; } }
         return errorMessage(s);
     };
+    const units0 = units;
+    const make = (blockhash) => buildTx({payer: owner, blockhash, instructions, units: units0});
     const {value: bh} = await rpc('getLatestBlockhash', [{commitment: 'confirmed'}]);
-    const tx = buildTx({payer: owner, blockhash: bh.blockhash, instructions, units});
+    const tx = make(bh.blockhash);
     say('Checking the transaction…');
     const sim = await rpc('simulateTransaction', [toB64(tx.serialize()), {encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed'}]);
     if (sim && sim.value && sim.value.err) {
@@ -62,28 +64,18 @@ export async function run(instructions, units, say = () => {}, errors = null) {
     }
     say('Approve it in your wallet…');
     window.__solLastTx = {size: tx.serialize().length, version: tx.version, lookups: tx.message.addressTableLookups.length};
+    // FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs): fresh blockhash right before the wallet, re-ask
+    // when a slow wallet let it expire, /sol/api/send relay (keyed RPC on the server, TxGuard) with re-broadcast until
+    // confirmed. The builder rebuilds the same instructions with each new blockhash.
     let sig;
-    if (typeof w.signTransaction === 'function') {
-        // sign only, then broadcast through this site's relay (keyed RPC on the server, TxGuard): no public-RPC rate limits
-        const signed = await w.signTransaction(tx);
-        const bytes = signed instanceof Uint8Array ? signed : (signed && typeof signed.serialize === 'function' ? signed.serialize() : new Uint8Array(signed));
-        say('Sending…');
-        const out = await api('/send', {method: 'POST', body: JSON.stringify({tx: toB64(bytes)})});
-        if (!out || !out.signature) { throw new Error(explain((out && (out.error + ' ' + JSON.stringify(out.data || ''))) || 'Not sent.')); }
-        sig = out.signature;
-    } else {
-        sig = signatureOf(await w.signAndSend(tx));
+    try {
+        sig = signatureOf(await w.signAndSend(({blockhash}) => make(blockhash), {onStatus: (stage, text) => say(text)}));
+    } catch (e) {
+        if (e && e.expired) { throw e; }
+        throw new Error(explain(e && e.chainError ? JSON.stringify(e.chainError) : ((e && e.message) || String(e)) + (e && e.logs && e.logs.length ? ' ' + e.logs.join('\n') : '')));
     }
     if (!sig) { throw new Error('The wallet did not return a signature.'); }
-    say('Sent. Waiting for Solana…');
-    for (let i = 0; i < 45; i++) {
-        const st = await rpc('getSignatureStatuses', [[sig]]);
-        const s = st && st.value && st.value[0];
-        if (s && s.err) { throw new Error(explain(JSON.stringify(s.err))); }
-        if (s && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized')) { return sig; }
-        await new Promise((r) => setTimeout(r, 1500));
-    }
-    throw new Error('Not confirmed yet. Check the explorer and reload in a minute.');
+    return sig;
 }
 
 export const explorer = (type, id) => String(cfg().explorer || '').replace('{type}', type).replace('{id}', id);

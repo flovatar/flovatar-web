@@ -397,6 +397,42 @@ browser, a response or a log line). The answer is the upstream JSON-RPC envelope
   market `/market/api/*`, the wallet + builders `/sol/api/rpc|send` (unchanged).
 - Tests: `tests/Feature/SolanaRpcProxyTest.php`, `tests/js/solfub-rpc-proxy.test.mjs`.
 
+## Sending: slow wallets (`resources/js/sol-wallet/send.mjs`, `App\Chain\Solana\SendRelay`)
+
+Phantom can take a minute or more to SHOW a transaction (its own simulation + Lighthouse guard building). A blockhash
+fetched before that is near or past its expiry (~150 blocks, 60–90 s) when the user approves: the preflight then said
+"Blockhash not found" (FUB refill) or the relayed tx never landed ("Solana did not confirm the transaction in time",
+asteroid builder). QA wallets sign instantly, so only real Phantom showed it. Every browser-wallet flow of the host now
+goes through ONE helper, `signSendConfirm` (tests `tests/js/sol-send.test.mjs`):
+
+1. The blockhash is fetched (`confirmed`, `lastValidBlockHeight` kept) IMMEDIATELY before the wallet is asked; a prebuilt
+   single-signer tx gets it patched into its message (`withBlockhash`), builders pass `build({blockhash})`.
+2. After the wallet returns: if the blockhash can't land any more (≤ 10 blocks left, or past `lastValidBlockHeight`),
+   nothing is sent; once it is PROVABLY dead (block height past `lastValidBlockHeight` + no status for its signature,
+   history searched) the tx is rebuilt with a fresh blockhash and the wallet asked again — "Your wallet took a while and
+   the transaction expired — please approve again." — at most 2 re-asks. A signature that turned up (a wallet that
+   broadcast it itself) is confirmed instead: never a double execution.
+3. Broadcast through the page's relay with `skipPreflight` (the page simulated before the wallet), then the SAME signed
+   bytes again every ~2 s until confirmed / failed on chain / provably expired → `TxExpiredError` "expired before it
+   landed. Nothing was charged". A broadcast tx is never replaced by a re-ask.
+
+Users: `FlovatarWallet.signAndSend(txOrBuilder, {relay, onStatus, onSent, check})` (default relay `/sol/api`: builders
+`sol-site/client.mjs run`, equip/gift, drip, packs, ĐUST claim), asteroid builder terraform (islands relay) + pack opening,
+Islands pages (`sol-islands` site adapter, islands relay), market (`sendWithSiteWallet` + market relay), FUB studio
+(`chain.sendWithWallet` over `/sol/rpc`) and the FUB refill (`approveRefill`: builds per blockhash, the exact-bytes /
+wallet-guard check on what was signed; an expired refill keeps its pinned plan so "Burn" works again; landed-but-not-
+credited keeps "Credit again"). Asteroid: a "not confirmed in time" answer is checked against the chain (it may have
+landed) before it is reported; the sign button reads "Try again" after an error and rebuilds.
+
+Server (`SendRelay`): `/sol/api/send`, `/islands/api/send`, `/market/api/send` send with `skipPreflight` (page's
+`skipPreflight`, default true) + `maxRetries: 5`; a requested preflight that fails only with "Blockhash not found" is
+sent again without it and the signature returned. Read allowlists gained `getBlockHeight` + `isBlockhashValid`
+(`/sol/api/rpc`, `/islands/api/rpc`, `/market/api/rpc`, `/sol/rpc`; `/sol/rpc` sends default to skipPreflight +
+maxRetries 5). Rate limits: the relay routes use the named limiter `sol-send` — 20 NEW transactions / min per IP and
+route, re-broadcasts of an accepted signature 60 / min per signature (also on `/sol/rpc`'s send budget), so a 60–90 s
+wait never ends in 429. Wallet guard programs (`SendRelay::WALLET_GUARDS` = Phantom's Lighthouse) are accepted NEXT TO
+our instructions in every relay guard (never alone, never as the purpose). Tests: `tests/Feature/SolanaSendRelayTest.php`.
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages

@@ -29,6 +29,7 @@ class RpcProxy
         'getGenesisHash', 'getLatestBlockhash', 'getMinimumBalanceForRentExemption', 'getFeeForMessage',
         'getBalance', 'getAccountInfo', 'getMultipleAccounts', 'getProgramAccounts', 'getTokenAccountsByOwner',
         'getSignatureStatuses', 'getSignaturesForAddress', 'getTransaction', 'simulateTransaction',
+        'getBlockHeight', 'isBlockhashValid', // expiry checks of slow wallets (resources/js/sol-wallet/send.mjs)
     ];
 
     public const SEND_METHODS = ['sendTransaction'];
@@ -99,6 +100,10 @@ class RpcProxy
                 return [[], $t];
             case 'getLatestBlockhash':
                 return [self::opt($p, 0, ['commitment', 'minContextSlot']), $t];
+            case 'getBlockHeight':
+                return [self::opt($p, 0, ['commitment', 'minContextSlot']), $t];
+            case 'isBlockhashValid':
+                return [array_merge([self::key($p[0] ?? null)], self::opt($p, 1, ['commitment', 'minContextSlot'])), $t];
             case 'getMinimumBalanceForRentExemption':
                 return [array_merge([self::int($p[0] ?? null, 0, 10_485_760, 'size')], self::opt($p, 1, ['commitment'])), $t];
             case 'getFeeForMessage':
@@ -156,11 +161,20 @@ class RpcProxy
         }
         $wire = base64_decode(self::b64($p[0] ?? null, 1644, 'transaction'), true);
         [$main, $helpers] = self::programs();
-        TxGuard::check((string) $wire, $main, $helpers, $send);
+        // (a wallet's own guard instructions — Phantom's Lighthouse — may sit next to ours: SendRelay::WALLET_GUARDS)
+        TxGuard::check((string) $wire, $main, array_merge($helpers, SendRelay::WALLET_GUARDS), $send);
         $keys = $send ? ['encoding', 'skipPreflight', 'preflightCommitment', 'maxRetries', 'minContextSlot']
             : ['encoding', 'commitment', 'sigVerify', 'replaceRecentBlockhash', 'minContextSlot', 'innerInstructions'];
+        $out = self::cfg($cfg, $keys);
+        if ($send && ! isset($out->skipPreflight)) {
+            // pages simulate before the wallet; a slow wallet's fresh blockhash may be unknown to the preflight node
+            $out->skipPreflight = true;
+        }
+        if ($send && ! isset($out->maxRetries)) {
+            $out->maxRetries = 5;
+        }
 
-        return [base64_encode((string) $wire), self::cfg($cfg, $keys)];
+        return [base64_encode((string) $wire), $out];
     }
 
     private static function programAccounts(array $p): array

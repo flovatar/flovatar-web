@@ -7,6 +7,7 @@ use App\Chain\Solana\Art;
 use App\Chain\Solana\CategoryMap;
 use App\Chain\Solana\Indexer;
 use App\Chain\Solana\Reader;
+use App\Chain\Solana\SendRelay;
 use App\Chain\Solana\SolanaRpc;
 use App\Chain\Solana\TxGuard;
 use App\Http\Controllers\Controller;
@@ -23,7 +24,8 @@ use Throwable;
  */
 class ApiController extends Controller
 {
-    public const RPC_METHODS = ['getLatestBlockhash', 'simulateTransaction', 'getSignatureStatuses', 'getAccountInfo', 'getMultipleAccounts', 'getBalance', 'getMinimumBalanceForRentExemption'];
+    public const RPC_METHODS = ['getLatestBlockhash', 'simulateTransaction', 'getSignatureStatuses', 'getAccountInfo', 'getMultipleAccounts', 'getBalance', 'getMinimumBalanceForRentExemption',
+        'getBlockHeight', 'isBlockhashValid']; // (the last two: expiry checks of slow wallets, resources/js/sol-wallet/send.mjs)
 
     public function item(Request $r, string $kind, string $id)
     {
@@ -111,7 +113,12 @@ class ApiController extends Controller
         return [array_values(array_unique(array_filter($main, 'strlen'))), array_values(array_filter($helpers, 'strlen'))];
     }
 
-    /** Broadcast a signed transaction for sign-only accounts (Privy) and the site wallet: programs = relayPrograms(). */
+    /**
+     * Broadcast a signed transaction for sign-only accounts (Privy) and the site wallet: programs = relayPrograms() (+ the
+     * wallet's own guard instructions, SendRelay::WALLET_GUARDS). skipPreflight by default (the page simulated before
+     * the wallet; a slow wallet's fresh blockhash may not be known to the node's preflight yet) + maxRetries; the page
+     * re-broadcasts the same bytes until confirmed (SendRelay: those don't eat the new-transaction budget).
+     */
     public function send(Request $r)
     {
         $wire = base64_decode((string) $r->input('tx'), true);
@@ -120,12 +127,13 @@ class ApiController extends Controller
         }
         try {
             [$main, $helpers] = self::relayPrograms();
-            TxGuard::check($wire, $main, $helpers);
+            TxGuard::check($wire, $main, array_merge($helpers, SendRelay::WALLET_GUARDS));
         } catch (InvalidArgumentException $e) {
             return response()->json(['error' => 'refused: '.$e->getMessage()], 422);
         }
         try {
-            $sig = SolanaRpc::make()->call('sendTransaction', [base64_encode($wire), ['encoding' => 'base64', 'preflightCommitment' => 'confirmed', 'maxRetries' => 3]]);
+            $rpc = SolanaRpc::make();
+            $sig = SendRelay::send(fn ($m, $p) => $rpc->call($m, $p), $wire, SendRelay::skipPreflight($r));
         } catch (RpcError $e) {
             return response()->json(['error' => $e->getMessage(), 'data' => $e->data], 422);
         } catch (Throwable $e) {

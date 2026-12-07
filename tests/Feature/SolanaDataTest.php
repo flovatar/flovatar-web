@@ -362,6 +362,16 @@ class SolanaDataTest extends TestCase
         $this->postJson('http://'.self::SOL.'/sol/api/send', ['tx' => $this->fx['captures']['gift']])->assertStatus(422);
         $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'sendTransaction', 'params' => []])->assertStatus(400);
         $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'getLatestBlockhash', 'params' => []])->assertOk()->assertJsonPath('result.value.blockhash', 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi');
+        // slow wallets (resources/js/sol-wallet/send.mjs): expiry reads are allowed; sends go out with skipPreflight + maxRetries
+        $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'getBlockHeight', 'params' => [['commitment' => 'confirmed']]])->assertOk();
+        $this->postJson('http://'.self::SOL.'/sol/api/rpc', ['method' => 'isBlockhashValid', 'params' => ['GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi', ['commitment' => 'confirmed']]])->assertOk();
+        $sends = collect(Http::recorded())->map(fn ($p) => $p[0]->data())->where('method', 'sendTransaction')->values();
+        $this->assertCount(1, $sends);
+        $this->assertTrue($sends[0]['params'][1]['skipPreflight']);
+        $this->assertSame(5, $sends[0]['params'][1]['maxRetries']);
+        // the same signed bytes again (re-broadcast while waiting): accepted, same signature
+        $again = $this->postJson('http://'.self::SOL.'/sol/api/send', ['tx' => $this->fx['transactions']['gift']['wire'], 'skipPreflight' => true])->assertOk();
+        $this->assertSame('SIG-'.substr(md5($sends[0]['params'][0]), 0, 8), $again->json('signature'));
     }
 
     // ------------------------------------------------------------------------------------------ builders (F6)

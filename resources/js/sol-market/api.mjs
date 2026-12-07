@@ -2,6 +2,8 @@
  * Flovatar market on Solana: the page's API client (/market/api, SolanaMarketController) and the demo service of
  * `?mock=1` (no wallet, nothing signed or sent; demo listings live in localStorage).
  */
+import {relayFromApi} from '../sol-wallet/send.mjs';
+
 export function createApi(base) {
     const call = async (path, body, timeout = 25000) => {
         const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -150,11 +152,17 @@ const toBase64 = (bytes) => {
 };
 
 /**
- * Send a market transaction with the site wallet (window.FlovatarWallet): it SIGNS (signTransaction → signed wire
- * bytes) and the page broadcasts through /market/api/send (keyed RPC on the server; TxGuard = TCMP only). A wallet
- * without signTransaction falls back to signAndSend. Resolves with the signature (base58).
+ * Send a market transaction with the site wallet (window.FlovatarWallet). With the market's read RPC (`rpcApi`) it goes
+ * through FlovatarWallet.signAndSend with the market relay (resources/js/sol-wallet/send.mjs: fresh blockhash right
+ * before the wallet, re-ask after a slow wallet, /market/api/send with skipPreflight + re-broadcast until confirmed;
+ * TxGuard = TCMP only). Without it (older callers): sign, then one broadcast through /market/api/send. A wallet without
+ * signTransaction falls back to signAndSend. Resolves with the signature (base58).
  */
-export async function sendWithSiteWallet(w, tx, sendApi) {
+export async function sendWithSiteWallet(w, tx, sendApi, rpcApi = null, opts = {}) {
+    if (rpcApi && typeof w.signAndSend === 'function' && typeof w.signTransaction === 'function') {
+        const out = await w.signAndSend(tx, {...opts, relay: relayFromApi({rpc: rpcApi, send: sendApi}, toBase64)});
+        return typeof out === 'string' ? out : out && out.signature;
+    }
     if (typeof w.signTransaction === 'function') {
         const signed = await w.signTransaction(tx);
         const bytes = signed instanceof Uint8Array ? signed : (signed && typeof signed.serialize === 'function' ? signed.serialize() : new Uint8Array(signed));

@@ -280,9 +280,19 @@ function walletMixin() {
                 throw new Error(pe ? pe.text : (what + ' would fail on chain: ' + raw));
             }
             this.walletBusy = 'Confirm in your wallet…';
-            const wire = await walletById(this.wallet.id).signTransaction(tx);
-            this.walletBusy = 'Sending to Solana ' + (BOOT.cluster || '') + '…';
-            try { return await chain.sendSigned(wire); } finally { this.walletBusy = ''; }
+            const w = walletById(this.wallet.id);
+            if (typeof chain.sendWithWallet !== 'function') {
+                // demo chain (?mock=1): signs and "sends" in memory
+                const wire = await w.signTransaction(tx);
+                this.walletBusy = 'Sending to Solana ' + (BOOT.cluster || '') + '…';
+                try { return await chain.sendSigned(wire); } finally { this.walletBusy = ''; }
+            }
+            // fresh blockhash right before the wallet, re-ask if a slow wallet let it expire, re-broadcast until confirmed
+            try {
+                return await chain.sendWithWallet({tx, sign: (t) => w.signTransaction(t), onStatus: (stage, text) => {
+                    this.walletBusy = stage === 'sign' ? 'Confirm in your wallet…' : (stage === 'send' ? 'Sending to Solana ' + (BOOT.cluster || '') + '…' : text);
+                }});
+            } finally { this.walletBusy = ''; }
         },
     };
 }

@@ -16,6 +16,7 @@
  * Unit tests: tests/js/sol-wallet.test.mjs.
  */
 import {b58encode, b58decode, isSolanaAddress} from '../portal/core.mjs';
+import {signSendConfirm} from './send.mjs';
 
 export {b58encode, b58decode, isSolanaAddress};
 
@@ -315,7 +316,7 @@ export function friendlyError(e) {
  *   rpc            {send(wire), confirm(signature)}  (./rpc.mjs)
  *   host, origin, chainId  for the SIWS check (origin defaults to https://host); storage = localStorage-like
  */
-export function createWallet({adapters, api, rpc, host, origin = null, chainId, storage = null, now = () => Date.now()}) {
+export function createWallet({adapters, api, rpc, host, origin = null, chainId, storage = null, now = () => Date.now(), sendTimers = {}}) {
     const listeners = new Set();
     const state = {adapter: null, address: null, session: null, status: 'idle'};
     let unwatch = () => {};
@@ -436,14 +437,34 @@ export function createWallet({adapters, api, rpc, host, origin = null, chainId, 
             return state.adapter.signTransaction(wire);
         },
 
-        /** Sign with the wallet, broadcast to the site's cluster, wait for confirmation. Resolves with the signature. */
-        async signAndSend(tx, {confirm = true} = {}) {
+        /**
+         * Sign with the wallet, broadcast to the site's cluster, wait for confirmation. Resolves with the signature.
+         * Slow wallets (Phantom) are handled by ./send.mjs signSendConfirm: fresh blockhash right before the wallet,
+         * automatic re-ask when the wallet took longer than the blockhash lives, skipPreflight + re-broadcast until
+         * confirmed or provably expired (TxExpiredError, nothing charged).
+         *   tx       a transaction (wire bytes / web3.js; single signer: its blockhash is refreshed) or a builder
+         *            async ({blockhash, lastValidBlockHeight}) => transaction
+         *   opts     {confirm = true, relay = this site's /sol/api relay ({call, broadcast}), onStatus(stage, text),
+         *            onSent(signature), check(signedWire, unsignedWire)}
+         */
+        async signAndSend(tx, {confirm = true, relay = null, onStatus = null, onSent = null, check = null, maxReasks = 2} = {}) {
+            if (!state.adapter) { throw new Error('Connect a wallet first.'); }
+            if (typeof tx !== 'function') {
+                const size = wireOf(tx).length;
+                if (size > TX_MAX_BYTES) { throw new Error('This transaction is too large (' + size + ' bytes, max ' + TX_MAX_BYTES + ').'); }
+            }
+            const via = relay || rpc;
             setStatus('signing');
             try {
-                const signed = await wallet.signTransaction(tx);
-                const sig = await rpc.send(signed);
-                if (confirm) { await rpc.confirm(sig); }
-                return sig;
+                const out = await signSendConfirm({
+                    rpc: via, broadcast: (wire) => via.broadcast(wire),
+                    sign: (wire) => wallet.signTransaction(wire),
+                    ...(typeof tx === 'function' ? {build: tx} : {tx}),
+                    check, confirm, maxReasks, ...sendTimers,
+                    onStatus: (stage, text) => { if (onStatus) { onStatus(stage, text); } },
+                    onSent: (sig) => { if (onSent) { onSent(sig); } },
+                });
+                return out.signature;
             } finally {
                 setStatus('idle');
             }

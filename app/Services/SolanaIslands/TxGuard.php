@@ -30,8 +30,12 @@ class TxGuard
         throw new InvalidArgumentException('bad shortvec');
     }
 
-    /** @return array{payer: string, signatures: string[], version: string, programs: string[], keys: string[]} */
-    public static function check(string $wire, string $program): array
+    /**
+     * @param array<string> $guards wallet guard programs allowed next to ours (App\Chain\Solana\SendRelay::WALLET_GUARDS:
+     *                              Phantom's Lighthouse assertions); like ComputeBudget they never count as the purpose
+     * @return array{payer: string, signatures: string[], version: string, programs: string[], keys: string[]}
+     */
+    public static function check(string $wire, string $program, array $guards = []): array
     {
         if (strlen($wire) < 66 || strlen($wire) > 1232) {
             throw new InvalidArgumentException('transaction size');
@@ -75,7 +79,7 @@ class TxGuard
         if ($nix < 1 || $nix > 12) {
             throw new InvalidArgumentException('instruction count');
         }
-        $allowed = [Decoder::b58decode($program), Decoder::b58decode(self::COMPUTE_BUDGET)];
+        $allowed = array_merge([Decoder::b58decode($program), Decoder::b58decode(self::COMPUTE_BUDGET)], array_map(fn ($g) => Decoder::b58decode($g), array_values(array_filter($guards, 'strlen'))));
         $programs = [];
         $ours = 0;
         for ($i = 0; $i < $nix; $i++) {
