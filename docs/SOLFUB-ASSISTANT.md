@@ -1,6 +1,7 @@
-# Solana FUB studio: Desiglicious assistant panel (devnet)
+# Solana FUB studio: Desiglicious 3000 vending machine (devnet)
 
-The design assistant (Desiglicious) inside `/fub/studio/{draft}` on the Solana FUB host. It uses the wallet the studio
+The design assistant (Desiglicious) inside `/builder/fub/{draft}` on the Solana FUB host — the testnet FUB v1 vending
+machine (`.fub-vm`, see `docs/SOLANA-FUB-BUILDER.md`); the first Solana studio URL `/fub/studio/{draft}` redirects there. It uses the wallet the studio
 **already connected**: the Face ID account (Privy embedded wallet from the portal package) or Phantom / Solflare / Backpack
 (`resources/js/solfub/wallet.mjs`). With that wallet the panel can:
 
@@ -46,15 +47,15 @@ upstream without adding any credential, and `SOLFUB_DESIGLICIOUS_API_URL` would 
 | File | Owner / note |
 |---|---|
 | `resources/js/solfub/assistant/core.mjs` | pure checks + byte builders (SIWS, plan, `refill_tank`, wire compare, API client) |
-| `resources/js/solfub/assistant/session.mjs` | stateful adapter; the token and the grant live **only** in its closure |
-| `resources/js/solfub/assistant/panel.mjs` | Alpine component `solfubAssistant` (public UI state only) |
-| `resources/views/solfub/partials/assistant.blade.php` | the panel (+ its scoped CSS) |
-| `app/Support/SolFubAssistant.php`, `config/solfub_assistant.php` | gate + public bootstrap |
-| hooks in the studio (other owners' files) | `index.js`: 1 import + 1 `Alpine.data('solfubAssistant', …)` line passing `walletById`, `chainOf`, `MOCK`; `studio.blade.php`: 1 `@include` |
+| `resources/js/solfub/assistant/session.mjs` | stateful adapter; the token and the grant live **only** in its closure (`openConversation`, `request` with the `MACHINE_PATHS` allowlist, `transcribe`) |
+| `resources/js/solfub/machine.mjs` | `machineMixin`: the v1 vending machine on top of the session (tank, Insert ĐUST / refill dialog, conversation, Sip/Gulp/Slooosh, voice) — public UI state only |
+| `resources/views/solfub/v1/studio.blade.php` | the studio + machine markup (from `fub-v1/studio.blade.php`) |
+| `app/Support/SolFubAssistant.php`, `config/solfub_assistant.php` | gate + public bootstrap (`window.SOLFUB_ASSISTANT`) |
 | `tests/Feature/SolFubAssistantTest.php`, `tests/js/solfub-assistant.test.mjs`, `tools/solfub/assistant-e2e/*` | tests + hermetic fakes |
 
-The panel is nested in the `solfubStudio` scope. `x-effect="assistantSync(wallet, signedIn, d && d.id)"` passes the studio's
-wallet, its server session and the open draft to the adapter. When a run finishes, `@solfub-assistant-done="load()"` reloads the draft.
+The machine is part of the `solfubFubStudio` scope. `x-effect="aBind(wallet, signedIn, d && d.id)"` passes the studio's
+wallet, its server session and the open draft to the adapter; when a run changes the draft the studio reloads it.
+(The first panel, `assistant/panel.mjs` + `solfub/partials/assistant.blade.php`, was removed with the v1 UI port.)
 There is no new dependency, and Privy is not imported again: the Face ID account is the studio's own `faceWallet` instance.
 
 ## 3. What happens, and what is checked first
