@@ -142,7 +142,7 @@
 }
 // the strip is pushed into the Flow builder pages (old or v2 design): no .site-v2 scope, fallback colours
 .sol-builder-bar {
-    position: fixed; left: 12px; bottom: 12px; z-index: 60; max-width: calc(100vw - 24px);
+    position: fixed; left: 12px; bottom: 44px; z-index: 60; max-width: calc(100vw - 24px); // above the testnet bar
     display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 12px;
     background: var(--v2-night, #1a0a33); color: var(--v2-paper, #fff); border: 2px solid var(--v2-solana, #9945FF);
     font: 400 15px/1.2 var(--v2-f-label, sans-serif); letter-spacing: .03em;

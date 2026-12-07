@@ -179,7 +179,7 @@ const mixins = {
                 this.solCreated = {kind: 'flobot', id: String(st.builders.nextFlobotId)};
                 return run([ix], B.CU.build_flobot, say, ERRORS);
             });
-            if (sig && this.handleFlobotCreated) { this.handleFlobotCreated(); } else if (sig) { this.showFlobotCreated = true; }
+            if (sig) { this.solCreated.sig = sig; if (this.handleFlobotCreated) { this.handleFlobotCreated(); } else { this.showFlobotCreated = true; } }
         },
     }),
     dustBuilderData: (base) => ({
