@@ -77,6 +77,7 @@ class PortalPageTest extends CrmTestCase
         }
         $this->assertSame('https://solana.flovatar.com/', PortalPage::url());
         $this->assertSame('https://solana.flovatar.com/', SolanaPointers::portalUrl());
+        $this->assertSame('https://solana.flovatar.com/', SolanaPointers::portalHref());
     }
 
     public function test_unknown_mode_counts_as_off(): void
@@ -126,6 +127,7 @@ class PortalPageTest extends CrmTestCase
         }
         $this->assertSame(route('portal.page'), PortalPage::url());
         $this->assertSame(route('portal.page'), SolanaPointers::portalUrl());
+        $this->assertSame(route('portal.page'), SolanaPointers::portalHref(), 'home Portal section + hero CTA, /dust');
         $this->assertSame('https://solana.flovatar.com/', PortalPage::crossingUrl(), 'crossing = the configured Portal URL');
     }
 
