@@ -36,6 +36,13 @@
         }
     }
 
+    // centred in both designs (v2 sets text-align: start on prose)
+    .sp-moved__kicker,
+    .sp-moved__title,
+    .sp-moved__body {
+        text-align: center;
+    }
+
     .sp-moved__kicker {
         margin: 0 0 14px;
         font: 700 16px/1 $korolev-condensed;
