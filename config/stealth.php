@@ -26,6 +26,8 @@ return [
         'puzzle' => env('PUZZLE_MODE'),            // hidden code page + its code quest (config/takeover.php; unset = off)
         'pages' => env('PRIVATE_PAGES_MODE'),      // private static pages from storage (config/private_pages.php; unset = off)
         'site_v2' => env('SITE_V2_MODE'),          // refreshed site design (App\Support\SiteV2, docs/SITE-V2.md; unset = off)
+        'dust_desig' => env('DUST_PAGE_DESIGLICIOUS_MODE'),        // /dust "Spend ĐUST at Desiglicious" (App\Support\DustPage; unset = off)
+        'dust_sol_market' => env('DUST_PAGE_SOLANA_MARKET_MODE'),  // /dust "ĐUST marketplace on Solana" (+ SOLANA_POINTERS; unset = off)
     ],
 
     // Secret for /__stealth/{secret} (>= 32 chars; empty = the secret URL is disabled). Also signs the fl_s cookie.

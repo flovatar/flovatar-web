@@ -26,7 +26,7 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'swap', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages', 'site_v2'];
+    public const FEATURES = ['passkey', 'swap', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages', 'site_v2', 'dust_desig', 'dust_sol_market'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
