@@ -64,8 +64,8 @@ export async function run(instructions, units, say = () => {}, errors = null) {
     }
     say('Approve it in your wallet…');
     window.__solLastTx = {size: tx.serialize().length, version: tx.version, lookups: tx.message.addressTableLookups.length};
-    // FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs): fresh blockhash right before the wallet, re-ask
-    // when a slow wallet let it expire, /sol/api/send relay (keyed RPC on the server, TxGuard) with re-broadcast until
+    // FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs): fresh blockhash right before the wallet, our
+    // compute-unit price, one wallet request, /sol/api/send relay (keyed RPC on the server, TxGuard) with re-broadcast until
     // confirmed. The builder rebuilds the same instructions with each new blockhash.
     let sig;
     try {

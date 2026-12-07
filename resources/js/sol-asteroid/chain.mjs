@@ -43,7 +43,7 @@ const SIGN_PROMPT = 'Approve the transaction in your wallet\u2026';
 
 /**
  * Every transaction here goes through FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs): blockhash fetched
- * right before the wallet, automatic re-ask when a slow wallet (Phantom) let it expire, skipPreflight + re-broadcast
+ * right before the wallet, our compute-unit price (Phantom opens at once), one wallet request, skipPreflight + re-broadcast
  * until confirmed or provably expired. Terraform relays through the islands relay (/islands/api/rpc + /send, islands
  * instructions only), pack opening through the site relay (/sol/api).
  */
@@ -180,13 +180,13 @@ export const solanaChain = {
         if (!W || !user) { throw new Error('Connect your wallet first.'); }
         const {cfg, vouchers, tx} = await terraformTx({owner: user.addr, deeds, layers, tint});
         await simulate(tx);
-        // the wallet is asked with a blockhash fetched right then (and again, rebuilt, if a slow wallet let it expire)
+        // ONE wallet request with a blockhash fetched right then (send.mjs: our compute-unit price, no re-ask)
         const make = async ({blockhash: bh}) => (await terraformTx({owner: user.addr, deeds, layers, tint}, bh)).tx;
         const island = P.islandPda(vouchers[0], cfg.program).toBase58();
         let sig = null;
         try {
             sig = await W.signAndSend(make, {relay: islandsRelay,
-                onStatus: (stage, text) => { if (stage === 'resign' || stage === 'expired') { onStatus(text); } else if (stage === 'sign') { onStatus(SIGN_PROMPT); } },
+                onStatus: (stage, text) => { if (stage === 'expired') { onStatus(text); } else if (stage === 'sign') { onStatus(SIGN_PROMPT); } },
                 onSent: (s) => { sig = s; onTx(s); onStatus('Terraforming\u2026 waiting for Solana to confirm the transaction.'); }});
         } catch (e) {
             // "not confirmed in time" / lost answers: it may have landed after all — never report a landed terraform as failed

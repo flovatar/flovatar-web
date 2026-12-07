@@ -95,7 +95,7 @@ async function blockhash() {
  */
 const SITE = !MOCK && window.FlovatarWallet && (window.FlovatarWallet.cluster || 'devnet') === (BOOT.cluster || 'devnet') ? window.FlovatarWallet : null;
 // the islands relay (/islands/api/rpc + /send) for FlovatarWallet.signAndSend (resources/js/sol-wallet/send.mjs: fresh
-// blockhash right before the wallet, re-ask after a slow wallet, re-broadcast until confirmed)
+// blockhash right before the wallet, our compute-unit price, one wallet request, re-broadcast until confirmed)
 const islandsRelay = relayFromApi(api, b64);
 const siteAdapter = (snap) => ({
     id: 'site', name: (snap.wallet && snap.wallet.name) || 'Solana wallet', address: snap.address,

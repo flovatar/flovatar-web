@@ -454,22 +454,34 @@ browser, a response or a log line). The answer is the upstream JSON-RPC envelope
 
 ## Sending: slow wallets (`resources/js/sol-wallet/send.mjs`, `App\Chain\Solana\SendRelay`)
 
-Phantom can take a minute or more to SHOW a transaction (its own simulation + Lighthouse guard building). A blockhash
-fetched before that is near or past its expiry (~150 blocks, 60–90 s) when the user approves: the preflight then said
-"Blockhash not found" (FUB refill) or the relayed tx never landed ("Solana did not confirm the transaction in time",
-asteroid builder). QA wallets sign instantly, so only real Phantom showed it. Every browser-wallet flow of the host now
-goes through ONE helper, `signSendConfirm` (tests `tests/js/sol-send.test.mjs`):
+**Why Phantom was slow** (measured 7 Dec 2026 with the real Phantom 26.45 extension, KB
+`notes/phantom-slow-investigation.md`): on devnet Phantom calls the PUBLIC `api.devnet.solana.com` from the user's browser
+(on mainnet it uses its own `solana-mainnet.phantom.app` proxy). When that endpoint rate-limits the user's IP (HTTP 429 —
+it does for the owner's home IP), Phantom retries with back-off: (a) BEFORE opening the window, a `simulateTransaction` it
+uses to price its own priority fee — only when the tx has no `SetComputeUnitPrice` (~27 s of retries); (b) in the window,
+`getFeeForMessage` for the "Network fee" line (Confirm disabled ~8 s). Devnet also makes a block every ~245 ms, so a
+blockhash lives only ~37 s (mainnet ~60 s): 27 + 8 s of Phantom + reading time = expired. Privy has neither delay.
+`signAndSendTransaction` is NOT a way out: Phantom then sends through the same 429ing endpoint ("Unexpected error"
+after approving, nothing landed); with a clean IP both methods take ~1 s.
+
+Every browser-wallet flow of the host goes through ONE helper, `signSendConfirm` (tests `tests/js/sol-send.test.mjs`):
 
 1. The blockhash is fetched (`confirmed`, `lastValidBlockHeight` kept) IMMEDIATELY before the wallet is asked; a prebuilt
    single-signer tx gets it patched into its message (`withBlockhash`), builders pass `build({blockhash})`.
-2. After the wallet returns: if the blockhash can't land any more (≤ 10 blocks left, or past `lastValidBlockHeight`),
-   nothing is sent; once it is PROVABLY dead (block height past `lastValidBlockHeight` + no status for its signature,
-   history searched) the tx is rebuilt with a fresh blockhash and the wallet asked again — "Your wallet took a while and
-   the transaction expired — please approve again." — at most 2 re-asks. A signature that turned up (a wallet that
-   broadcast it itself) is confirmed instead: never a double execution.
-3. Broadcast through the page's relay with `skipPreflight` (the page simulated before the wallet), then the SAME signed
+2. OUR compute-unit price: `ensurePriorityFee` appends `SetComputeUnitPrice(PRIORITY_FEE_MICROLAMPORTS = 10,000)` as the
+   LAST instruction of any unsigned tx without one (ComputeBudget key appended to the read-only keys when missing, no
+   existing index moves; skipped for lookup tables, signed bytes, > 1232 bytes). Phantom then skips its fee estimate,
+   opens in < 0.1 s and signs our bytes unchanged (no Lighthouse / ComputeBudget of its own). The FUB refill builds it in
+   (`buildRefillTx`) so its exact-bytes check matches. Cost ≈ 0.000002 SOL per 200k CU.
+3. ONE wallet request (owner's decision: asking again only repeats the wait). If the wallet returns after the blockhash
+   can't land any more (≤ 10 blocks left, or past `lastValidBlockHeight`), nothing is sent; once that is provable (block
+   height past `lastValidBlockHeight` + no status for its signature, history searched) the user reads one message —
+   "<Wallet> took longer than the network allows (a Solana transaction is only valid for under a minute), so it expired.
+   Nothing was charged: try again." (`TxExpiredError`, `slow = true`); the page's own button starts over. A signature that
+   turned up (a wallet that broadcast it itself) is confirmed instead: never a double execution.
+4. Broadcast through the page's relay with `skipPreflight` (the page simulated before the wallet), then the SAME signed
    bytes again every ~2 s until confirmed / failed on chain / provably expired → `TxExpiredError` "expired before it
-   landed. Nothing was charged". A broadcast tx is never replaced by a re-ask.
+   landed. Nothing was charged". Re-broadcasting the same bytes is not a new user action.
 
 Users: `FlovatarWallet.signAndSend(txOrBuilder, {relay, onStatus, onSent, check})` (default relay `/sol/api`: builders
 `sol-site/client.mjs run`, equip/gift, drip, packs, ĐUST claim), asteroid builder terraform (islands relay) + pack opening,

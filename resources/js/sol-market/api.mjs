@@ -154,7 +154,7 @@ const toBase64 = (bytes) => {
 /**
  * Send a market transaction with the site wallet (window.FlovatarWallet). With the market's read RPC (`rpcApi`) it goes
  * through FlovatarWallet.signAndSend with the market relay (resources/js/sol-wallet/send.mjs: fresh blockhash right
- * before the wallet, re-ask after a slow wallet, /market/api/send with skipPreflight + re-broadcast until confirmed;
+ * before the wallet, our compute-unit price, one wallet request, /market/api/send with skipPreflight + re-broadcast until confirmed;
  * TxGuard = TCMP only). Without it (older callers): sign, then one broadcast through /market/api/send. A wallet without
  * signTransaction falls back to signAndSend. Resolves with the signature (base58).
  */

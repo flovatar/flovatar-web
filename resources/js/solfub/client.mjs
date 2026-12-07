@@ -357,8 +357,11 @@ export const recomputeLayerMaxIx = (cfg, op, fub, layer, chunks) =>
     opIx('recompute_layer_max', cfg, op, fub, u8(layer), [...Array(chunks).keys()].map((c) => w(chunkPda(fub, c, cfg.program))));
 
 // ---------------------------------------------------------------- tx building (wallet rule)
-export function buildV0NoAlt(payer, blockhash, ixs, cuLimit) {
-    const all = cuLimit ? [ComputeBudgetProgram.setComputeUnitLimit({units: cuLimit}), ...ixs] : ixs;
+/** Plain v0, no lookup table; CU limit first when given; `cuPrice` (micro-lamports/CU) appended LAST when given (the
+ *  wallet then skips its own fee estimate: ../sol-wallet/send.mjs, notes on Phantom). */
+export function buildV0NoAlt(payer, blockhash, ixs, cuLimit, {cuPrice = 0} = {}) {
+    const all = cuLimit ? [ComputeBudgetProgram.setComputeUnitLimit({units: cuLimit}), ...ixs] : [...ixs];
+    if (cuPrice) { all.push(ComputeBudgetProgram.setComputeUnitPrice({microLamports: cuPrice})); }
     return new VersionedTransaction(new TransactionMessage({payerKey: pk(payer), recentBlockhash: blockhash, instructions: all}).compileToV0Message([]));
 }
 /** Wire size of a v0 tx (signatures included), measured from the message so oversize txs can still be measured. */

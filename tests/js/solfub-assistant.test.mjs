@@ -146,7 +146,12 @@ test('refill_tank: discriminator, data layout and accounts match the program', (
     const tx = K.buildRefillTx(plan, '11111111111111111111111111111111');
     assert.equal(tx.version, 0);
     assert.equal(tx.message.addressTableLookups.length, 0);
-    assert.equal(tx.message.compiledInstructions.length, 1, 'no compute-budget ix: the refill is the only top-level ix');
+    const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
+    assert.deepEqual(tx.message.compiledInstructions.map((x) => keys[x.programIdIndex]), [K.DEVNET.program, 'ComputeBudget111111111111111111111111111111'],
+        'the refill is instruction 0 (Desiglicious matches the FUB ix + its burn by index); our compute-unit price is appended last');
+    const price = tx.message.compiledInstructions[1].data;
+    assert.equal(price[0], 3, 'SetComputeUnitPrice (Phantom then adds nothing and skips its fee estimate)');
+    assert.equal(Buffer.from(price).readBigUInt64LE(1), 10000n);
     assert.equal(C.configPda(K.DEVNET.program).toBase58(), K.DEVNET.config);
     assert.equal(K.dustToBaseUnits(2000), '200000000000');
     assert.throws(() => K.refillTankData('1', 'bad ref!'));

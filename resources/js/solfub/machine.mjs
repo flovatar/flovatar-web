@@ -389,7 +389,7 @@ export function machineMixin(deps) {
                 R.error = (e && e.message ? e.message : 'The refill failed.').slice(0, 400);
                 R.sig = this.aSession().state.signature || null;
                 R.busy = ''; R.plan = null; A.busy = '';
-                // expired without landing (slow wallet, re-asks used up): nothing burned, the same plan can be paid again
+                // expired without landing (slow wallet): nothing burned, the same plan can be paid again
                 const back = e && e.expired ? this.aSession().state.plan : null;
                 if (back) { R.sig = null; R.plan = {reference: back.reference, expiresAt: back.expiresAt, tokenAccount: back.tokenAccount, baseUnits: back.baseUnits}; }
             }

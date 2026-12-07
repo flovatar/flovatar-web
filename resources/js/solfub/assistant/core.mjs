@@ -5,6 +5,7 @@
 import {PublicKey, TransactionInstruction, VersionedMessage} from '@solana/web3.js';
 import {Buffer} from 'buffer';
 import * as C from '../client.mjs';
+import {PRIORITY_FEE_MICROLAMPORTS} from '../../sol-wallet/send.mjs';
 
 /** The only deployment this panel talks about (Desiglicious SOLANA-DEVNET.md §1). Server values must equal these. */
 export const DEVNET = Object.freeze({
@@ -206,9 +207,13 @@ export function refillTankIx(plan) {
     });
 }
 
-/** Plain v0 tx, no lookup tables, no compute-budget ix (Desiglicious reads top-level ix only), fits in 1,232 B. */
+/**
+ * Plain v0 tx, no lookup tables, fits in 1,232 B: the refill instruction + OUR compute-unit price, appended last
+ * (Desiglicious reads only the FUB program's top-level instructions; with a price set Phantom adds no instruction of
+ * its own and opens at once instead of estimating a fee on the public devnet RPC: ../../sol-wallet/send.mjs).
+ */
 export function buildRefillTx(plan, blockhash) {
-    const tx = C.buildV0NoAlt(plan.owner, blockhash, [refillTankIx(plan)]);
+    const tx = C.buildV0NoAlt(plan.owner, blockhash, [refillTankIx(plan)], 0, {cuPrice: PRIORITY_FEE_MICROLAMPORTS});
     C.assertFits(tx);
     return tx;
 }

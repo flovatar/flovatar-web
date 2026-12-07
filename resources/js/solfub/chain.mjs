@@ -173,16 +173,17 @@ export function createChain(opts) {
         },
         /**
          * A browser wallet signs, this page broadcasts, waits for confirmation (../sol-wallet/send.mjs signSendConfirm):
-         * blockhash fetched right before the wallet, automatic re-ask when a slow wallet (Phantom) let it expire,
-         * skipPreflight + re-broadcast of the same bytes until confirmed or provably expired. `sign(VersionedTransaction)`
-         * -> wire bytes; `tx` (prebuilt, its blockhash is refreshed) or `build({blockhash, lastValidBlockHeight})`.
+         * blockhash fetched right before the wallet, our compute-unit price added when the tx has none, ONE wallet
+         * request, skipPreflight + re-broadcast of the same bytes until confirmed or provably expired. `sign(VersionedTransaction)`
+         * -> wire bytes (always the bytes send.mjs prepared); `tx` (prebuilt, its blockhash is refreshed) or
+         * `build({blockhash, lastValidBlockHeight})`.
          * Resolves with the signature; chain failures carry `err` (+ `chainError`) and `signature`.
          */
         async sendWithWallet({tx = null, build = null, sign, check = null, onStatus, onSent, timers = {}}) {
             try {
                 const out = await signSendConfirm({
                     rpc: relay, broadcast: (w) => relay.broadcast(w), ...(build ? {build} : {tx}), check, commitment, ...timers,
-                    sign: (wire, built) => sign(built instanceof VersionedTransaction ? built : VersionedTransaction.deserialize(wire)),
+                    sign: (wire) => sign(VersionedTransaction.deserialize(wire)),
                     onStatus, onSent,
                 });
                 return out.signature;

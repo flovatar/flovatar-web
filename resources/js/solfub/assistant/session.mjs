@@ -291,7 +291,7 @@ export function createAssistant(deps) {
             if (sim.err) { throw new Refused('The refill would fail on chain now: ' + JSON.stringify(sim.err)); }
             set({refillStatus: 'Confirm in your wallet…', signature: null});
             // ../../sol-wallet/send.mjs via chain.sendWithWallet: blockhash fetched right before the wallet, the exact
-            // bytes check on what it signed, re-ask (rebuilt, fresh blockhash) when a slow wallet let it expire,
+            // bytes check on what it signed (our price is in the built tx, so Phantom adds nothing), ONE wallet request,
             // skipPreflight + re-broadcast of the same signed bytes until confirmed or provably expired
             let sent;
             try {

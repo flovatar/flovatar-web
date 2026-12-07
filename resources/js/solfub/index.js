@@ -287,7 +287,7 @@ function walletMixin() {
                 this.walletBusy = 'Sending to Solana ' + (BOOT.cluster || '') + '…';
                 try { return await chain.sendSigned(wire); } finally { this.walletBusy = ''; }
             }
-            // fresh blockhash right before the wallet, re-ask if a slow wallet let it expire, re-broadcast until confirmed
+            // fresh blockhash right before the wallet, our compute-unit price, one wallet request, re-broadcast until confirmed
             try {
                 return await chain.sendWithWallet({tx, sign: (t) => w.signTransaction(t), onStatus: (stage, text) => {
                     this.walletBusy = stage === 'sign' ? 'Confirm in your wallet…' : (stage === 'send' ? 'Sending to Solana ' + (BOOT.cluster || '') + '…' : text);

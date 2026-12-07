@@ -439,15 +439,16 @@ export function createWallet({adapters, api, rpc, host, origin = null, chainId, 
 
         /**
          * Sign with the wallet, broadcast to the site's cluster, wait for confirmation. Resolves with the signature.
-         * Slow wallets (Phantom) are handled by ./send.mjs signSendConfirm: fresh blockhash right before the wallet,
-         * automatic re-ask when the wallet took longer than the blockhash lives, skipPreflight + re-broadcast until
-         * confirmed or provably expired (TxExpiredError, nothing charged).
+         * ./send.mjs signSendConfirm: fresh blockhash right before the wallet, our own compute-unit price (Phantom then
+         * opens at once instead of estimating a fee on the public devnet RPC), ONE wallet request (a wallet that
+         * answers after expiry gets one clear "took longer than the network allows… nothing was charged"),
+         * skipPreflight + re-broadcast of the same bytes until confirmed or provably expired (TxExpiredError).
          *   tx       a transaction (wire bytes / web3.js; single signer: its blockhash is refreshed) or a builder
          *            async ({blockhash, lastValidBlockHeight}) => transaction
          *   opts     {confirm = true, relay = this site's /sol/api relay ({call, broadcast}), onStatus(stage, text),
          *            onSent(signature), check(signedWire, unsignedWire)}
          */
-        async signAndSend(tx, {confirm = true, relay = null, onStatus = null, onSent = null, check = null, maxReasks = 2} = {}) {
+        async signAndSend(tx, {confirm = true, relay = null, onStatus = null, onSent = null, check = null} = {}) {
             if (!state.adapter) { throw new Error('Connect a wallet first.'); }
             if (typeof tx !== 'function') {
                 const size = wireOf(tx).length;
@@ -460,7 +461,7 @@ export function createWallet({adapters, api, rpc, host, origin = null, chainId, 
                     rpc: via, broadcast: (wire) => via.broadcast(wire),
                     sign: (wire) => wallet.signTransaction(wire),
                     ...(typeof tx === 'function' ? {build: tx} : {tx}),
-                    check, confirm, maxReasks, ...sendTimers,
+                    check, confirm, walletName: (state.adapter && state.adapter.name) || '', ...sendTimers,
                     onStatus: (stage, text) => { if (onStatus) { onStatus(stage, text); } },
                     onSent: (sig) => { if (onSent) { onSent(sig); } },
                 });
