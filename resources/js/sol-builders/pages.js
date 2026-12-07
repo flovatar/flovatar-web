@@ -254,7 +254,7 @@ const mixins = {
 };
 
 if (typeof window !== 'undefined' && bcfg() && bcfg().program) {
-    window.FlovatarChainMixins = mixins;
+    window.FlovatarChainMixins = Object.assign(window.FlovatarChainMixins || {}, mixins);
 }
 
 // ------------------------------------------------------------------------------------------------ 3. customisations

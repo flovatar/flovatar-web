@@ -252,11 +252,15 @@ class SolanaDataTest extends TestCase
         DB::table('flovatar_components')->insert([['flow_id' => 5, 'flow_address' => '0x0000000000000012', 'flovatar_template_id' => 3], ['flow_id' => 6, 'flow_address' => '0x0000000000000012', 'flovatar_template_id' => 3]]);
         $this->fakeRpc();
         $this->loadRoutes();
+        // the page = testnet's Flow collection page; the items come from /sol/api/collection (SolanaCollectionTest)
         $html = (string) $this->get('http://'.self::SOL.'/collection/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht?flow=0x0000000000000012')->assertOk()->getContent();
-        $this->assertStringContainsString('href="/flovatars/15"', $html);
-        $this->assertStringContainsString('href="/flovatars/12"', $html);
-        $this->assertStringContainsString('href="/components/72084"', $html);
-        $this->assertStringContainsString('Still on Flow: 3</strong>', $html); // 1 Flovatar (#12's Flow row) + 2 Flobits
+        $this->assertStringContainsString("collectionData('F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht'", $html);
+        $this->assertStringContainsString('3 items at <span class="sol-mono">0x0000000000000012</span>', $html); // 1 Flovatar (#12's Flow row) + 2 Flobits
+        $c = $this->getJson('http://'.self::SOL.'/sol/api/collection/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht')->assertOk()->json();
+        $urls = collect($c['items'])->flatten(1)->pluck('url')->all();
+        $this->assertContains('/flovatars/15', $urls);
+        $this->assertContains('/flovatars/12', $urls);
+        $this->assertContains('/components/72084', $urls);
         $w = $this->getJson('http://'.self::SOL.'/sol/api/wallet/F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht')->assertOk()->json();
         $flobits = collect($w['items']['flobit'])->keyBy('flow_id');
         $this->assertSame('eyeglasses', $flobits['72084']['slot']);

@@ -82,19 +82,25 @@ class SolanaData
      *
      * @return array{known: bool, last: ?int, days: int, amount_e8: int, per_day_e8: int, score: float, next: ?int, source: ?string}
      */
-    public static function drip(array $attrs, ?int $now = null, int $registry = 0, int $unknownStart = 0): array
+    public static function drip(array $attrs, ?int $now = null, int $registry = 0, int $unknownStart = 0, array $program = []): array
     {
         $now ??= time();
         $cfg = (array) config('solana_dust.drip');
         $day = (int) ($cfg['day'] ?? 86400);
-        $rate = (int) ($cfg['rate_e8'] ?? 91447000);
+        // the program's own BuilderConfig values when read (dripStarts): drip_start is what `last_drip` 0 means (the
+        // testnet-native devnet instance starts at testnet's distribution start, not 2023-07-07), drip_rate, drip_end
+        $rate = (int) (($program['rate'] ?? 0) ?: ($cfg['rate_e8'] ?? 91447000));
+        $zero = (int) (($program['start'] ?? 0) ?: ($cfg['start'] ?? 1688768515));
+        if (($program['end'] ?? 0) > 0) {
+            $now = min($now, (int) $program['end']);
+        }
         $n = fn (string $k) => is_numeric($attrs[$k] ?? null) ? (int) $attrs[$k] : 0;
         $score = self::rarityScoreE8($n('rare'), $n('epic'), $n('legendary'));
         $perDay = self::dripAmountE8(1, $score, $rate);
         $raw = $attrs['last_drip'] ?? null;
         // the program parses the attribute as u32 (anything else = no attribute); 0 = the distribution start
         $attrStart = is_string($raw) || is_int($raw) ? (preg_match('/^\d{1,10}$/', (string) $raw) && (int) $raw <= 4294967295 ? (int) $raw : null) : null;
-        $attrStart = $attrStart === 0 ? (int) ($cfg['start'] ?? 1688768515) : $attrStart;
+        $attrStart = $attrStart === 0 ? $zero : $attrStart;
         [$last, $source] = match (true) {
             $attrStart !== null => [max($attrStart, $registry), $registry > $attrStart ? 'registry' : 'attribute'],
             $registry > 0 => [$registry, 'registry'],
@@ -194,6 +200,12 @@ class SolanaData
             $b = $acc[$keys['builders']] ?? null;
             if ($b && $b['owner'] === $program && substr($b['data'], 0, 8) === substr(hash('sha256', 'account:BuilderConfig', true), 0, 8) && strlen($b['data']) >= 72) {
                 $out['unknown'] = max(0, (int) unpack('q', substr($b['data'], -64, 8))[1]);
+                // BuilderConfig fixed head (IDL): 8 disc, bump, pause u32, locked u8, 3 next ids, 8 prices, new_mint_drip_from_start,
+                // 3 minted counters → drip_start i64 @127, drip_rate u64 @135, drip_end i64 @143
+                if (strlen($b['data']) >= 151) {
+                    $out['program'] = ['start' => max(0, (int) unpack('q', $b['data'], 127)[1]), 'rate' => max(0, (int) unpack('P', $b['data'], 135)[1]),
+                        'end' => max(0, (int) unpack('q', $b['data'], 143)[1])];
+                }
             }
             $disc = substr(hash('sha256', 'account:DripStartChunk', true), 0, 8);
             foreach ($chunks as $c) {
@@ -222,7 +234,7 @@ class SolanaData
             }
         }
 
-        return ['starts' => $starts, 'unknown' => (int) $res['unknown']];
+        return ['starts' => $starts, 'unknown' => (int) $res['unknown']] + (isset($res['program']) ? ['program' => $res['program']] : []);
     }
 
     public static function formatDust(int|string|null $e8, int $places = 2): string
@@ -416,7 +428,7 @@ class SolanaData
         $reg = self::dripStarts(array_column($rows, 'flow_id'));
         foreach ($rows as $r) {
             $a = is_array($r['attrs']) ? $r['attrs'] : (json_decode((string) $r['attrs'], true) ?: []);
-            $d = self::drip($a, $now, (int) ($reg['starts'][(string) $r['flow_id']] ?? 0), $reg['unknown']);
+            $d = self::drip($a, $now, (int) ($reg['starts'][(string) $r['flow_id']] ?? 0), $reg['unknown'], (array) ($reg['program'] ?? []));
             $out[] = ['flow_id' => (string) $r['flow_id'], 'name' => (string) $r['name'], 'address' => (string) $r['address'],
                 'image' => self::image('flovatar', (string) $r['flow_id'], (string) $r['image'], isset($flow[(string) $r['flow_id']])), 'url' => self::itemPath('flovatar', (string) $r['flow_id']),
                 'drip' => $d + ['amount' => self::formatDust($d['amount_e8']), 'per_day' => self::formatDust($d['per_day_e8'], 4)]];

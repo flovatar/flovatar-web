@@ -48,6 +48,7 @@ Route::prefix('sol/api')->middleware('throttle:240,1')->group(function () use ($
     Route::get('showroom', [ShowroomController::class, 'api'])->name('sol.api.showroom');
     Route::get('item/{kind}/{id}', [ApiController::class, 'item'])->where('kind', '[a-z]+')->whereNumber('id')->name('sol.api.item');
     Route::get('wallet/{address}', [ApiController::class, 'wallet'])->where('address', $b58)->name('sol.api.wallet');
+    Route::get('collection/{address}', [CollectionController::class, 'api'])->where('address', $b58)->middleware('throttle:60,1')->name('sol.api.collection');
     Route::post('rpc', [ApiController::class, 'rpc'])->middleware('throttle:300,1')->name('sol.api.rpc');
     Route::post('send', [ApiController::class, 'send'])->middleware('throttle:sol-send')->name('sol.api.send');
 });

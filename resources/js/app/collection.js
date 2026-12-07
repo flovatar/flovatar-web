@@ -1,4 +1,5 @@
 import Alpine from "alpinejs";
+import {chainData} from './chain-data';
 import {claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits, flowCheck, flowToAdd} from './claim-plan.mjs';
 
 /*
@@ -30,7 +31,8 @@ function templateByFlowId(templates, id){
     return templateMap.get(parseInt(id, 10));
 }
 
-Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dustPerDayScore) => ({
+// chainData: the Solana host's collection page adds its chain mixin (resources/js/sol-collection); Flow = this object as is
+chainData('collectionData', (address, addressName, templates, dustEnabled, dustPerDayScore) => ({
     templates: templates,
     address: address,
     addressName: addressName,
