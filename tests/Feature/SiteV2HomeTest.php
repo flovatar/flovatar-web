@@ -207,7 +207,8 @@ class SiteV2HomeTest extends TestCase
         $this->assertMatchesRegularExpression('#hv-sh__idx">03</span><p class="hv-sh__kicker">The animated series#', $block);
         $this->assertSame(2, substr_count($block, 'href="https://solana.example.test/portal"'), 'hero CTA + the section\'s Visit the Portal');
         $this->assertStringContainsString('href="https://solana.example.test/" data-portal="test-run">Try the test run</a>', $block);
-        $this->assertStringContainsString('data-portal="hero">Visit the Portal</a>', $block);
+        $this->assertStringContainsString('data-portal="hero">The Portal</a>', $block);
+        $this->assertStringNotContainsString('href="#hv-community">Explore</a>', $block, 'two hero buttons only (one row)');
         $this->assertStringContainsString('class="hv-pstory__ph v2-chain__porthole"', $block, 'the CSS porthole');
 
         // later: the Flow host's own /portal page (portal_page.mode) takes over the links through one helper
