@@ -202,7 +202,12 @@ on both hosts get `<link rel="alternate" href="…">` to the same item on the ot
   rarityScore from the `rare` / `epic` / `legendary` attributes. Start (v1.1, as the program takes it): the later of the
   `last_drip` attribute (0 = 2023-07-07 22:21:55 UTC) and the drip-start registry entry (`["dripstart", u16 LE id /
   2500]`, 16-byte header + 2,500 u32 Unix starts, admin-seeded from Flow `lastClaimedDust`), else the registry entry,
-  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". The registry and
+  else `BuilderConfig.drip_unknown_start`; none of them → "Starts after the drip upgrade". Spec v1.2: the start is
+  never before the distribution start (review M-2), `last_drip` counts only as a u32, and a claim bigger than what's
+  left of the day's cap pays the whole days that fit: after a claim the page reads the `DripClaimed` event of the tx
+  (`GET /sol/api/drip-claimed/{signature}`, server-side getTransaction, only data logged by the builders program
+  itself) and says "Paid N of M days" when the cap cut it short; `DripCapReached` / `NothingToClaim` get plain
+  messages. The registry and
   `drip_unknown_start` are read from the builders program only with `SOLANA_BUILDERS` (`SolanaData::dripStarts`,
   cached 60 s; checked against P1's localnet: chunk PDAs = its `public.json`). **Claim** button only with
   `SOLANA_BUILDERS=true` (`SOLANA_BUILDERS_PROGRAM`, default the devnet builders id BuwUz…): the page reads the program's

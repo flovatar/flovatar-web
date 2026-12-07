@@ -47,6 +47,14 @@ class SolanaPagesController extends Controller
             'recent' => [], 'bad' => false]);
     }
 
+    /** What a claim_drip transaction paid (DripClaimed events; spec v1.2 pays only the days that fit the day's cap). */
+    public function dripClaimed(string $signature)
+    {
+        abort_unless((bool) config('solana_dust.claim'), 404);
+
+        return response()->json(['signature' => $signature, 'events' => SolanaData::dripClaimed($signature)])->header('Cache-Control', 'no-store');
+    }
+
     /** ĐUST balance + drip per Flovatar of a wallet (JSON for the ĐUST page; public chain data only). */
     public function dust(string $address)
     {

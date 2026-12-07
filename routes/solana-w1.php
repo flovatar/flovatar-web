@@ -14,6 +14,8 @@ Route::get('rankings', [SolanaPagesController::class, 'rankings'])->name('sol.ra
 Route::get('transactions', [SolanaPagesController::class, 'activityHome'])->name('sol.transactions.home');
 Route::get('transactions/{address}', [SolanaPagesController::class, 'activity'])->where('address', $b58)->name('sol.transactions');
 Route::get('sol/api/dust/{address}', [SolanaPagesController::class, 'dust'])->where('address', $b58)->middleware('throttle:120,1')->name('sol.api.dust');
+// what a claim_drip tx paid (DripClaimed event; spec v1.2 partial days), only with SOLANA_BUILDERS
+Route::get('sol/api/drip-claimed/{signature}', [SolanaPagesController::class, 'dripClaimed'])->where('signature', '[1-9A-HJ-NP-Za-km-z]{64,90}')->middleware('throttle:30,1')->name('sol.api.drip-claimed');
 
 // Packs (config/solana_packs.php): the Solana /pack page replaces the Flow pack pages' "lives on Flow" note
 if (config('solana_packs.enabled')) {
