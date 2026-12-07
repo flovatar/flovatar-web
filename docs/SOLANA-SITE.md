@@ -232,6 +232,41 @@ configured collection, reads each transaction (`getTransaction`, json) and write
   unequip, 11 ĐUST crossings, 10 list, 6 buy, 3 delist, 10 transfers, 7 burns); a second run: 6 calls, 0 rows.
 - Tests: `tests/Feature/SolanaEventBackfillTest.php` on recorded devnet answers (`tests/Fixtures/sol-events.json`).
 
+## Packs (`/pack`, `config/solana_packs.php`)
+
+With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the Solana host is the Solana packs page
+(`sol-w1/packs`, `js/sol-packs.js`; `/pack/buy`, `/pack/dust/buy` redirect there) instead of the Flow pack pages'
+"lives on Flow" note. The Flow host keeps its pack routes.
+
+- **Your packs**: the connected wallet's sealed packs (`GET /sol/api/packs/{address}`, read model kind `pack`).
+- **Open**: `GET /sol/api/pack-open/{id}` fetches the salt + contents the Portal service keeps for every crossed pack
+  (`SOLANA_PACKS_PORTAL_API`/pack/{id}, served once the pack asset exists) and checks them against the pack's on-chain
+  `contents` attribute (sha256(salt · n · (flow_id u64 LE, template u64 LE)×n)) before answering; mismatch → 409, no
+  contents → 404, Portal down → 503. The page builds `open_pack(pack_id, items, salt)` of the flovatar program (plain
+  v0, no ALT; CU limit = the claim service's formula: ceil1000(1.2 × (32k + 28k × n)) + 1,800 per PDA bump retry) and
+  sends it with `FlovatarWallet.signAndSend` (relay allowlist: flovatar program + mpl-core, already allowed). The owner
+  signs; the pack is burned and its Flobits minted to the owner; the page shows them. Devnet check (8 Dec): the real
+  pack #16355 transaction **simulated OK** on devnet (118,405 CU of 145,250, 643 bytes; nothing signed or sent).
+- **Buy packs** (only `SOLANA_BUILDERS=true`): `GET /sol/api/pack-sales` reads the builders program's PackSale accounts
+  (`["psale", id u32 LE]`, ids from `SOLANA_PACK_SALES`: price in SOL or ĐUST, paused, reservation key, sold) and the
+  packs each holds (Core assets owned by the sale PDA via getProgramAccounts, kept only when the address is the pack PDA
+  `["asset",5,id]`), plus the Config's treasury and ĐUST mint. "Buy" sends `buy_pack(sale_id, pack_id, max_price =
+  the price shown, expiry 0)`; a raised price makes the program refuse (PriceTooHigh) and nothing is charged. Sales with a
+  reservation key need a backend signature (not built): their button stays off. The relay must allow the builders
+  program (W2's allowlist) before a buy can be sent.
+- Tests: `tests/Feature/SolanaPacksTest.php`, `node --test tests/js/sol-packs.test.mjs` (data layouts, account order vs
+  the IDLs when `~/work/fs-builders` is present, PDAs of devnet pack #16355 and localnet sale 1).
+
+## Twitter/X profile picture + meme maker (Solana host)
+
+- `GET /flovatars/{id}/{solana address}/twitter` (`SolanaTwitterController`, data pages on): same OAuth flow as the Flow
+  route (which only takes `0x…` addresses); the Flovatar must belong to that address on a **fresh** chain read; the
+  picture = the Flovatar as it looks on Solana (Flow face + its Solana Flobits, `Art::flovatarSvg`) rasterized to a
+  400 px PNG (resvg, `render.resvg`); back to the Solana item page. Item pages can link it (W2's views).
+- `/meme-maker` works on the Solana host (no Flow call on load); its "Connect Wallet" now opens the site wallet and
+  "Add Flovatar" lists the connected wallet's Flovatars on Solana (`/sol/api/wallet/{address}`; images = the
+  Flovatar face without background, Flow-side art). Flow host page unchanged.
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages

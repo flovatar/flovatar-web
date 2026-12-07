@@ -81,6 +81,7 @@ mix.js('resources/js/sol-wallet/index.js', 'js/sol-wallet.js');
 mix.sass('resources/scss/sol-wallet-islands.scss', 'css/');
 // W1 Solana pages with SOLANA_SITE_DATA (ĐUST wallet panel + drip claim, rankings, activity, Solana home section)
 mix.js('resources/js/sol-dust/index.js', 'js/sol-dust.js');
+mix.js('resources/js/sol-packs/index.js', 'js/sol-packs.js');
 mix.sass('resources/scss/sol-w1.scss', 'css/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
