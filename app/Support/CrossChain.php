@@ -90,4 +90,12 @@ class CrossChain
 
         return SolFub::active() && SolFub::host() === strtolower($request->getHost());
     }
+
+    /** Solana market pages (/market, W2's SOLANA_MARKET + SOLANA_MARKET_HOST) on this host. */
+    public static function marketHere(?Request $request = null): bool
+    {
+        $request ??= request();
+
+        return (bool) config('solana_market.enabled') && strtolower((string) config('solana_market.host')) === strtolower($request->getHost());
+    }
 }

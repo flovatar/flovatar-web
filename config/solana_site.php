@@ -49,5 +49,13 @@ return [
         'evm',
         'pack-rewind', 'pack-rewind/*',
         'terrakit/check', 'terrakit/check/*',
+        // Flow minting and Flow sales (W1 copy audit, 8 Dec 2026): the builders mint with Flow contracts until the Solana
+        // builders ship (plan F7), packs are sold on Flow, /marketplace is the Flow storefront (Solana: /market)
+        'builder', 'builder/*', 'flobot/builder', 'flobot/builder/*', 'builder-psyche',
+        'pack', 'pack/*', 'sportpacks',
+        'marketplace', 'marketplace/*',
+        // the 2022 FUB sale page (the Solana FUB pages, when served on this host, are host-bound routes and win) and the
+        // Flow transaction history (prices in FLOW)
+        'fub', 'transactions', 'transactions/*',
     ]),
 ];

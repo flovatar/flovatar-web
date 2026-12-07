@@ -209,10 +209,16 @@ class SolanaLogin
     /** URL of the wallet bundle (mix-versioned; plain path when the manifest has no entry yet, e.g. a fresh tree). */
     public static function scriptUrl(): string
     {
+        return self::asset('js/sol-wallet.js');
+    }
+
+    /** Built asset URL through the mix manifest (falls back to the plain path when the manifest has no entry). */
+    public static function asset(string $path): string
+    {
         try {
-            return (string) mix('js/sol-wallet.js');
+            return (string) mix($path);
         } catch (\Throwable $e) {
-            return '/js/sol-wallet.js';
+            return '/'.ltrim($path, '/');
         }
     }
 

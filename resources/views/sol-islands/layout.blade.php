@@ -26,6 +26,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Staatliches&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ mix('css/sol-islands.css') }}">
     <script>window.SOL_ISLANDS = @json($boot);</script>
+@if(\App\Support\Chain::isSolana())
+    {{-- Solana site host: the site's wallet is the only wallet here (window.FlovatarWallet, docs/SOLANA-SITE.md §Wallet); before the islands bundle --}}
+    <link rel="stylesheet" href="{{ \App\Support\SolanaLogin::asset('css/sol-wallet-islands.css') }}">
+    <script>window.SOL_WALLET = @json(\App\Support\SolanaLogin::bootstrap());</script>
+    <script src="{{ \App\Support\SolanaLogin::scriptUrl() }}" defer></script>
+@endif
     <script src="{{ mix('js/sol-islands.js') }}" defer></script>
 </head>
 <body class="si-body" x-data :class="{'is-sheet': $store.sol.open}">
@@ -72,6 +78,11 @@
 <main class="si-main">
     @yield('content')
 </main>
+@if(\App\Support\Chain::isSolana())
+<div class="site-v2 chain-solana si-solw">
+@include('partials.v2.sol-wallet')
+</div>
+@endif
 
 {{-- connect / account sheet --}}
 <div class="si-sheet" x-cloak x-show="$store.sol.open" @keydown.escape.window="$store.sol.open = false" role="dialog" aria-modal="true" aria-labelledby="si-sheet-title">

@@ -25,6 +25,15 @@
                     <a class="hv-lnk" href="{{ route('getstarted') }}">Connect Flow Wallet or Dapper<svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
                 </div>
 @else
+@if(\App\Support\Chain::isSolana())
+                <span class="hv-tag hv-tag--new" style="align-self:flex-start">Phantom · Solflare · Backpack · email</span>
+                <h3 class="hv-card__title">Bring your <em>wallet.</em></h3>
+                <p class="hv-card__body">Connect a Solana wallet or sign in with your email and you’re in. New here? The guide takes two minutes.</p>
+                <div class="hv-passkey__row" x-data="{ solIn: false }" x-init="solIn = !!window.solUser" x-on:sol-wallet-change.window="solIn = !!($event.detail && $event.detail.address)" x-show="!solIn">
+                    <a class="hv-btn" href="{{ route('getstarted') }}">Get started</a>
+                    <a class="hv-lnk" href="#" x-on:click.prevent.stop="window.FlovatarWallet && window.FlovatarWallet.connect().catch(() => null)" data-sol-wallet="home-connect">Connect Solana wallet<svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
+                </div>
+@else
                 <span class="hv-tag hv-tag--new" style="align-self:flex-start">Flow Wallet · Dapper</span>
                 <h3 class="hv-card__title">Bring your <em>wallet.</em></h3>
                 <p class="hv-card__body">Connect Flow Wallet or Dapper and you’re in. New here? The guide takes two minutes.</p>
@@ -32,6 +41,7 @@
                     <a class="hv-btn" href="{{ route('getstarted') }}">Get started</a>
                     <a class="hv-lnk" href="#" x-on:click.prevent.stop="fcl.authenticate()">Connect wallet<svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
                 </div>
+@endif
 @endif
                 <div class="hv-passkey__row" x-show="loggedIn()" x-cloak>
                     <a class="hv-btn" href="{{ route('builder') }}">Create your Flovatar</a>
@@ -48,7 +58,7 @@
                     <div><h3 class="hv-row__title">@foreach($hvDust as $k => $label)<span>{{ $k === 0 ? 'ĐUST '.strtolower($label) : $label }}{{ $k < count($hvDust) - 1 ? ' ·' : '' }}</span> @endforeach</h3>
                         <p class="hv-row__body">{{ implode(' ', $hvDustBody) }}</p>
                         <p class="hv-row__chips">
-                            @if($hvOn['market'])<a class="hv-tag" href="{{ route('marketplace') }}">Market</a>@endif
+                            @if($hvOn['market'])<a class="hv-tag" href="{{ \App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere() ? '/market' : route('marketplace') }}">Market</a>@endif
                             @if($hvOn['quests'])<a class="hv-tag" href="/quests">Quests</a>@endif
                             @if($hvOn['swap'])<a class="hv-tag" href="#swap">Swap</a>@endif
                         </p></div>
@@ -79,7 +89,7 @@
                 <article class="hv-row">
                     <span class="hv-tag">Live</span>
                     <div><h3 class="hv-row__title">Flobits</h3><p class="hv-row__body">Hats, shades, sidekicks. Dress your Flovatar all over again.</p></div>
-                    <a class="hv-row__go hv-row__link" href="{{ route('marketplace') }}" aria-label="Open Flobits on the marketplace"><svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
+                    <a class="hv-row__go hv-row__link" href="{{ \App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere() ? '/market' : route('marketplace') }}" aria-label="Open Flobits on the marketplace"><svg class="hv-ico"><use href="#hv-i-arrow"/></svg></a>
                 </article>
             </div>
         </div>

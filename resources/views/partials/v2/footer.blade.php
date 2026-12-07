@@ -17,7 +17,11 @@
                 <h3>Explore</h3>
                 <ul>
                     <li><a href="{{ route('builder') }}">Builder</a></li>
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere())
+                    <li><a href="/market">Marketplace</a></li>
+@else
                     <li><a href="{{ route('marketplace') }}">Marketplace</a></li>
+@endif
                     <li><a href="{{ route('showroom') }}">Showroom</a></li>
                     <li><a href="{{ route('dust') }}">ĐUST</a></li>
 @if(\App\Support\Islands::enabled() && ! \App\Support\Chain::isSolana())

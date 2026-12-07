@@ -24,4 +24,9 @@ return [
         'flovatars/*/*', 'flobots/*/*', 'collectibles/*/*', 'components/*/*', 'dust/accessories/*/*',
         'collection/*', 'transactions/*',
     ],
+
+    // Solana host /sitemap.xml (App\Http\Controllers\SolanaSeoController): public pages of the Solana site, only once
+    // SOLANA_SITE_NOINDEX is off (404 until then). Flow-only paths (solana_site.flow_only) are dropped; /islands, /fub and
+    // /market are added when they are served on this host. Item pages: W2's data pages (later).
+    'sitemap' => ['/', 'showroom', 'get-started', 'dust', 'story', 'privacy'],
 ];
