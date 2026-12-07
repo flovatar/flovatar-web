@@ -444,12 +444,14 @@
 }
 
 // First-visit banner of the Solana host (partials/v2/chain-welcome.blade.php): a floating card at the bottom, so it never
-// moves the page under the fixed bar; above the test-deploy #env-banner when that is present.
+// moves the page under the fixed bar; above the test-deploy #env-banner when that is present. BELOW every modal (legacy
+// .modal-wrapper = 99, v2 dialogs/sheets higher) and hidden by its script while a dialog is open; while it shows, the
+// page gets bottom room (--sol-welcome-room) so the last content (market rows, footer) can scroll out from under it.
 .site-v2 .sol-welcome {
     position: fixed;
     left: 50%;
     bottom: 18px;
-    z-index: 900;
+    z-index: 80;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -513,4 +515,9 @@
 
 .site-v2:has(#env-banner) .sol-welcome {
     bottom: 46px;
+}
+
+// room under the page while the banner shows (set by the banner's script; 0 when dismissed / hidden for a dialog)
+body:has(.sol-welcome) {
+    padding-bottom: var(--sol-welcome-room, 0px);
 }

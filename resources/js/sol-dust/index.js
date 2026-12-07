@@ -5,11 +5,13 @@
  * with claim_drip (./claim.mjs): blockhash + Config account through the server RPC proxy (/sol/api/rpc), the wallet
  * signs, FlovatarWallet.signAndSend broadcasts through the server relay. Registered on the site's Alpine (alpine:init).
  */
-import {buildClaimTx, dustMintFromConfig} from './claim.mjs';
+
 
 const BOOT = window.SOL_DUST || {};
 let web3Promise = null;
 const web3 = () => (web3Promise = web3Promise || import(/* webpackChunkName: "sol-web3" */ '@solana/web3.js'));
+let claimPromise = null; // ./claim.mjs pulls web3 in through the builders module: loaded on the first claim only
+const claimLib = () => (claimPromise = claimPromise || import(/* webpackChunkName: "sol-dust-claim" */ './claim.mjs'));
 
 async function rpc(method, params) {
     const res = await fetch('/sol/api/rpc', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, credentials: 'same-origin', body: JSON.stringify({method, params})});
@@ -65,6 +67,7 @@ function solDust() {
             this.error = ''; this.busy = f.flow_id;
             try {
                 const w3 = await web3();
+                const {buildClaimTx, dustMintFromConfig} = await claimLib();
                 const program = BOOT.program;
                 const cfgPda = w3.PublicKey.findProgramAddressSync([new TextEncoder().encode('config')], new w3.PublicKey(program))[0].toBase58();
                 const acc = await rpc('getAccountInfo', [cfgPda, {encoding: 'base64', commitment: 'confirmed'}]);

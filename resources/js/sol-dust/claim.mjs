@@ -7,16 +7,21 @@
  * ["dripstart", u16 LE id / 2500] (v1.1 registry chunk, passed even when never written), drip_vault_authority
  * ["dripvault"], drip_vault (w) = ATA(dripvault, ĐUST), owner_ata (w), dust_mint (= config.dust_mint, bytes 104..136 of
  * the Config account), token_program (Token-2022), mpl_core, system.
- * `web3` is @solana/web3.js (injected so the unit test and the page share this file).
+ * The claim_drip instruction itself comes from the builders module (resources/js/sol-builders/tx.mjs `claimDripIx`,
+ * single source, checked against P1's IDL by tests/js/sol-builders.test.mjs); this file adds the ATA create + CU limit
+ * and reads the ĐUST mint from the Config account. It pulls @solana/web3.js in through the builders module, so the
+ * page imports it lazily (sol-dust/index.js). `web3` is still injected for the message building (node test + page).
  */
-export const CLAIM_DRIP_DISCRIMINATOR = [240, 164, 69, 215, 125, 91, 165, 233];
+import {claimDripIx, DISC, DRIP_START_PER_CHUNK as BUILDERS_DRIP_START_PER_CHUNK} from '../sol-builders/tx.mjs';
+
+export const CLAIM_DRIP_DISCRIMINATOR = DISC.claim_drip;
 export const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 export const MPL_CORE = 'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d';
 export const SYSTEM = '11111111111111111111111111111111';
 export const CONFIG_DUST_MINT_OFFSET = 8 + 32 * 3; // discriminator, admin, claim_authority, treasury
 export const CU_LIMIT = 200000;
-export const DRIP_START_PER_CHUNK = 2500;
+export const DRIP_START_PER_CHUNK = BUILDERS_DRIP_START_PER_CHUNK;
 
 const enc = (s) => new TextEncoder().encode(s);
 
@@ -90,27 +95,7 @@ export function buildClaimTx(web3, {program, flovatarId, owner, payer, dustMint,
         ],
         data: Uint8Array.of(1), // CreateIdempotent
     });
-    const claim = new TransactionInstruction({
-        programId: a.program,
-        keys: [
-            {pubkey: payerKey, isSigner: true, isWritable: true},
-            {pubkey: a.owner, isSigner: false, isWritable: false},
-            {pubkey: a.config, isSigner: false, isWritable: false},
-            {pubkey: a.builders, isSigner: false, isWritable: true},
-            {pubkey: a.authority, isSigner: false, isWritable: false},
-            {pubkey: a.asset, isSigner: false, isWritable: true},
-            {pubkey: a.collection, isSigner: false, isWritable: true},
-            {pubkey: a.dripStartChunk, isSigner: false, isWritable: false},
-            {pubkey: a.dripAuth, isSigner: false, isWritable: false},
-            {pubkey: a.dripVault, isSigner: false, isWritable: true},
-            {pubkey: a.ownerAta, isSigner: false, isWritable: true},
-            {pubkey: a.mint, isSigner: false, isWritable: false},
-            {pubkey: a.token, isSigner: false, isWritable: false},
-            {pubkey: new PublicKey(MPL_CORE), isSigner: false, isWritable: false},
-            {pubkey: new PublicKey(SYSTEM), isSigner: false, isWritable: false},
-        ],
-        data: claimDripData(flovatarId),
-    });
+    const claim = claimDripIx({program, payer: payerKey.toBase58(), owner: a.owner.toBase58(), flovatarId, dustMint: a.mint.toBase58()});
     const msg = new TransactionMessage({
         payerKey,
         recentBlockhash: blockhash,
