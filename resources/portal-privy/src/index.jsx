@@ -217,11 +217,23 @@ export function createPrivyProvider(cfg) {
       return sessionOf(s);
     },
     async sendCode(email) {
+      // An earlier Privy session (another tab, the Portal, a passkey, another email) makes Privy LINK the new email to
+      // that user instead of signing in ("cannot_link_more_of_type"). The user asked to sign in with THIS email, so the
+      // stale session is closed first; signing in with the same email again lands on the same Privy user + wallet.
+      if (bridge.state.authenticated) {
+        await step("email", () => bridge.api.logout());
+        await waitFor((x) => !x.authenticated, 15_000, "Privy logout");
+      }
       await step("email", () => bridge.api.sendCode({ email }));
     },
     /** Checks the 6-digit code; resolves with the session (address is null until ensureWallet). */
     async verifyCode(code) {
       return step("code", async () => {
+        if (bridge.state.authenticated) {
+          // a session came back between "send code" and "sign in" (another tab): close it, the code is still valid
+          await bridge.api.logout();
+          await waitFor((x) => !x.authenticated, 15_000, "Privy logout");
+        }
         await bridge.api.loginWithCode({ code });
         const s = await waitFor((x) => x.authenticated && !!x.user, 45_000, "Privy login");
         return sessionOf(s);
