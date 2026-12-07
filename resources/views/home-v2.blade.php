@@ -32,6 +32,9 @@
 @if($hvPortal)
         @include('partials.v2.home-portal')
 @endif
+@if($hvSolana && \App\Support\SolanaData::enabled())
+        @include('partials.v2.home-solana')
+@endif
         @include('partials.v2.home-live')
         @include('partials.v2.home-wall')
         @include('partials.v2.home-series')

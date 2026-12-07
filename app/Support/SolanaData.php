@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Support;
+
+use App\Chain\Solana\SolanaRpc;
+use App\Chain\Solana\SolSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Solana-site read side of W1 (docs/SOLANA-SITE.md §Solana home, §ĐUST, rankings, activity): the v2 homepage data, the
+ * ĐUST page (balance + drip per Flovatar), rankings and the activity of an address. Reads W2's index (sol_assets,
+ * sol_events; App\Chain\Solana\Indexer) and, for ĐUST amounts only, the server RPC (App\Chain\Solana\SolanaRpc: the keyed
+ * URL stays on the server). Every method degrades to empty values: a missing table, an unreachable RPC or an empty index
+ * gives empty lists / nulls, never an exception, so the pages show their empty states.
+ */
+class SolanaData
+{
+    /** Solana host with W2's Solana data pages on. */
+    public static function enabled(?Request $request = null): bool
+    {
+        return Chain::isSolana($request) && class_exists(SolSite::class) && SolSite::enabled();
+    }
+
+    private static function ttl(): int
+    {
+        return max(5, (int) config('solana_dust.ttl', 60));
+    }
+
+    private static function cached(string $key, callable $fn, ?int $ttl = null)
+    {
+        return Cache::remember('sol-w1:'.$key, $ttl ?? self::ttl(), function () use ($fn) {
+            try {
+                return $fn();
+            } catch (Throwable $e) {
+                report($e);
+
+                return null;
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ drip (FlovatarInbox rule, P1 spec v1)
+
+    /** Flovatar.getRarityScore in 1e-8 units (truncating, like UFix64): builders.rs rarity_score_e8. */
+    public static function rarityScoreE8(int $rare, int $epic, int $legendary): int
+    {
+        [$r, $e, $l] = [max(0, $rare), max(0, $epic), max(0, $legendary)];
+        $total = $r + $e + $l;
+        $commons = max(0, 6 - $total);
+        if ($total > 6) {
+            if ($r > 0) {
+                $r--;
+            } elseif ($e > 0) {
+                $e--;
+            } elseif ($l > 0) {
+                $l--;
+            }
+        }
+        $score = $l * 125 + $e * 25 + $r * 5 + $commons;
+
+        return intdiv(max(0, $score - 6) * 100 * 100000000, 744);
+    }
+
+    /** days × (3 + score) × rate, in 1e-8 ĐUST (builders.rs drip_amount). */
+    public static function dripAmountE8(int $days, int $scoreE8, int $rateE8): int
+    {
+        $s = 3 * 100000000 + $scoreE8;
+        $x = $days * $s; // (days · 1e8) · s / 1e8, then × rate / 1e8 (u128 in the program): split to stay in 64 bits
+        $hi = intdiv($x, 100000000);
+        $lo = $x % 100000000;
+
+        return $hi * $rateE8 + intdiv($lo * $rateE8, 100000000);
+    }
+
+    /**
+     * Drip state of a Flovatar asset from its attributes.
+     *
+     * @return array{known: bool, last: ?int, days: int, amount_e8: int, per_day_e8: int, score: float, next: ?int}
+     */
+    public static function drip(array $attrs, ?int $now = null): array
+    {
+        $now ??= time();
+        $cfg = (array) config('solana_dust.drip');
+        $day = (int) ($cfg['day'] ?? 86400);
+        $rate = (int) ($cfg['rate_e8'] ?? 91447000);
+        $n = fn (string $k) => is_numeric($attrs[$k] ?? null) ? (int) $attrs[$k] : 0;
+        $score = self::rarityScoreE8($n('rare'), $n('epic'), $n('legendary'));
+        $perDay = self::dripAmountE8(1, $score, $rate);
+        $raw = $attrs['last_drip'] ?? null;
+        if (! is_numeric($raw)) {
+            // asset without the drip attribute yet (claim leaf before the builders upgrade): the program refuses it
+            return ['known' => false, 'last' => null, 'days' => 0, 'amount_e8' => 0, 'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => null];
+        }
+        $last = (int) $raw === 0 ? (int) ($cfg['start'] ?? 1688768515) : (int) $raw;
+        $diff = $now - $last;
+        $days = $diff > $day ? intdiv($diff, $day) : 0;
+
+        return ['known' => true, 'last' => $last, 'days' => $days, 'amount_e8' => self::dripAmountE8($days, $score, $rate),
+            'per_day_e8' => $perDay, 'score' => $score / 1e8, 'next' => $days > 0 ? null : $last + $day + 1];
+    }
+
+    public static function formatDust(int|string|null $e8, int $places = 2): string
+    {
+        if ($e8 === null || $e8 === '') {
+            return '—';
+        }
+        $v = (float) $e8 / 1e8;
+
+        return number_format($v, $v > 0 && $v < 1 ? 4 : $places);
+    }
+
+    // ------------------------------------------------------------------ homepage
+
+    /** @return array{flovatar: int, flobit: int, flobot: int, holders: int, arrivals: int, dust_supply_e8: ?string} */
+    public static function stats(): array
+    {
+        $out = self::cached('stats', function () {
+            $counts = DB::table('sol_assets')->where('burnt', false)->selectRaw('kind, count(*) c')->groupBy('kind')->pluck('c', 'kind')->all();
+            $holders = DB::table('sol_assets')->where('burnt', false)->where('kind', 'flovatar')->where('holder', 'wallet')->distinct()->count('owner');
+            $arrivals = DB::table('sol_events')->where('type', 'claim')->count();
+
+            return ['flovatar' => (int) ($counts['flovatar'] ?? 0), 'flobit' => (int) ($counts['flobit'] ?? 0), 'flobot' => (int) ($counts['flobot'] ?? 0),
+                'holders' => $holders, 'arrivals' => $arrivals];
+        }) ?? ['flovatar' => 0, 'flobit' => 0, 'flobot' => 0, 'holders' => 0, 'arrivals' => 0];
+        $out['dust_supply_e8'] = self::dustSupplyE8();
+
+        return $out;
+    }
+
+    /** ĐUST supply on Solana (getTokenSupply), or null. */
+    public static function dustSupplyE8(): ?string
+    {
+        $mint = (string) config('solana_dust.mint');
+
+        return $mint === '' ? null : self::cached('supply:'.$mint, function () use ($mint) {
+            $r = SolanaRpc::make()->call('getTokenSupply', [$mint, ['commitment' => 'confirmed']], 10);
+            $a = $r['value']['amount'] ?? null;
+
+            return is_string($a) && ctype_digit($a) ? $a : null;
+        }, 300);
+    }
+
+    /**
+     * Latest arrivals through the Portal (claim) and new mints, newest first, one row per asset.
+     *
+     * @return array<int, array{kind: string, flow_id: string, name: string, image: string, url: string, type: string, at: ?string, signature: string}>
+     */
+    public static function recentArrivals(int $limit = 8): array
+    {
+        return self::cached('arrivals:'.$limit, function () use ($limit) {
+            $rows = DB::table('sol_events')->whereIn('type', ['claim', 'mint'])->whereNotNull('kind')->whereNotNull('flow_id')
+                ->orderByDesc('block_time')->orderByDesc('id')->limit($limit * 3)->get(['type', 'kind', 'flow_id', 'block_time', 'signature', 'asset_address']);
+            $assets = DB::table('sol_assets')->whereIn('address', $rows->pluck('asset_address')->filter()->all())->get(['address', 'name', 'image', 'burnt'])->keyBy('address');
+            $out = [];
+            $seen = [];
+            foreach ($rows as $r) {
+                $k = $r->kind.':'.$r->flow_id;
+                if (isset($seen[$k]) || count($out) >= $limit) {
+                    continue;
+                }
+                $seen[$k] = true;
+                $a = $assets->get($r->asset_address);
+                $out[] = ['kind' => (string) $r->kind, 'flow_id' => (string) $r->flow_id, 'name' => (string) ($a->name ?? ucfirst((string) $r->kind).' #'.$r->flow_id),
+                    'image' => self::image((string) $r->kind, (string) $r->flow_id, (string) ($a->image ?? '')), 'url' => self::itemPath((string) $r->kind, (string) $r->flow_id),
+                    'type' => (string) $r->type, 'at' => $r->block_time ? (string) $r->block_time : null, 'signature' => (string) $r->signature];
+            }
+
+            return $out;
+        }) ?? [];
+    }
+
+    /** Featured Flovatar on Solana: one of the twelve rarest, a different one each UTC day. */
+    public static function featured(): ?array
+    {
+        $top = self::rarest(12);
+        if (! $top) {
+            return null;
+        }
+        // prefer Flovatars with their own art (a test asset without a Flow row / DAS image shows the placeholder)
+        $withArt = array_values(array_filter($top, fn ($f) => ! str_contains($f['image'], 'sol-placeholder')));
+        $top = $withArt ?: $top;
+
+        return $top[intdiv(time(), 86400) % count($top)];
+    }
+
+    // ------------------------------------------------------------------ rankings
+
+    /** @return array<int, array{flow_id: string, name: string, image: string, url: string, score: float, rare: int, epic: int, legendary: int, owner: string}> */
+    public static function rarest(int $limit = 20): array
+    {
+        return self::cached('rarest:'.$limit, function () use ($limit) {
+            $list = [];
+            DB::table('sol_assets')->where('kind', 'flovatar')->where('burnt', false)->orderBy('id')
+                ->select(['id', 'flow_id', 'name', 'image', 'attrs', 'owner', 'holder'])->chunk(1000, function ($rows) use (&$list) {
+                    $flow = self::flowRows('flovatar', $rows->pluck('flow_id')->all());
+                    foreach ($rows as $r) {
+                        $a = is_array($r->attrs) ? $r->attrs : (json_decode((string) $r->attrs, true) ?: []);
+                        $n = fn (string $k) => is_numeric($a[$k] ?? null) ? (int) $a[$k] : 0;
+                        $list[] = ['flow_id' => (string) $r->flow_id, 'name' => (string) $r->name, 'image' => self::image('flovatar', (string) $r->flow_id, (string) $r->image, isset($flow[(string) $r->flow_id])),
+                            'url' => self::itemPath('flovatar', (string) $r->flow_id), 'score' => self::rarityScoreE8($n('rare'), $n('epic'), $n('legendary')) / 1e8,
+                            'rare' => $n('rare'), 'epic' => $n('epic'), 'legendary' => $n('legendary'), 'owner' => $r->holder === 'wallet' ? (string) $r->owner : ''];
+                    }
+                });
+            usort($list, fn ($x, $y) => [$y['score'], (int) $x['flow_id']] <=> [$x['score'], (int) $y['flow_id']]);
+
+            return array_slice($list, 0, $limit);
+        }, 600) ?? [];
+    }
+
+    /** Wallets holding the most Flovatars on Solana (listed / worn items not counted). @return array<int, array{owner: string, flovatar: int, total: int}> */
+    public static function collectors(int $limit = 20): array
+    {
+        return self::cached('collectors:'.$limit, function () use ($limit) {
+            return DB::table('sol_assets')->where('burnt', false)->where('holder', 'wallet')->whereNotNull('owner')
+                ->selectRaw("owner, sum(case when kind = 'flovatar' then 1 else 0 end) flovatar, count(*) total")
+                ->groupBy('owner')->orderByDesc('flovatar')->orderByDesc('total')->orderBy('owner')->limit($limit)->get()
+                ->map(fn ($r) => ['owner' => (string) $r->owner, 'flovatar' => (int) $r->flovatar, 'total' => (int) $r->total])->all();
+        }, 300) ?? [];
+    }
+
+    /** Largest ĐUST holders (getTokenLargestAccounts + the token accounts' owners). @return array<int, array{owner: string, amount_e8: string}> */
+    public static function dustHolders(int $limit = 20): array
+    {
+        $mint = (string) config('solana_dust.mint');
+
+        return $mint === '' ? [] : (self::cached('dust-holders:'.$mint.':'.$limit, function () use ($mint, $limit) {
+            $rpc = SolanaRpc::make();
+            $largest = (array) ($rpc->call('getTokenLargestAccounts', [$mint, ['commitment' => 'confirmed']], 10)['value'] ?? []);
+            $largest = array_slice(array_values(array_filter($largest, fn ($x) => ($x['amount'] ?? '0') !== '0')), 0, $limit);
+            if (! $largest) {
+                return [];
+            }
+            $infos = (array) ($rpc->call('getMultipleAccounts', [array_column($largest, 'address'), ['encoding' => 'base64']], 10)['value'] ?? []);
+            $out = [];
+            foreach ($largest as $i => $acc) {
+                $data = base64_decode((string) ($infos[$i]['data'][0] ?? ''), true);
+                $owner = $data !== false && strlen($data) >= 64 ? \App\Services\SolanaIslands\Decoder::b58encode(substr($data, 32, 32)) : (string) $acc['address'];
+                $out[] = ['owner' => $owner, 'amount_e8' => (string) $acc['amount']];
+            }
+
+            return $out;
+        }, 300) ?? []);
+    }
+
+    // ------------------------------------------------------------------ wallet: ĐUST + drip, activity
+
+    /** ĐUST balance of a wallet (sum of its token accounts of the mint), 1e-8 units, or null when unknown. */
+    public static function dustBalanceE8(string $owner): ?string
+    {
+        $mint = (string) config('solana_dust.mint');
+
+        return $mint === '' ? null : self::cached('dust-bal:'.$mint.':'.$owner, function () use ($mint, $owner) {
+            $r = SolanaRpc::make()->call('getTokenAccountsByOwner', [$owner, ['mint' => $mint], ['encoding' => 'jsonParsed', 'commitment' => 'confirmed']], 10);
+            $sum = '0';
+            foreach ((array) ($r['value'] ?? []) as $acc) {
+                $amt = (string) ($acc['account']['data']['parsed']['info']['tokenAmount']['amount'] ?? '0');
+                $sum = ctype_digit($amt) ? (string) ((int) $sum + (int) $amt) : $sum;
+            }
+
+            return $sum;
+        }, 15);
+    }
+
+    /** The wallet's Flovatars on Solana with their drip. @return array<int, array> */
+    public static function walletDrip(string $owner, ?int $now = null): array
+    {
+        $rows = self::cached('wallet-flovatars:'.$owner, fn () => DB::table('sol_assets')->where('kind', 'flovatar')->where('burnt', false)
+            ->where('owner', $owner)->orderBy('flow_id')->limit(500)->get(['flow_id', 'name', 'image', 'attrs', 'address'])
+            ->map(fn ($r) => (array) $r)->all(), 15) ?? [];
+        $out = [];
+        $flow = self::flowRows('flovatar', array_column($rows, 'flow_id'));
+        foreach ($rows as $r) {
+            $a = is_array($r['attrs']) ? $r['attrs'] : (json_decode((string) $r['attrs'], true) ?: []);
+            $d = self::drip($a, $now);
+            $out[] = ['flow_id' => (string) $r['flow_id'], 'name' => (string) $r['name'], 'address' => (string) $r['address'],
+                'image' => self::image('flovatar', (string) $r['flow_id'], (string) $r['image'], isset($flow[(string) $r['flow_id']])), 'url' => self::itemPath('flovatar', (string) $r['flow_id']),
+                'drip' => $d + ['amount' => self::formatDust($d['amount_e8']), 'per_day' => self::formatDust($d['per_day_e8'], 4)]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * What happened to an address's items on Solana (sol_events): events whose new owner is the address, and events of
+     * the items it holds now. Newest first.
+     *
+     * @return array{rows: array<int, array>, more: bool}
+     */
+    public static function activity(string $address, int $page = 1, int $per = 50): array
+    {
+        $page = max(1, min(200, $page));
+        $res = self::cached('activity:'.$address.':'.$page, function () use ($address, $page, $per) {
+            $mine = DB::table('sol_assets')->where('owner', $address)->limit(2000)->pluck('address')->all();
+            $q = DB::table('sol_events')->where(function ($w) use ($address, $mine) {
+                $w->where('data->owner', $address);
+                if ($mine) {
+                    $w->orWhereIn('asset_address', $mine);
+                }
+            })->orderByDesc('block_time')->orderByDesc('id')->offset(($page - 1) * $per)->limit($per + 1)
+                ->get(['signature', 'block_time', 'type', 'kind', 'flow_id', 'asset_address', 'data']);
+            $names = DB::table('sol_assets')->whereIn('address', $q->pluck('asset_address')->filter()->all())->pluck('name', 'address');
+            $rows = [];
+            foreach ($q->take($per) as $e) {
+                $d = is_array($e->data) ? $e->data : (json_decode((string) $e->data, true) ?: []);
+                $rows[] = ['type' => (string) $e->type, 'label' => self::eventLabel((string) $e->type), 'kind' => (string) $e->kind, 'flow_id' => (string) $e->flow_id,
+                    'name' => (string) ($names[$e->asset_address] ?? ($e->kind ? ucfirst((string) $e->kind).' #'.$e->flow_id : 'Item')),
+                    'url' => $e->kind && $e->flow_id !== null ? self::itemPath((string) $e->kind, (string) $e->flow_id) : null,
+                    'at' => $e->block_time ? (string) $e->block_time : null, 'signature' => (string) $e->signature,
+                    'incoming' => ($d['owner'] ?? null) === $address];
+            }
+
+            return ['rows' => $rows, 'more' => $q->count() > $per];
+        }, 30);
+
+        return $res ?? ['rows' => [], 'more' => false];
+    }
+
+    public static function eventLabel(string $type): string
+    {
+        return [
+            'claim' => 'Arrived through the Portal', 'mint' => 'Minted', 'transfer' => 'Transferred', 'buy' => 'Bought',
+            'list' => 'Listed', 'delist' => 'Listing cancelled', 'edit' => 'Listing changed', 'equip' => 'Equipped',
+            'unequip' => 'Unequipped', 'open_pack' => 'Pack opened', 'burn' => 'Burned', 'update' => 'Updated',
+        ][$type] ?? ucfirst(str_replace('_', ' ', $type));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    public static function itemPath(string $kind, string $flowId): string
+    {
+        $seg = \App\Chain\CrossChainMap::ITEM_PATHS[$kind] ?? null;
+
+        return $seg ? '/'.$seg.'/'.$flowId : '/';
+    }
+
+    private static function image(string $kind, string $flowId, string $image, ?bool $hasFlow = null): string
+    {
+        $hasFlow ??= isset(self::flowRows($kind, [$flowId])[$flowId]);
+
+        return \App\Chain\Solana\Art::itemImage($kind, $flowId, true, $hasFlow, $image !== '' ? $image : null);
+    }
+
+    /** Which of these ids have a Flow row (the Flow base SVG the Solana face image is built from). @return array<string, true> */
+    private static function flowRows(string $kind, array $ids): array
+    {
+        $table = \App\Chain\CrossChainMap::FLOW_TABLES[$kind] ?? null;
+        if (! $table || ! $ids) {
+            return [];
+        }
+        try {
+            return array_fill_keys(array_map('strval', DB::table($table)->whereIn('flow_id', $ids)->pluck('flow_id')->all()), true);
+        } catch (Throwable) {
+            return [];
+        }
+    }
+}

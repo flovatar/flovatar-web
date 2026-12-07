@@ -79,6 +79,9 @@ mix.sass('resources/scss/sol-market.scss', 'css/');
 mix.js('resources/js/sol-wallet/index.js', 'js/sol-wallet.js');
 // its picker on the Asteroid Islands pages (own document, no v2.css): v2 tokens + the wallet rules only
 mix.sass('resources/scss/sol-wallet-islands.scss', 'css/');
+// W1 Solana pages with SOLANA_SITE_DATA (ĐUST wallet panel + drip claim, rankings, activity, Solana home section)
+mix.js('resources/js/sol-dust/index.js', 'js/sol-dust.js');
+mix.sass('resources/scss/sol-w1.scss', 'css/');
 
 // Standalone feature scripts (own <script> tag, not app.js chunks): moved to storage/app/fx with the bundles above and
 // served by FxAssetController only where the feature is visible (k = takeover layer, j = avatar overlay tool,

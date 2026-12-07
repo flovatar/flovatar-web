@@ -58,6 +58,10 @@
 @if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere())
                             <li><a href="/get-dust" data-sol-nav="get-dust">Get ĐUST</a></li>
 @endif
+@if(\App\Support\SolanaData::enabled())
+                            <li><a href="/rankings" data-sol-nav="rankings">Rankings</a></li>
+                            <li><a href="/transactions" data-sol-nav="activity">Activity</a></li>
+@endif
 @if(\App\Support\DustSwap::enabled())
                             <li><a href="/dust#swap">Swap ĐUST</a></li>
 @endif
