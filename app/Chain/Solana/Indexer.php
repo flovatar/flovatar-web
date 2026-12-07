@@ -74,6 +74,26 @@ class Indexer
         return $stats;
     }
 
+    /**
+     * Drop the read-model rows of collections that are no longer configured (an instance taken out of
+     * SOLANA_CHAIN_EXTRA_PROGRAMS, e.g. the first devnet builders instance): assets, their equips / listings / events.
+     * The chain stays the truth; the rows are only an index. Returns counts per table.
+     */
+    public static function prune(): array
+    {
+        $keep = array_keys(Addresses::collections());
+        $gone = DB::table('sol_assets')->whereNotIn('collection', $keep)->pluck('address')->all();
+        $out = ['assets' => 0, 'equips' => 0, 'listings' => 0, 'events' => 0];
+        foreach (array_chunk($gone, 500) as $chunk) {
+            $out['equips'] += DB::table('sol_equips')->whereIn('host_address', $chunk)->orWhereIn('flobit_address', $chunk)->delete();
+            $out['listings'] += DB::table('sol_listings')->whereIn('asset_address', $chunk)->delete();
+            $out['events'] += DB::table('sol_events')->whereIn('asset_address', $chunk)->delete();
+            $out['assets'] += DB::table('sol_assets')->whereIn('address', $chunk)->delete();
+        }
+
+        return $out;
+    }
+
     /** Upsert one live asset (AssetData shape) + its worn Flobits. */
     public function store(array $a): SolAsset
     {

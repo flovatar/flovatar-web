@@ -600,6 +600,16 @@ class SolanaDataTest extends TestCase
         $this->assertContains('6722', array_column($show['items'], 'flow_id'));
     }
 
+    public function test_prune_drops_rows_of_collections_no_longer_configured(): void
+    {
+        $row = fn ($addr, $coll, $id) => ['address' => $addr, 'kind' => 'flovatar', 'flow_id' => $id, 'collection' => $coll, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false];
+        DB::table('sol_assets')->insert([$row('A1', 'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', 15), $row('B1', 'Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', 6722)]);
+        DB::table('sol_equips')->insert(['host_address' => 'B1', 'host_kind' => 'flovatar', 'host_flow_id' => 6722, 'slot' => 'hat', 'flobit_flow_id' => 1, 'flobit_address' => 'B2', 'template_id' => 1]);
+        config(['solana_chain.extra_programs' => [], 'solana_builders.enabled' => false]);
+        $this->assertSame(['assets' => 1, 'equips' => 1, 'listings' => 0, 'events' => 0], Indexer::prune());
+        $this->assertSame(['A1'], DB::table('sol_assets')->pluck('address')->all());
+    }
+
     public function test_one_instance_when_no_extra_program_and_builders_join_automatically(): void
     {
         config(['solana_chain.extra_programs' => [], 'solana_builders.enabled' => false]);

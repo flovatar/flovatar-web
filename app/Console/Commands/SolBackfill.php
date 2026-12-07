@@ -16,7 +16,8 @@ class SolBackfill extends Command
     protected $signature = 'sol:backfill {--kind= : flovatar|flobit|flobot|collectible|pack} {--listings : also refresh TCMP listings (SOLANA_MARKET)}
         {--events : instead of the assets, walk past transactions into sol_events (resumable; run the plain backfill first)}
         {--max-pages=20 : --events: signature pages read in this run} {--page=1000 : --events: signatures per page}
-        {--rate=8 : --events: RPC calls per second}';
+        {--rate=8 : --events: RPC calls per second}
+        {--prune : first drop the read-model rows of collections no longer configured (an instance removed from SOLANA_CHAIN_EXTRA_PROGRAMS)}';
 
     protected $description = 'Backfill the Solana read model (sol_assets, sol_equips[, sol_listings]) from chain';
 
@@ -30,6 +31,9 @@ class SolBackfill extends Command
             $this->info(json_encode($ev->run(max(1, (int) $this->option('max-pages')), null, fn ($line) => $this->line('  '.$line))));
 
             return self::SUCCESS;
+        }
+        if ($this->option('prune')) {
+            $this->info('pruned '.json_encode(Indexer::prune()));
         }
         $kind = $this->option('kind') ?: null;
         $stats = Indexer::make()->backfill($kind, fn ($line) => $this->line('  '.$line));
