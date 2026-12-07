@@ -55,7 +55,7 @@
     <div class="hv-wrap">
         <div class="hv-wall__top">
             <header class="hv-sh">
-                <span class="hv-sh__idx">02</span><p class="hv-sh__kicker">The Showroom</p>
+                <span class="hv-sh__idx">{{ $hvIdx ?? '02' }}</span><p class="hv-sh__kicker">The Showroom</p>
                 <h2 class="hv-sh__title">Built by <em>you.</em></h2>
                 <p class="hv-sh__lede">Every Flovatar on this wall belongs to someone in the community. Each week one of them takes the stage. Tap any to beam it up there now.</p>
             </header>

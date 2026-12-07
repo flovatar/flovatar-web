@@ -35,9 +35,12 @@
 @if($hvSolana && \App\Support\SolanaData::enabled())
         @include('partials.v2.home-solana')
 @endif
+@unless($hvSolana)
         @include('partials.v2.home-live')
-        @include('partials.v2.home-wall')
-        @include('partials.v2.home-series')
+@endunless
+        {{-- Solana host: no "What's live now" section (Luca, 7 Dec), so the numbered sections start at 01 --}}
+        @include('partials.v2.home-wall', ['hvIdx' => $hvSolana ? '01' : '02'])
+        @include('partials.v2.home-series', ['hvIdx' => $hvSolana ? '02' : '03'])
         @if($hvOn['terrakit'])
             @include('partials.v2.home-terrakit')
         @endif

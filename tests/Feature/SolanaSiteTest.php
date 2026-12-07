@@ -366,6 +366,8 @@ class SolanaSiteTest extends TestCase
         $this->assertMatchesRegularExpression('/<body class="[^"]*v2-nav-flow site-v2 chain-solana">/', $html);
         $this->assertStringContainsString('<a class="hv-btn" href="/portal" data-portal-cta="hero">Open the Portal</a>', $html);
         $this->assertStringContainsString('id="hv-portal"', $html);
+        $this->assertStringNotContainsString('What’s <em>live</em> now', $html, 'no "What\'s live now" on the Solana home (Luca)');
+        $this->assertStringContainsString('<span class="hv-sh__idx">01</span><p class="hv-sh__kicker">The Showroom</p>', $html);
         $this->assertStringContainsString('href="/portal" data-portal-cta="band"', $html);
         $this->assertStringContainsString('href="/portal" data-portal-cta="outro"', $html);
         $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));

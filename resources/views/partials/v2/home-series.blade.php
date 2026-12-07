@@ -8,7 +8,7 @@
         </a>
         <div>
             <header class="hv-sh">
-                <span class="hv-sh__idx">03</span><p class="hv-sh__kicker">The animated series</p>
+                <span class="hv-sh__idx">{{ $hvIdx ?? '03' }}</span><p class="hv-sh__kicker">The animated series</p>
                 <h2 class="hv-sh__title">A Dust <em>Odyssey</em></h2>
             </header>
             <p class="hv-series__date"><small>Episode 1 premieres</small>16 Dec</p>

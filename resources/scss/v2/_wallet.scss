@@ -518,6 +518,6 @@
 }
 
 // room under the page while the banner shows (set by the banner's script; 0 when dismissed / hidden for a dialog)
-body:has(.sol-welcome) {
+body.site-v2:has(.sol-welcome) {
     padding-bottom: var(--sol-welcome-room, 0px);
 }
