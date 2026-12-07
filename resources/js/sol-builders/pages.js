@@ -262,7 +262,8 @@ export function customBox({item, say, done}) {
         const btn = h('button', {type: 'button', class: 'v2-btn v2-btn--ghost sol-btn-sm', [`data-sol-custom-${key}`]: true, onclick: () => go(key, build)}, label);
         return h('div', {class: 'sol-custom__row'}, input, btn, priced(key), extra);
     };
-    const name = h('input', {class: 'sol-input', maxlength: '31', placeholder: 'Name (3–31 characters, once)', 'aria-label': 'Name'});
+    // maxlength counts UTF-16 units: leave room for emoji names, nameProblem() applies the real rule (graphemes + bytes)
+    const name = h('input', {class: 'sol-input', maxlength: kind === 1 ? '64' : '31', placeholder: 'Name (3–31 characters, once)', 'aria-label': 'Name'});
     const story = h('textarea', {class: 'sol-input', maxlength: '300', rows: '2', placeholder: 'Add a chapter to its story (up to 300 characters)', 'aria-label': 'Story'});
     const lat = h('input', {class: 'sol-input sol-input--sm', inputmode: 'decimal', placeholder: 'Latitude', 'aria-label': 'Latitude'});
     const lon = h('input', {class: 'sol-input sol-input--sm', inputmode: 'decimal', placeholder: 'Longitude', 'aria-label': 'Longitude'});
