@@ -30,6 +30,9 @@
                             <li><a href="{{ route('builder.flobot') }}">Flobots</a></li>
                             <li><a href="{{ route('builder.dust') }}">Psyche Likee</a></li>
                             <li><a href="{{ route('builder.asteroid') }}">Asteroid</a></li>
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::fubHere())
+                            <li><a href="/builder/fub" data-sol-nav="builder-fub">FUB</a></li>
+@endif
                         </ul>
                     </div>
                 </li>
