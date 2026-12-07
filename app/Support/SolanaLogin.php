@@ -234,6 +234,10 @@ class SolanaLogin
             'cluster' => (string) config('solana_wallet.cluster', 'devnet'),
             'chainId' => self::chainId(),
             'rpc' => (string) config('solana_wallet.rpc'),
+            // server relay for signAndSend (W2's Solana data routes): broadcast + confirmation polling through the
+            // server's RPC; null = this site sends nothing from the wallet bundle (never a public RPC from the browser)
+            'relay' => \Illuminate\Support\Facades\Route::has('sol.api.send') && \Illuminate\Support\Facades\Route::has('sol.api.rpc')
+                ? ['send' => '/sol/api/send', 'rpc' => '/sol/api/rpc'] : null,
             'explorer' => (string) config('solana_wallet.explorer', 'https://explorer.solana.com'),
             'api' => '/api/v2/auth',
             'privy' => $privy,

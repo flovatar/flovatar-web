@@ -11,7 +11,8 @@
  *       signIn()                       SIWS again (e.g. after the user refused the first signature)
  *       signMessage(stringOrBytes)     -> Uint8Array(64)
  *       signTransaction(tx)            -> signed wire bytes (nothing sent)
- *       signAndSend(tx)                wallet signs, the page sends to the site cluster and waits for confirmation
+ *       signAndSend(tx)                wallet signs, the site's server relay (/sol/api/send) broadcasts, the page polls
+ *                                      /sol/api/rpc until confirmed (never a public RPC from the browser)
  *                                      -> signature (base58)
  *       wallets()                      picker entries; on('change', cb) -> unsubscribe; snapshot()
  *     and the window event `sol-wallet-change` (detail = snapshot) on every change.
@@ -27,7 +28,7 @@ import {
     KNOWN_WALLETS, createStandardRegistry, standardAdapter, injectedAdapter, accountAdapter, createWallet, friendlyError,
     shortAddress, isSolanaAddress, b58encode,
 } from './core.mjs';
-import {createRpc} from './rpc.mjs';
+import {createRelayRpc, createNoSendRpc} from './rpc.mjs';
 import {createAuthApi} from './api.mjs';
 import {accountErrorMessage, reportAccountError, isEmail, createDemoAccount} from '../sol-account/account.mjs';
 
@@ -134,7 +135,9 @@ function choices() {
 }
 
 // ------------------------------------------------------------------------------------------------ the wallet
-const rpc = createRpc(BOOT.rpc || 'https://api.devnet.solana.com');
+// transactions go out through the site's server relay only (never a public RPC from the browser: rate limits there gave
+// false "Too many requests" for transactions that had landed); no relay on this page = sending is refused
+const rpc = BOOT.relay && BOOT.relay.send && BOOT.relay.rpc ? createRelayRpc(BOOT.relay) : createNoSendRpc();
 const core = createWallet({adapters, api: createAuthApi(BOOT.api || '/api/v2/auth'), rpc, host: window.location.host, origin: window.location.origin, chainId: BOOT.chainId || 'devnet', storage});
 
 let pickerWaiters = [];

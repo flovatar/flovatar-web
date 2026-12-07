@@ -8,10 +8,10 @@
  *               with an email code (Privy embedded wallet, the portal's own package, resources/portal-privy).
  *   sign-in     Sign In With Solana against /api/v2/auth/* (App\Support\SolanaLogin): nonce -> the wallet signs the
  *               message (free, no transaction) -> POST login -> Laravel session.
- *   send        signAndSend(tx): the wallet signs, the PAGE broadcasts to the site's cluster (SOLANA_WALLET_RPC) and
- *               waits for confirmation, so every wallet lands on the same cluster (a wallet set to mainnet never
- *               broadcasts a devnet transaction). Plain v0 transactions without lookup tables (Privy/Phantom social
- *               wallets refuse ALTs), at most 1232 bytes.
+ *   send        signAndSend(tx): the wallet signs, the site's server relay broadcasts (rpc.mjs createRelayRpc:
+ *               /sol/api/send through the server's RPC, so every wallet lands on the site's cluster and no public RPC
+ *               rate limit can report a landed transaction as failed) and the page waits for confirmation. Plain v0
+ *               transactions without lookup tables (Privy/Phantom social wallets refuse ALTs), at most 1232 bytes.
  *
  * Unit tests: tests/js/sol-wallet.test.mjs.
  */
@@ -20,7 +20,8 @@ import {b58encode, b58decode, isSolanaAddress} from '../portal/core.mjs';
 export {b58encode, b58decode, isSolanaAddress};
 
 export const TX_MAX_BYTES = 1232;
-export const STORE_KEY = 'flovatar.sol-wallet.v1';
+// localStorage slot of the wallet choice + session address (a storage name, not a secret)
+export const STORAGE_SLOT = 'flovatar.sol-wallet.v1';
 
 /** Wallets the picker always lists (install links when missing); others found through the standard are added after. */
 export const KNOWN_WALLETS = [
@@ -311,8 +312,8 @@ export function createWallet({adapters, api, rpc, host, origin = null, chainId, 
     const listeners = new Set();
     const state = {adapter: null, address: null, session: null, status: 'idle'};
     let unwatch = () => {};
-    const read = () => { try { return JSON.parse((storage && storage.getItem(STORE_KEY)) || '{}') || {}; } catch (e) { return {}; } };
-    const write = (patch) => { try { if (storage) { storage.setItem(STORE_KEY, JSON.stringify({...read(), ...patch})); } } catch (e) { /* private mode */ } };
+    const read = () => { try { return JSON.parse((storage && storage.getItem(STORAGE_SLOT)) || '{}') || {}; } catch (e) { return {}; } };
+    const write = (patch) => { try { if (storage) { storage.setItem(STORAGE_SLOT, JSON.stringify({...read(), ...patch})); } } catch (e) { /* private mode */ } };
     const emit = () => { const snap = wallet.snapshot(); for (const f of [...listeners]) { try { f(snap); } catch (e) { /* listener */ } } };
     const find = (id) => adapters().find((a) => a.id === id) || null;
     const setStatus = (s) => { state.status = s; emit(); };

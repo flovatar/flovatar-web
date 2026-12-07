@@ -331,6 +331,45 @@ class SolanaNavTest extends TestCase
         $this->get('http://localhost/robots.txt')->assertNotFound();
     }
 
+    public function test_flow_item_pages_of_items_now_on_solana_go_to_the_solana_item_page(): void
+    {
+        Schema::create('sol_assets', function (Blueprint $t) {
+            $t->id();
+            $t->string('address', 44)->unique();
+            $t->string('kind', 16);
+            $t->unsignedBigInteger('flow_id');
+            $t->boolean('burnt')->default(false);
+        });
+        DB::table('sol_assets')->insert(['address' => self::SOL_ADDR, 'kind' => 'flovatar', 'flow_id' => 12, 'burnt' => false]);
+        DB::table('sol_assets')->insert(['address' => '11111111111111111111111111111112', 'kind' => 'flovatar', 'flow_id' => 14, 'burnt' => true]);
+
+        // data pages off: nothing changes on the Flow host
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR)->getStatusCode());
+
+        $this->withoutMix();
+        $this->loadRoutes(['solana_chain.enabled' => true]);
+        $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR.'?ref=x')->assertStatus(302)->assertRedirect('https://'.self::SOL.'/flovatars/12?ref=x');
+        $this->get('http://localhost/flovatars/12')->assertStatus(302)->assertRedirect('https://'.self::SOL.'/flovatars/12');
+        // still on Flow (no asset) / burnt on Solana / sub-pages / json: stay
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/13/'.self::FLOW_ADDR)->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/14/'.self::FLOW_ADDR)->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR.'/download/svg')->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/json/12')->getStatusCode());
+        // the Solana host never sends an item back (W2 shows every item with a chain badge)
+        $this->assertNotSame(302, $this->get(self::SOL_URL.'/flovatars/12')->getStatusCode());
+        // switch off
+        config(['solana_nav.redirects' => false]);
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR)->getStatusCode());
+    }
+
+    public function test_wallet_sends_through_the_server_relay_only(): void
+    {
+        $this->assertStringContainsString('"relay":null', $this->get(self::SOL_URL.'/privacy')->getContent(), 'no data pages: no relay, the bundle refuses to send');
+        $this->withoutMix();
+        $this->loadRoutes(['solana_chain.enabled' => true]);
+        $this->assertStringContainsString('"relay":{"send":"\/sol\/api\/send","rpc":"\/sol\/api\/rpc"}', $this->get(self::SOL_URL.'/privacy')->getContent());
+    }
+
     public function test_env_banner_names_the_solana_cluster_on_the_solana_host(): void
     {
         config(['app.banner' => 'TESTNET - Flow testnet, nothing here is real', 'solana_wallet.banner' => '']);

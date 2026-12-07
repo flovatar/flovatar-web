@@ -9,10 +9,10 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
     parseSiws, siwsProblem, createStandardRegistry, standardAdapter, isSolanaStandardWallet, createWallet, accountAdapter,
-    firstSignature, readCompactU16, wireOf, signatureBytes, standardChain, b58encode, b58decode, utf8, STORE_KEY, TX_MAX_BYTES,
+    firstSignature, readCompactU16, wireOf, signatureBytes, standardChain, b58encode, b58decode, utf8, STORAGE_SLOT, TX_MAX_BYTES,
     friendlyError, injectedAdapter, walletId, shortAddress,
 } from '../../resources/js/sol-wallet/core.mjs';
-import {createRpc} from '../../resources/js/sol-wallet/rpc.mjs';
+import {createRpc, createRelayRpc, createNoSendRpc} from '../../resources/js/sol-wallet/rpc.mjs';
 import {createAuthApi} from '../../resources/js/sol-wallet/api.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -223,7 +223,7 @@ test('connect → SIWS → server session; snapshot + change events; remembered 
     assert.deepEqual(last.wallet, {id: 'phantom', name: 'Phantom', kind: 'standard'});
     assert.equal(last.signedIn, true);
     assert.ok(snaps.some((s) => s.status === 'signing'));
-    assert.deepEqual(JSON.parse(storage.getItem(STORE_KEY)), {wallet: 'phantom', session: kp.address});
+    assert.deepEqual(JSON.parse(storage.getItem(STORAGE_SLOT)), {wallet: 'phantom', session: kp.address});
 });
 
 test('refused signature: wallet stays connected, not signed in; signIn() later works', async () => {
@@ -281,7 +281,7 @@ test('disconnect: server logout + wallet disconnect + storage cleared; account s
     assert.equal(s.api.st.session, null);
     assert.ok(s.api.st.calls.includes('logout'));
     assert.deepEqual(s.w.calls.at(-1), ['disconnect']);
-    assert.deepEqual(JSON.parse(s.storage.getItem(STORE_KEY)), {wallet: null, session: null});
+    assert.deepEqual(JSON.parse(s.storage.getItem(STORAGE_SLOT)), {wallet: null, session: null});
 });
 
 test('signMessage / signAndSend: wallet signs, page sends to the site RPC and confirms; size limit 1232 B', async () => {
@@ -340,6 +340,66 @@ test('rpc: sendTransaction base64 + preflight, confirm polls until confirmed, ch
     await assert.rejects(slow.confirm('S'), /not confirmed in time/);
     const rpcErr = createRpc('x', {fetchImpl: async () => ({json: async () => ({error: {code: -32002, message: 'Transaction simulation failed', data: {logs: ['log1']}}})})});
     await assert.rejects(rpcErr.send(Uint8Array.from([1])), (e) => e.code === -32002 && e.logs[0] === 'log1');
+});
+
+/** wire bytes with one non-zero signature (compact-u16 count = 1, 64 B signature, then a dummy message) */
+const signedWire = (fill = 7) => Uint8Array.from([1, ...new Array(64).fill(fill), 0x80, 1, 2, 3]);
+
+test('relay rpc: send POSTs {tx} to the server relay, confirm polls the server RPC; never a public RPC', async () => {
+    const seen = [];
+    let polls = 0;
+    const fetchImpl = async (url, opts) => {
+        const body = JSON.parse(opts.body);
+        seen.push(url);
+        if (url === '/sol/api/send') { assert.ok(typeof body.tx === 'string' && body.tx.length > 80); return {status: 200, json: async () => ({signature: 'SIG'})}; }
+        assert.equal(url, '/sol/api/rpc');
+        assert.equal(body.method, 'getSignatureStatuses');
+        polls++;
+        return {status: 200, json: async () => ({result: {value: [polls < 2 ? null : {confirmationStatus: 'confirmed', err: null}]}})};
+    };
+    const rpc = createRelayRpc({send: '/sol/api/send', rpc: '/sol/api/rpc'}, {fetchImpl, sleep: async () => {}});
+    assert.equal(await rpc.send(signedWire()), 'SIG');
+    await rpc.confirm('SIG');
+    assert.deepEqual([...new Set(seen)], ['/sol/api/send', '/sol/api/rpc']);
+    assert.ok(seen.every((u) => !/^https?:/.test(u)), 'same-origin relay only');
+
+    // refused by the guard / preflight (422): an error with the logs, no lookup
+    const refused = createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: async (url) => {
+        assert.equal(url, '/s');
+        return {status: 422, json: async () => ({error: 'Transaction simulation failed', data: {logs: ['l1']}})};
+    }, sleep: async () => {}});
+    await assert.rejects(refused.send(signedWire()), (e) => /simulation failed/.test(e.message) && e.logs[0] === 'l1');
+});
+
+test('relay rpc: a lost answer (429 / 5xx / network) is checked against the chain before failing', async () => {
+    const wire = signedWire(9);
+    const expected = firstSignature(wire);
+    // 429 from the relay, but the transaction is on chain: success with its own signature
+    let landed = createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: async (url) => (url === '/s'
+        ? {status: 429, json: async () => ({message: 'Too Many Attempts.'})}
+        : {status: 200, json: async () => ({result: {value: [{confirmationStatus: 'processed', err: null}]}})}), sleep: async () => {}});
+    assert.equal(await landed.send(wire), expected);
+    // network error on send, found on the second look
+    let looks = 0;
+    landed = createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: async (url) => {
+        if (url === '/s') { throw new TypeError('Failed to fetch'); }
+        looks++;
+        return {status: 200, json: async () => ({result: {value: [looks < 2 ? null : {confirmationStatus: 'confirmed', err: null}]}})};
+    }, sleep: async () => {}});
+    assert.equal(await landed.send(wire), expected);
+    // 429 and really not on chain: a clear "wait a minute" error
+    const lost = createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: async (url) => (url === '/s'
+        ? {status: 429, json: async () => ({})}
+        : {status: 200, json: async () => ({result: {value: [null]}})}), sleep: async () => {}, lostMs: -1});
+    await assert.rejects(lost.send(wire), (e) => e.transient && /wait a minute/.test(e.message));
+    // confirm rides over a transient relay error (429 on the RPC proxy)
+    let n = 0;
+    const bumpy = createRelayRpc({send: '/s', rpc: '/r'}, {fetchImpl: async () => (++n === 1
+        ? {status: 429, json: async () => ({error: {code: 429, message: 'Too Many Attempts.'}})}
+        : {status: 200, json: async () => ({result: {value: [{confirmationStatus: 'finalized', err: null}]}})}), sleep: async () => {}});
+    assert.equal((await bumpy.confirm('S')).confirmationStatus, 'finalized');
+    // no relay on the page: sending is refused
+    await assert.rejects(createNoSendRpc().send(wire), /not available on this page/);
 });
 
 test('auth api: GET nonce with the address; POST with a CSRF token from /csrf-token, one retry on 419', async () => {

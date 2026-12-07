@@ -86,18 +86,23 @@ Users: additive migration `2026_12_07_400001_add_chain_to_users` → `users.chai
 | `signIn()` | SIWS again |
 | `signMessage(textOrBytes)` | → `Uint8Array(64)` |
 | `signTransaction(tx)` | → signed wire bytes, nothing sent |
-| `signAndSend(tx)` | the wallet signs, the PAGE sends to `SOLANA_WALLET_RPC` and waits for `confirmed` → signature |
+| `signAndSend(tx)` | the wallet signs, the server relay `/sol/api/send` broadcasts, the page polls `/sol/api/rpc` until `confirmed` → signature |
 | `explorerTx(sig)`, `explorerAddress(a)` | links for the site cluster |
 
-`tx` = wire bytes, a web3.js `VersionedTransaction`/`Transaction` or base64. The page broadcasts itself so every wallet
-lands on the site's cluster (a wallet set to mainnet never sends a devnet transaction). Plain v0 without lookup tables,
-max 1232 bytes (Privy/Phantom social accounts refuse ALTs). On this host `fcl.authenticate()` (buttons shared with the
-Flow site) opens the Solana picker with a note instead of a Flow wallet.
+`tx` = wire bytes, a web3.js `VersionedTransaction`/`Transaction` or base64. Sending goes through the site's server
+relay only (W2's `routes/solana-site.php`, needs `SOLANA_SITE_DATA`; the server's keyed RPC never reaches the browser):
+public RPCs rate-limit browsers and a "Too many requests" there could hide a transaction that DID land. When the relay
+answer is lost (network, 429, 5xx) the page looks up the transaction's own signature before reporting a failure, so a
+landed transaction is never shown as failed; a 422 (guard / preflight refusal) means nothing was sent. Without the relay
+(`window.SOL_WALLET.relay = null`) `signAndSend` refuses; `signTransaction` still works (Islands / FUB / market use their
+own relays). The relay only accepts flovatar-program / mpl-core transactions (`App\Chain\Solana\TxGuard`). Plain v0
+without lookup tables, max 1232 bytes (Privy/Phantom social accounts refuse ALTs). On this host `fcl.authenticate()`
+(buttons shared with the Flow site) opens the Solana picker with a note instead of a Flow wallet.
 
 | `.env` | Default | |
 |---|---|---|
-| `SOLANA_WALLET_CLUSTER` | `SOLANA_FUB_CLUSTER`, else `devnet` | SIWS Chain ID + cluster of `signAndSend` |
-| `SOLANA_WALLET_RPC` | public endpoint of the cluster | RPC the BROWSER uses: never a keyed URL |
+| `SOLANA_WALLET_CLUSTER` | `SOLANA_FUB_CLUSTER`, else `devnet` | SIWS Chain ID + the cluster wallets sign for |
+| `SOLANA_WALLET_RPC` | public endpoint of the cluster | public URL handed to the bundle (never a keyed URL); transactions do NOT go through it |
 | `SOLANA_WALLET_LOGIN_TTL` | `600` | seconds a sign-in message is valid |
 | `SOLANA_WALLET_EMAIL` | `true` | offer the email account when the Privy package is built |
 | `SOLANA_SITE_BANNER` | empty | test deploys (`APP_BANNER` set): banner text on the Solana host; empty = "TESTNET - Solana <cluster>, …" |
@@ -126,6 +131,11 @@ the users migrations.
   and own-chain addresses are never redirected. Set `SOLANA_SITE_URL` when the Solana origin is not `https://<host>`.
   With W2's data pages on (`SOLANA_SITE_DATA`), item pages of the Solana host are not redirected (they show any item by
   id with its chain badge); collections / transactions still are.
+- **Items that moved** (`CrossChain::movedItemUrl`, with `SOLANA_SITE_DATA` on): a Flow-host item page
+  (`/flovatars|flobots|components/{id}` with or without the owner segment) of an item whose Solana asset exists and is not
+  burnt (`App\Chain\CrossChainMap::chainOf`, the `sol_assets` index, no RPC call per view) answers 302 to its Solana item
+  page (`CrossChainMap::itemUrl`, query kept). Sub-pages (`/download/…`, `/twitter`, `/json/…`) stay. Static (headless)
+  item pages served by the Worker are not affected until they are rebuilt; the Solana host never sends an item back.
 - **Canonical**: Solana-host pages get the same path on the Flow site (`SOLANA_SITE_CANONICAL=flow`, until the public
   launch) or on themselves (`self`). Item pages call `CrossChain::setCanonical($url)` with the host where the item lives
   now. The Flow host's canonical is untouched.
@@ -138,6 +148,38 @@ the users migrations.
   the Solana host. Footer links too. The FUB pages already use the site layout (v2 bar, wallet, pill). The Islands pages
   keep their own document and get "← Flovatar" (site home), the chain pill and the first-visit banner when their host is
   the Solana site host (styles in `sol-islands.scss`).
+- **One wallet for Islands + FUB** (on the Solana site host): `window.FlovatarWallet` is their only wallet. FUB
+  (`resources/js/solfub`, site layout): "Connect" opens the site picker, the studio sign-in is the site SIWS (the server
+  sets the FUB studio session in the same login, `SolanaLogin::verify`), transactions are signed with
+  `FlovatarWallet.signTransaction` and broadcast by FUB as before. Islands (`resources/js/sol-islands`, own document):
+  the layout also loads the wallet bundle + `css/sol-wallet-islands.css` (v2 tokens + the picker only) and the site
+  picker; the islands "Connect" button opens it, the account sheet only shows the connected account; transactions are
+  signed by the site wallet and relayed by `/islands/api/send`. Demo pages (`?mock=1`) and an Islands / FUB host that is
+  not the Solana site host keep their own wallets (unchanged).
+
+## Copy on the Solana host
+
+Every user-visible Flow / Dapper / Blocto / FCL string on pages the Solana host serves is chain-aware (column-0
+`@if(Chain::isSolana())`, Flow bytes unchanged): get-started (wallet + "get SOL and ĐUST" tabs, "Built on" intro, CTAs),
+the ĐUST page (Solana token first), the homepage wallet card (Connect Solana wallet), nav/footer Marketplace → `/market`
+when the Solana market is served here (and "Get ĐUST"), the Flow account set-up / maintenance / Flow-Dapper chooser
+modals (not rendered on Solana), `/login` (Sign In With Solana page, `?next=`), the env banner (Solana cluster). Pages
+that mint or sell on Flow answer "This feature lives on Flow" with a note: Builders (`/builder*`, `/flobot/builder*`,
+`/builder-psyche`; "Building on Solana is coming, bring items over with the Portal"), packs (`/pack*`, `/sportpacks`), the
+Flow marketplace (`/marketplace*`, link to `/market` when served), the 2022 FUB sale (`/fub`, unless the Solana FUB pages
+are served here) and `/transactions`. A Solana page registered on one of those paths (host-bound route or a `sol.` /
+`sol-` route name, e.g. future Solana builders) wins over the list. Flow-chain stealth features (passkey, ĐUST market,
+quests, swap, TerraKit, Flow islands / FUB, rewind) are never shown on the Solana host (`Stealth::visible`).
+
+## SEO: robots.txt + sitemap.xml (Solana host)
+
+`App\Http\Controllers\SolanaSeoController`, host-bound routes (the Flow host keeps `public/robots.txt` and the headless
+sitemap). While `SOLANA_SITE_NOINDEX` is on: `robots.txt` = allow all, no sitemap (crawlers must fetch pages to see the
+noindex), `/sitemap.xml` 404. After: `Sitemap:` line + a sitemap of `solana_nav.sitemap` pages (minus Flow-only paths,
+plus `/islands`, `/fub`, `/market` when served on this host). **Owner step:** the web server serves a static
+`public/robots.txt` before PHP, so on the Solana host nginx needs `location = /robots.txt { try_files /index.php?$query_string; }`
+(or equivalent) for the per-host file to be used. The static (headless) build renders the Flow frontend only
+(`HEADLESS_FRONTEND_URL` host): checked with the Solana host configured, the built shells and sitemap are identical.
 
 ## Flow host guarantee
 
@@ -150,15 +192,15 @@ markup change sits behind a column-0 `@if(...)` so the off path emits exactly th
 `php artisan test --filter='SolanaSiteTest|SolanaWalletTest|SolanaNavTest'` (host → chain, cache keys, Flow byte-identity, forced v2,
 pill markup and placement, noindex meta + header and their flags, Portal on `/` and `/portal`, `SOLANA_HOME_V2`,
 Flow-only pages; SIWS nonce/login/replay/expiry/host binding, users migration, Solana nav/footer/banner; deep-link
-redirects, canonical, first-visit banner, Islands/FUB entries, Islands layout) and
+redirects, canonical, first-visit banner, Islands/FUB entries, Islands layout, Solana copy, Flow-only notes, SIWS
+/login, Islands + FUB on the site wallet, robots/sitemap, moved-item redirects, wallet relay boot, env banner) and
 `node --test tests/js/sol-wallet.test.mjs` (SIWS checks, Wallet Standard discovery, connect → sign-in → restore →
-disconnect, signAndSend, RPC, CSRF).
+disconnect, signAndSend, relay send/confirm incl. lost answers, CSRF).
 
 ## Not done yet
 
-Sitemaps / `alternate` links and static builds for the Solana host, one shared wallet between the site bar and the
-FUB / Islands / market page wallets (they keep their own connection; the site sign-in already opens the FUB studio
-session). Solana data (indexer, DAS), the flow_id ↔ mint map (`App\Chain\CrossChainMap`) and the market: sections below.
+`alternate` (hreflang-style) links between the hosts; Solana item pages in the sitemap (W2's data pages). Solana data (indexer, DAS), the flow_id ↔ mint map
+(`App\Chain\CrossChainMap`) and the market: sections below.
 
 ## F2 + F4: Solana data pages, read layer, indexer, owner tools (`SOLANA_SITE_DATA`)
 
