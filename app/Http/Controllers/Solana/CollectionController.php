@@ -33,7 +33,7 @@ class CollectionController extends Controller
         foreach ($wallet['items'] as $kind => &$list) {
             foreach ($list as &$a) {
                 $prog = $a['program'] ?? null;
-                $a['image'] = $kind === 'flobit' ? Art::templateImage($a['template_id'], $prog) : Art::itemImage($kind, $a['flow_id'], true, Art::originFor($prog) === '', $a['image'] ?? null, $prog);
+                $a['image'] = $kind === 'flobit' ? Art::templateImage($a['template_id'], $prog) : Art::itemImage($kind, $a['flow_id'], true, ! Art::isExtra($prog), $a['image'] ?? null, $prog);
                 // packs have no item page on this host: the market page of the asset (any asset), else the explorer
                 $a['url'] = $kind === 'pack'
                     ? (\App\Chain\Solana\SolSite::marketEnabled() ? '/market/item/'.$a['address'] : \App\Chain\Solana\SolSite::explorer('address', $a['address']))

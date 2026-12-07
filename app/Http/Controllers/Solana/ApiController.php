@@ -50,9 +50,13 @@ class ApiController extends Controller
         try {
             $w = Reader::make()->wallet($address, $r->boolean('fresh'));
             $maps = [];
+            $rars = [];
             foreach ($w['items']['flobit'] ?? [] as $f) {
                 $p = $f['program'] ?? Addresses::program();
                 $maps[$p] ??= CategoryMap::load(null, $p);
+                if (Art::isExtra($p) || (config('solana_builders.enabled') && $p === (string) config('solana_builders.program'))) {
+                    $rars[$p] ??= \App\Chain\Solana\RarityMap::load(null, $p); // the builders' rarity (what the program checks)
+                }
             }
         } catch (Throwable $e) {
             report($e);
@@ -62,7 +66,8 @@ class ApiController extends Controller
         foreach ($w['items']['flobit'] ?? [] as $i => $f) {
             $map = $maps[$f['program'] ?? Addresses::program()];
             $c = $map->template($f['template_id']);
-            $w['items']['flobit'][$i] = array_merge($f, ['slot' => $map->slot($f['template_id']), 'category' => $c['category'] ?? null,
+            $rar = isset($rars[$f['program'] ?? Addresses::program()]) ? $rars[$f['program'] ?? Addresses::program()]->rarity($f['template_id']) : null;
+            $w['items']['flobit'][$i] = array_merge($f, ['slot' => $map->slot($f['template_id']), 'category' => $c['category'] ?? null, 'rarity' => $rar,
                 'templateSeries' => $c['series'] ?? null, 'image' => Art::templateImage($f['template_id'], $f['program'] ?? null)]);
         }
 

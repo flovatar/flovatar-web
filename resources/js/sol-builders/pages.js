@@ -75,7 +75,8 @@ async function solComponents(addr, templates) {
     // only the builders instance's Flobits (the site may index other instances too)
     return ((w && w.items && w.items.flobit) || []).filter((f) => !f.program || f.program === program()).map((f) => ({
         id: String(f.flow_id), templateId: Number(f.template_id), category: B.CAT_NAME[f.category] || String(f.category),
-        rarity: rarityOf[Number(f.template_id)] || null, asset: f.address,
+        // the program's rarity map first (what it checks; the server's template table can lack it), else the template data
+        rarity: f.rarity || rarityOf[Number(f.template_id)] || null, asset: f.address,
     }));
 }
 

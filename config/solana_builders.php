@@ -9,7 +9,7 @@
  *   SOLANA_BUILDERS          false (default) | true: /builder, /builder/flobot, /builder/dust(/{series}) = the Solana
  *                            builders; /dust/claim = ĐUST balance + drip claims; customisations in the item page tools.
  *   SOLANA_BUILDERS_PROGRAM  the program that has the builders instructions. Devnet: the separate builders instance
- *                            BuwUzZ… (built with --features builders-devnet). Mainnet: the flovatar program after the
+ *                            M321R6… (testnet-native instance: Flow TESTNET template ids; BuwUzZ… closed; built with --features builders-devnet). Mainnet: the flovatar program after the
  *                            builders upgrade (empty = the site's flovatar program, solana_chain.flovatar_program).
  *   SOLANA_BUILDERS_LIKEE_SERIES  comma list of Likee series on sale (default 1 = Psyche Likee)
  *   SOLANA_BUILDERS_GET_DUST_URL  the "Get ĐUST" link (empty = /get-dust while the market is on, else Jupiter)

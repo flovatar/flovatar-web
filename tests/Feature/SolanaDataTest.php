@@ -366,7 +366,7 @@ class SolanaDataTest extends TestCase
 
     // ------------------------------------------------------------------------------------------ builders (F6)
 
-    private const BUILDERS = 'BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS';
+    private const BUILDERS = 'M321R6gKLpsyz8Y4YouG4yTSqboYirVH93dwxdcaAja';
 
     private function builderTables(): void
     {
@@ -480,7 +480,7 @@ class SolanaDataTest extends TestCase
         }
         $send($this->fx['transactions']['gift']['wire'])->assertOk();
 
-        $this->loadRoutes($this->builderConfig(true));
+        $this->loadRoutes($this->builderConfig(true, ['solana_builders.program' => 'BuwUzZezhJSsbQaB1vvcCQiy5GBKW7To7SAnUae1SZkS'])); // the wires' program (first devnet instance)
         foreach (['mint_likee', 'claim_drip', 'set_name'] as $n) {
             $send($w[$n])->assertOk()->assertJsonStructure(['signature']);   // builders + Token-2022 / ATA helpers
         }
@@ -542,8 +542,8 @@ class SolanaDataTest extends TestCase
     // ------------------------------------------------------------------------------------------ several instances
 
     /**
-     * The site indexes the portal instance 5x55… AND the builders instance BuwUz… (devnet: two deployments of the flovatar
-     * program, each with its own 5 collections). Real devnet bytes: Flovatar #6722 minted from the builder UI by the QA
+     * The site indexes the portal instance 5x55… AND the builders instance M321R6… (devnet: two deployments of the flovatar
+     * program, each with its own 5 collections). Real devnet bytes: Flovatar #24 minted from the builder UI by the QA
      * wallet (tests/Fixtures/sol-builders-devnet.json) next to the portal instance's #15.
      */
     public function test_two_instances_items_carry_their_program_and_its_pdas(): void
@@ -554,34 +554,33 @@ class SolanaDataTest extends TestCase
             $over[$a['address']] = $a;
         }
         $this->seedFlow();
-        DB::table('flovatars')->insert(['flow_id' => 6722, 'name' => 'Flow testnet twin', 'svg' => '<g id="face-6722"/>', 'flow_address' => '0x0000000000006722']);
+        DB::table('flovatars')->insert(['flow_id' => 24, 'name' => 'Flow testnet twin', 'svg' => '<g id="face-24"/>', 'flow_address' => '0x0000000000000024']);
         $this->fakeRpc($over);
         $this->loadRoutes(['solana_chain.extra_programs' => [self::BUILDERS]]);
 
         // instances: default first; the extra one's collections are its PDAs ["collection", kind]
         $this->assertSame(['5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', self::BUILDERS], Addresses::programs());
-        $this->assertSame('flovatar', Addresses::kindOfCollection('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3'));
-        $this->assertSame(self::BUILDERS, Addresses::programOf('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3'));
+        $this->assertSame('flovatar', Addresses::kindOfCollection('BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan'));
+        $this->assertSame(self::BUILDERS, Addresses::programOf('BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan'));
         $this->assertSame('5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', Addresses::programOf('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg'));
-        $this->assertSame('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', Addresses::collectionOf('flovatar', self::BUILDERS));
+        $this->assertSame('BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan', Addresses::collectionOf('flovatar', self::BUILDERS));
         $this->assertSame('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', Addresses::collectionOf('flovatar'));
-        $this->assertSame('PA6yUk6Y4oPD5hgjRfpCVRkwUbmWpZDwhyz5KUz1WXe', Addresses::asset('flovatar', 6722, self::BUILDERS));
-        $this->assertSame('2GLjvWNp2ycvLSCkXRFy8YbuhzxB3VXG4AVhcqmw5hnN', Addresses::catmap(self::BUILDERS));
+        $this->assertSame('4hx25qVaXKKvvz5Vy6zxKbZi75i7nUWSxUmRcmAcq29f', Addresses::asset('flovatar', 24, self::BUILDERS));
+        $this->assertSame('4xcR71jtzWpnp415rPpJCovBZwbRxAaVERsxWNbxhX3C', Addresses::catmap(self::BUILDERS));
 
-        // the builders' item: its program + collection go to the page script (equip / gift / customise target BuwUz…),
-        // its slots are its own instance's Flobits, the Flow testnet row #6722 is NOT its twin
-        $html = (string) $this->get('http://'.self::SOL.'/flovatars/6722')->assertOk()->getContent();
-        $this->assertStringContainsString('"program":"'.self::BUILDERS.'","collection":"Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3"', $html);
+        // the builders' item: its program + collection go to the page script (equip / gift / customise target M321R6…),
+        // its slots are its own instance's Flobits, the Flow testnet row #24 is NOT its twin
+        $html = (string) $this->get('http://'.self::SOL.'/flovatars/24')->assertOk()->getContent();
+        $this->assertStringContainsString('"program":"'.self::BUILDERS.'","collection":"BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan"', $html);
         $this->assertStringContainsString('data-slot="hat" data-flobit="31000039"', $html);
-        $this->assertStringContainsString('data-slot="background" data-flobit="31000042"', $html);
-        $this->assertStringNotContainsString('/flovatars/6722/0x0000000000006722', $html);
-        $row = DB::table('sol_assets')->where('address', 'PA6yUk6Y4oPD5hgjRfpCVRkwUbmWpZDwhyz5KUz1WXe')->first();
-        $this->assertSame('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', $row->collection);
-        $this->assertSame(['31000039' => 'EKqPBaYhCEKDAxDL4CfDLFgNDEVG8MeZb3qNJN49WUSP', '31000042' => '7uqWvZUyh3Vo1VYsLgxBKv3gBmdtrEyWdW9yaTHnTSPZ'],
+        $this->assertStringNotContainsString('/flovatars/24/0x0000000000000024', $html);
+        $row = DB::table('sol_assets')->where('address', '4hx25qVaXKKvvz5Vy6zxKbZi75i7nUWSxUmRcmAcq29f')->first();
+        $this->assertSame('BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan', $row->collection);
+        $this->assertSame(['31000039' => 'GyzKZL7qRaeua4pVWALpTxSk981EDbeQqBK6424X5H1B'],
             DB::table('sol_equips')->where('host_address', $row->address)->orderBy('flobit_flow_id')->pluck('flobit_address', 'flobit_flow_id')->map(fn ($v) => (string) $v)->all());
-        $this->assertSame(['background', 'hat'], DB::table('sol_equips')->where('host_address', $row->address)->orderBy('slot')->pluck('slot')->all()); // builders catmap
+        $this->assertSame(['hat'], DB::table('sol_equips')->where('host_address', $row->address)->orderBy('slot')->pluck('slot')->all()); // builders catmap
         // the worn Flobit is held by the equip PDA of the BUILDERS program
-        $this->assertSame(Addresses::equip($row->address, self::BUILDERS), (string) (\App\Chain\Solana\ChainReader::make()->asset('7uqWvZUyh3Vo1VYsLgxBKv3gBmdtrEyWdW9yaTHnTSPZ')['owner'] ?? ''));
+        $this->assertSame(Addresses::equip($row->address, self::BUILDERS), (string) (\App\Chain\Solana\ChainReader::make()->asset('GyzKZL7qRaeua4pVWALpTxSk981EDbeQqBK6424X5H1B')['owner'] ?? ''));
 
         // the portal instance's item is unchanged: default program, its Flow twin, its own Flobits
         $html15 = (string) $this->get('http://'.self::SOL.'/flovatars/15')->assertOk()->getContent();
@@ -592,19 +591,25 @@ class SolanaDataTest extends TestCase
         [$main] = \App\Http\Controllers\Solana\ApiController::relayPrograms();
         $this->assertContains(self::BUILDERS, $main);
         $this->assertContains('5x55XNDyeCaLyjyU8Snb3Amk5m8go6dEewsi7K5Roi5K', $main);
-        $this->assertArrayHasKey('Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', \App\Services\SolanaMarket\Market::make()->collections());
+        $this->assertArrayHasKey('BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan', \App\Services\SolanaMarket\Market::make()->collections());
         $this->assertArrayHasKey('GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', \App\Services\SolanaMarket\Market::make()->collections());
 
-        // showroom: the builders' #6722 is listed on its own (not joined to the Flow testnet #6722)
+        // showroom: the builders' #24 is listed on its own (not joined to the Flow testnet #24)
         $show = Showroom::query('flovatar', 'solana', '', 'newest', 1, 50);
-        $this->assertContains('6722', array_column($show['items'], 'flow_id'));
+        $this->assertContains('24', array_column($show['items'], 'flow_id'));
+
+        // kits / boosts take their rarity from the program's raritymap (testnet's kit templates 75/76 have none):
+        // real devnet bytes, what mint_flobot checks
+        $rm = \App\Chain\Solana\RarityMap::load(null, self::BUILDERS);
+        $this->assertSame('B7eQ75gryD6sSaP6UF3eJJ3e6DJrqNx3yLJwUJqZtHyi', \App\Chain\Solana\RarityMap::address(self::BUILDERS));
+        $this->assertSame(['common', 'epic', 'rare', 'epic', 'legendary', null], [$rm->rarity(75), $rm->rarity(76), $rm->rarity(36), $rm->rarity(37), $rm->rarity(38), $rm->rarity(999999)]);
     }
 
     public function test_prune_drops_rows_of_collections_no_longer_configured(): void
     {
         $row = fn ($addr, $coll, $id) => ['address' => $addr, 'kind' => 'flovatar', 'flow_id' => $id, 'collection' => $coll, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false];
-        DB::table('sol_assets')->insert([$row('A1', 'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', 15), $row('B1', 'Fa5kFDwegNwMxNWio99XWcSEanJPzMpXEiXbCcGGUgw3', 6722)]);
-        DB::table('sol_equips')->insert(['host_address' => 'B1', 'host_kind' => 'flovatar', 'host_flow_id' => 6722, 'slot' => 'hat', 'flobit_flow_id' => 1, 'flobit_address' => 'B2', 'template_id' => 1]);
+        DB::table('sol_assets')->insert([$row('A1', 'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg', 15), $row('B1', 'BxVkN8KHFVvavdm9s53nmvY6xqnyE7nwunFZrKPHVwan', 24)]);
+        DB::table('sol_equips')->insert(['host_address' => 'B1', 'host_kind' => 'flovatar', 'host_flow_id' => 24, 'slot' => 'hat', 'flobit_flow_id' => 1, 'flobit_address' => 'B2', 'template_id' => 1]);
         config(['solana_chain.extra_programs' => [], 'solana_builders.enabled' => false]);
         $this->assertSame(['assets' => 1, 'equips' => 1, 'listings' => 0, 'events' => 0], Indexer::prune());
         $this->assertSame(['A1'], DB::table('sol_assets')->pluck('address')->all());

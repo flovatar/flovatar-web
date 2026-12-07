@@ -32,12 +32,19 @@ class Art
         return RemoteTemplates::origin();
     }
 
-    /** Host of an item's template images (the instance's templates origin, else SOLANA_CHAIN_ART_HOST, else this site). */
+    /** An extra instance's item (not the default program's): no Flow twin, art from its own templates origin. */
+    public static function isExtra(?string $program): bool
+    {
+        return $program !== null && $program !== '' && $program !== Addresses::program();
+    }
+
+    /**
+     * Host of an item's template art: an extra instance = its templates origin ('' = this site's DB: a testnet-native
+     * builders instance on a testnet-DB server); the default instance = SOLANA_CHAIN_ART_HOST ('' = this site).
+     */
     public static function hostFor(?string $program): string
     {
-        $o = self::originFor($program);
-
-        return $o !== '' ? $o : self::host();
+        return self::isExtra($program) ? self::originFor($program) : self::host();
     }
 
     public static function templateImage(int|string|null $templateId, ?string $program = null): string
@@ -49,7 +56,7 @@ class Art
     {
         // minted on Solana (builders: no Flow row) or a Flobot on Solana: composed from its template attributes (an
         // extra instance composes from its templates origin even when SOLANA_CHAIN_ART_HOST is set)
-        if ($onSolana && (self::host() === '' || self::originFor($program) !== '') && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
+        if ($onSolana && (self::host() === '' || self::isExtra($program)) && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
             return '/sol/image/'.$kind.'/'.$flowId.'.svg';
         }
 

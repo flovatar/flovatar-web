@@ -45,7 +45,7 @@ class ItemController extends Controller
     {
         $item = $this->read('flovatar', $id);
         // an extra instance's Flovatar has no Flow twin: composed from its templates (origin of that instance)
-        $extra = $item && Art::originFor($item['program'] ?? null) !== '';
+        $extra = $item && Art::isExtra($item['program'] ?? null);
         $svg = $item ? ((! $extra ? Art::flovatarSvg($id, $item['slots']) : null) ?? Art::composedSvg('flovatar', (array) $item['attributes'], $item['slots'], $item['program'] ?? null)) : null;
         if ($svg === null) {
             abort(404);
@@ -176,7 +176,7 @@ class ItemController extends Controller
                 $names = array_map(fn ($t) => $t['name'], \App\Chain\Solana\RemoteTemplates::dustTemplates($sid));
             } else {
                 $layerNames = (array) optional(\App\Models\DustSeries::where('flow_id', $sid)->first(['layers']))->layers?->all();
-                $names = Art::host() === '' ? DB::table('dust_templates')->where('dust_series_id', $sid)->whereIn('flow_id', array_values($ids))->pluck('name', 'flow_id')->all() : [];
+                $names = Art::hostFor($item['program'] ?? null) === '' ? DB::table('dust_templates')->where('dust_series_id', $sid)->whereIn('flow_id', array_values($ids))->pluck('name', 'flow_id')->all() : [];
             }
         } catch (Throwable) {
             $layerNames = [];
@@ -211,7 +211,7 @@ class ItemController extends Controller
         if ($flow && isset($flow->template_id)) {
             $ids[] = (int) $flow->template_id;
         }
-        if (! $ids || Art::host() !== '') {
+        if (! $ids || Art::hostFor($item['program'] ?? null) !== '') {
             // templates drawn from another host (SOLANA_CHAIN_ART_HOST, e.g. devnet crossings from Flow testnet) have ids
             // that don't match this DB's template table: show "Template #id" rather than a wrong name
             return [];
