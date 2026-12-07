@@ -209,10 +209,16 @@ class SolanaLogin
     /** URL of the wallet bundle (mix-versioned; plain path when the manifest has no entry yet, e.g. a fresh tree). */
     public static function scriptUrl(): string
     {
+        return self::asset('js/sol-wallet.js');
+    }
+
+    /** Built asset URL through the mix manifest (falls back to the plain path when the manifest has no entry). */
+    public static function asset(string $path): string
+    {
         try {
-            return (string) mix('js/sol-wallet.js');
+            return (string) mix($path);
         } catch (\Throwable $e) {
-            return '/js/sol-wallet.js';
+            return '/'.ltrim($path, '/');
         }
     }
 
@@ -228,6 +234,10 @@ class SolanaLogin
             'cluster' => (string) config('solana_wallet.cluster', 'devnet'),
             'chainId' => self::chainId(),
             'rpc' => (string) config('solana_wallet.rpc'),
+            // server relay for signAndSend (W2's Solana data routes): broadcast + confirmation polling through the
+            // server's RPC; null = this site sends nothing from the wallet bundle (never a public RPC from the browser)
+            'relay' => \Illuminate\Support\Facades\Route::has('sol.api.send') && \Illuminate\Support\Facades\Route::has('sol.api.rpc')
+                ? ['send' => '/sol/api/send', 'rpc' => '/sol/api/rpc'] : null,
             'explorer' => (string) config('solana_wallet.explorer', 'https://explorer.solana.com'),
             'api' => '/api/v2/auth',
             'privy' => $privy,

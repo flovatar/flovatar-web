@@ -90,18 +90,42 @@ async function blockhash() {
 
 // ------------------------------------------------------------------------------------------------ wallet store
 
+/**
+ * On the Solana site host the layout also loads the site's wallet (window.FlovatarWallet, resources/js/sol-wallet,
+ * docs/SOLANA-SITE.md §Wallet): then it is the only wallet here (one picker, one connection, its sign-in is the site
+ * session); transactions are signed by it and relayed by /islands/api/send (the islands cluster). Demo pages (?mock=1)
+ * and the Islands host without the site wallet keep the store's own wallets.
+ */
+const SITE = !MOCK && window.FlovatarWallet && (window.FlovatarWallet.cluster || 'devnet') === (BOOT.cluster || 'devnet') ? window.FlovatarWallet : null;
+const siteAdapter = (snap) => ({
+    id: 'site', name: (snap.wallet && snap.wallet.name) || 'Solana wallet', address: snap.address,
+    async send(tx) {
+        const wire = await SITE.signTransaction(tx);
+        const res = await api.send(b64(wire));
+        return res.signature;
+    },
+    disconnect: () => SITE.disconnect(),
+});
+
 function walletStore() {
     return {
         mock: MOCK,
+        site: !!SITE,
         wallets: WALLETS.map((w) => ({id: w.id, name: w.name, site: w.site})),
-        faceOn: !!PRIVY || MOCK,
+        faceOn: !SITE && (!!PRIVY || MOCK),
         wallet: null, // adapter
         address: '',
         kind: '',
         holdings: null,
         loading: false,
         error: '',
-        open: false, // connect sheet
+        sheet: false, // connect / account sheet
+        get open() { return this.sheet; },
+        set open(v) {
+            // site wallet: "Connect" opens the site picker; the sheet only shows the connected account
+            if (v && SITE && !this.address) { SITE.connect().catch(() => null); return; }
+            this.sheet = !!v;
+        },
         // stage: idle (= the email screen) | code | wallet | restoring. passkey: platform authenticator on this device
         face: {stage: 'idle', email: '', code: '', busy: false, error: '', sent: '', passkey: false, offer: false, offerBusy: false, offerError: '', offerDone: false},
         facePasskeyCheck: null,
@@ -115,6 +139,19 @@ function walletStore() {
 
         async init() {
             this.facePasskeyCheck = devicePasskeyCapable({mock: MOCK, query: QUERY}).then((v) => { this.face.passkey = v; return v; });
+            if (SITE) {
+                const sync = (snap) => {
+                    if (snap && snap.address) {
+                        if (snap.address !== this.address) { this.setWallet(siteAdapter(snap)); }
+                    } else if (this.address) {
+                        this.wallet = null; this.address = ''; this.kind = ''; this.holdings = null; this.balance = null;
+                        window.dispatchEvent(new CustomEvent('sol-wallet', {detail: {address: ''}}));
+                    }
+                };
+                SITE.on('change', sync);
+                sync(SITE.snapshot());
+                return;
+            }
             const s = saved();
             if (!s) { return; }
             if (MOCK && s.kind === 'demo') { this.useDemo(); return; }

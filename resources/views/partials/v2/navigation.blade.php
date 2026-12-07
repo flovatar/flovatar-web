@@ -33,7 +33,11 @@
                         </ul>
                     </div>
                 </li>
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere())
+                <li class="{{ request()->is('market', 'market/*') ? 'active ' : '' }}"><a href="/market" data-sol-nav="market">Marketplace</a></li>
+@else
                 <li class="{{request()->routeIs('marketplace') ? 'active ' : ''}}"><a href="{{ route('marketplace') }}">Marketplace</a></li>
+@endif
                 <li class="{{request()->routeIs('showroom', 'showroom.*') ? 'active ' : ''}}" id="nav-showroom">
                     <a href="{{ route('showroom') }}">Showroom</a>
                     <div class="sub-menu menu-drop" id="sub-nav-showroom">
@@ -51,6 +55,9 @@
                     <div class="sub-menu menu-drop" id="sub-nav-dust">
                         <ul class="sub-nav">
                             <li><a href="{{ route('dust') }}">About ĐUST</a></li>
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::marketHere())
+                            <li><a href="/get-dust" data-sol-nav="get-dust">Get ĐUST</a></li>
+@endif
 @if(\App\Support\DustSwap::enabled())
                             <li><a href="/dust#swap">Swap ĐUST</a></li>
 @endif

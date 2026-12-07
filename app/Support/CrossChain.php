@@ -25,11 +25,43 @@ class CrossChain
         return (bool) preg_match('/^0x[0-9a-fA-F]{16}$/', $s);
     }
 
+    /** Flow item-page segment => CrossChainMap kind (the item pages /{segment}/{id} and /{segment}/{id}/{owner}). */
+    public const ITEM_SEGMENTS = ['flovatars' => 'flovatar', 'flobots' => 'flobot', 'components' => 'flobit', 'collectibles' => 'collectible'];
+
+    /**
+     * "This item now lives on Solana": a Flow-host item page (with or without the owner segment) of an item whose asset
+     * exists on Solana (App\Chain\CrossChainMap::chainOf, the sol_assets index, no RPC call) -> its Solana item page.
+     * Only with W2's Solana data pages on (solana_chain.enabled), on the Flow host. The Solana host shows every item by
+     * id with a chain badge, so it never sends an item back to Flow.
+     */
+    public static function movedItemUrl(Request $request): ?string
+    {
+        if (Chain::isSolana($request) || ! config('solana_chain.enabled', false) || ! class_exists(\App\Chain\CrossChainMap::class)) {
+            return null;
+        }
+        $seg = $request->segments();
+        if (count($seg) < 2 || count($seg) > 3 || ! isset(self::ITEM_SEGMENTS[$seg[0]]) || ! preg_match('/^\d{1,20}$/', $seg[1])) {
+            return null;
+        }
+        $kind = self::ITEM_SEGMENTS[$seg[0]];
+        // only kinds the Solana host has an item page for (routes/solana-site.php: sol.flovatar, sol.flobot, sol.flobit)
+        if (! \Illuminate\Support\Facades\Route::has('sol.'.$kind) || \App\Chain\CrossChainMap::chainOf($kind, $seg[1]) !== Chain::SOLANA) {
+            return null;
+        }
+        $url = \App\Chain\CrossChainMap::itemUrl($kind, $seg[1], Chain::SOLANA);
+        $query = (string) $request->getQueryString();
+
+        return $url === null ? null : $url.($query !== '' ? '?'.$query : '');
+    }
+
     /** 302 target on the other chain's host, or null (stay). GET/HEAD only, and only with a Solana host configured. */
     public static function redirectFor(Request $request): ?string
     {
         if (! Chain::solanaSiteConfigured() || ! config('solana_nav.redirects', true) || ! in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
             return null;
+        }
+        if (($moved = self::movedItemUrl($request)) !== null) {
+            return $moved;
         }
         $patterns = array_values(array_filter((array) config('solana_nav.address_paths', []), 'is_string'));
         if ($patterns === [] || ! $request->is(...$patterns)) {
@@ -89,5 +121,13 @@ class CrossChain
         $request ??= request();
 
         return SolFub::active() && SolFub::host() === strtolower($request->getHost());
+    }
+
+    /** Solana market pages (/market, W2's SOLANA_MARKET + SOLANA_MARKET_HOST) on this host. */
+    public static function marketHere(?Request $request = null): bool
+    {
+        $request ??= request();
+
+        return (bool) config('solana_market.enabled') && strtolower((string) config('solana_market.host')) === strtolower($request->getHost());
     }
 }

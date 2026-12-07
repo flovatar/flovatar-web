@@ -30,6 +30,9 @@ class Stealth
 
     public const MODES = ['off', 'stealth', 'on'];
 
+    /** Features that talk to Flow (wallets, contracts): hidden on the Solana host (visible() = false there). */
+    public const FLOW_CHAIN_FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind'];
+
     /** Legacy boolean flags (testnet .env) used when *_MODE is unset. */
     public const LEGACY = [
         'passkey' => 'passkey.enabled',
@@ -119,6 +122,12 @@ class Stealth
 
     public static function visible(string $feature, ?Request $request = null): bool
     {
+        // Flow features (Flow passkey accounts, FLOW⇄ĐUST swap, Flow ĐUST market/quests, Flow islands/FUB contracts,
+        // TerraKit check, Pack Rewind) never render on the Solana host (App\Support\Chain, docs/SOLANA-SITE.md §Copy):
+        // that site has its own Islands/FUB/market pages and wallet. The Flow host is unchanged.
+        if (in_array($feature, self::FLOW_CHAIN_FEATURES, true) && Chain::isSolana($request)) {
+            return false;
+        }
         $mode = self::mode($feature);
         if ($mode === 'on') {
             return true;

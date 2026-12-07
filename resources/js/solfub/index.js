@@ -81,8 +81,31 @@ function remember(patch) { try { window.localStorage.setItem(STORE, JSON.stringi
 // ------------------------------------------------------------------------------------------------ wallet mixin
 const faceDef = BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null;
 const walletInstances = {};
+
+/**
+ * On the Solana site host the page has the site's wallet (window.FlovatarWallet, resources/js/sol-wallet,
+ * docs/SOLANA-SITE.md §Wallet): FUB uses it as its only wallet (same picker, same connection) and the site sign-in
+ * (SIWS) is also the studio session (App\Support\SolanaLogin sets solfub.wallet). Demo pages keep their own wallet.
+ */
+const useSite = () => !MOCK && !!window.FlovatarWallet;
+function siteWallet() {
+    const fw = window.FlovatarWallet;
+    return {
+        id: 'site', kind: 'site',
+        get name() { return fw.walletName || 'Solana wallet'; },
+        get address() { return fw.address; },
+        available: () => true,
+        connect: () => fw.connect(),
+        signMessage: (bytes) => fw.signMessage(bytes),
+        signTransaction: (tx) => fw.signTransaction(tx),
+        onChange(cb) { fw.on('change', (s) => cb(s.address || null)); },
+        disconnect: () => fw.disconnect(),
+    };
+}
+
 function walletById(id) {
     if (walletInstances[id]) { return walletInstances[id]; }
+    if (id === 'site') { return (walletInstances.site = siteWallet()); }
     if (id === 'demo') { return (walletInstances.demo = createDemoWallet({speed: SPEED})); }
     if (id === 'privy') {
         const cluster = BOOT.cluster === 'localnet' ? 'devnet' : BOOT.cluster;
@@ -115,7 +138,11 @@ function walletMixin() {
             if (MOCK) { return [{id: 'demo', name: 'Demo wallet', available: true}]; }
             return WALLETS.map((w) => ({id: w.id, name: w.name, available: !!w.provider(), site: w.site, deeplink: w.deeplink ? w.deeplink(window.location.href) : null}));
         },
-        openWallets() { this.walletError = ''; this.walletOpen = true; this.facePasskeyCheck.then((v) => { this.face.passkey = v; }); },
+        openWallets() {
+            this.walletError = '';
+            if (useSite()) { this.connectWith('site'); return; } // the site picker (window.FlovatarWallet)
+            this.walletOpen = true; this.facePasskeyCheck.then((v) => { this.face.passkey = v; });
+        },
         async connectWith(id) {
             this.walletError = '';
             this.walletBusy = 'Connecting…';
@@ -125,8 +152,15 @@ function walletMixin() {
                 this.wallet = {id, name: w.name, address};
                 remember({wallet: id});
                 this.walletOpen = false;
-                if (w.onChange) { w.onChange((a) => { if (a && this.wallet && a !== this.wallet.address) { this.wallet = {...this.wallet, address: a}; this.onWalletChanged && this.onWalletChanged(); } }); }
+                if (w.onChange && !w.__followed) {
+                    w.__followed = true;
+                    w.onChange((a) => {
+                        if (id === 'site' && !a) { this.wallet = null; this.signedIn = null; this.onWalletChanged && this.onWalletChanged(); return; }
+                        if (a && this.wallet && a !== this.wallet.address) { this.wallet = {...this.wallet, address: a}; this.onWalletChanged && this.onWalletChanged(); }
+                    });
+                }
                 this.onWalletChanged && this.onWalletChanged();
+                if (id === 'site') { await this.siteSession(); }
             } catch (e) {
                 this.walletError = errText(e);
             } finally {
@@ -190,9 +224,30 @@ function walletMixin() {
         async restoreWallet() {
             const last = store().wallet;
             if (MOCK) { return; }
+            if (useSite()) {
+                // the site wallet restores itself (nav component); follow it without opening any picker
+                const sync = (s) => {
+                    const was = this.wallet && this.wallet.address;
+                    this.wallet = s && s.address ? {id: 'site', name: (s.wallet && s.wallet.name) || 'Solana wallet', address: s.address} : null;
+                    if (!this.wallet) { this.signedIn = null; }
+                    if ((this.wallet && this.wallet.address) !== was) { this.onWalletChanged && this.onWalletChanged(); }
+                    if (s && s.signedIn) { this.siteSession(); }
+                };
+                if (!this.__siteFollow) { this.__siteFollow = true; window.addEventListener('sol-wallet-change', (e) => sync(e.detail)); }
+                sync(window.FlovatarWallet.snapshot());
+                return;
+            }
             if (last === 'privy' && faceDef) { try { const s = await walletById('privy').restore(); if (s && s.address) { await this.connectWith('privy'); } } catch (e) { /* stays signed out */ } return; }
             const def = WALLETS.find((w) => w.id === last);
             if (def && def.provider() && def.provider().isConnected) { await this.connectWith(last); }
+        },
+        /** Site wallet signed in (SIWS): the server session also holds the FUB studio wallet; read it and load what needs it. */
+        async siteSession() {
+            if (!api || !window.FlovatarWallet.signedIn) { return; }
+            try {
+                const me = await api.me();
+                if (me.wallet && me.wallet !== this.signedIn) { this.signedIn = me.wallet; if (this.afterSignIn) { await this.afterSignIn(); } }
+            } catch (e) { /* signed out */ }
         },
         async disconnectWallet() {
             if (this.wallet) { await walletById(this.wallet.id).disconnect(); }
@@ -267,6 +322,15 @@ function solfubStudio(draftId) {
             this.error = '';
             this.walletBusy = 'Sign the message in your wallet (free, no transaction)…';
             try {
+                if (this.wallet.id === 'site') {
+                    // the site sign-in (SIWS) also opens the studio session (one signature for the whole site)
+                    if (!window.FlovatarWallet.signedIn) { await window.FlovatarWallet.signIn(); }
+                    const me = await api.me();
+                    if (me.wallet !== this.wallet.address) { throw new Error('The sign-in did not reach the studio. Reload the page and try again.'); }
+                    this.signedIn = me.wallet;
+                    await this.afterSignIn();
+                    return;
+                }
                 const c = await api.challenge(this.wallet.address);
                 const sig = await walletById(this.wallet.id).signMessage(enc(c.message));
                 await api.verify(this.wallet.address, b58encode(sig));

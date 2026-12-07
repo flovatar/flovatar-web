@@ -249,6 +249,17 @@ $solana: #9945FF;
 }
 @media (max-width: 760px) { .si-top .v2-chain { order: 2; } .si-top .v2-chain__pill { padding-inline: 10px; } }
 @media (max-width: 480px) { .si-top .v2-chain__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+// small phones (320–420 px): brand + Connect + pill stay on one row, the four nav links on one line
+@media (max-width: 420px) {
+    .si-top { gap: 8px; padding: 10px; }
+    .si-brand { gap: 7px; flex: 0 1 auto; }
+    .si-brand-mark { width: 30px; height: 30px; border-width: 2px; }
+    .si-brand b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .si-who .si-btn { padding: 7px 11px; font-size: 14px; }
+    .si-acct-btn { padding: 6px 9px; }
+    .si-top .v2-chain__pill { height: 36px; padding-inline: 9px; }
+    .si-nav a { padding: 6px 5px; font-size: 12px; white-space: nowrap; }
+}
 .si-body .sol-welcome { position: fixed; left: 50%; bottom: 16px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: min(720px, calc(100vw - 24px));
     padding: 12px 14px 12px 18px; background: $night; border: 1.5px solid $line; border-left: 4px solid $solana; border-radius: 12px; box-shadow: 6px 6px 0 0 $indigo; font-size: 15px;
     &[hidden] { display: none; }

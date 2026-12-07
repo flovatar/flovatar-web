@@ -306,7 +306,8 @@ class SolanaWalletTest extends TestCase
             preg_match('#<script>window\.SOL_WALLET = (\{.*?\});</script>#', $html, $boot);
             $this->assertNotEmpty($boot, "$path: SOL_WALLET boot");
             $b = json_decode($boot[1], true);
-            $this->assertSame(['cluster', 'chainId', 'rpc', 'explorer', 'api', 'privy', 'flowUrl', 'portalUrl'], array_keys($b));
+            $this->assertSame(['cluster', 'chainId', 'rpc', 'relay', 'explorer', 'api', 'privy', 'flowUrl', 'portalUrl'], array_keys($b));
+            $this->assertNull($b['relay'], 'no Solana data routes here: the bundle sends nothing (never a public RPC)');
             $this->assertSame('devnet', $b['cluster']);
             $this->assertSame('https://api.devnet.solana.com', $b['rpc']);
             $this->assertSame('/api/v2/auth', $b['api']);

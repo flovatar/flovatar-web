@@ -216,12 +216,166 @@ class SolanaNavTest extends TestCase
     public function test_flow_host_pages_stay_byte_identical_with_the_nav_features_on(): void
     {
         foreach ([null, 'on'] as $v2) {
-            foreach (['/', '/privacy', '/get-started', '/dust'] as $path) {
+            foreach (['/', '/privacy', '/get-started', '/dust', '/login'] as $path) {
                 config(['stealth.features.site_v2' => $v2, 'solana_site.hosts' => [], 'solana_islands.enabled' => false]);
                 $before = $this->get('http://localhost'.$path)->assertOk()->getContent();
                 config(['solana_site.hosts' => [self::SOL], 'solana_islands.enabled' => true, 'solana_islands.host' => self::SOL]);
                 $this->assertSame($before, $this->get('http://localhost'.$path)->assertOk()->getContent(), "Flow $path (v2 ".($v2 ?? 'unset').')');
             }
         }
+    }
+
+    // ------------------------------------------------------------------ copy audit (W1, 8 Dec 2026)
+
+    public function test_solana_host_copy_speaks_solana(): void
+    {
+        $gs = $this->get(self::SOL_URL.'/get-started')->assertOk()->getContent();
+        $this->assertStringContainsString('SET UP A SOLANA WALLET', $gs);
+        $this->assertStringContainsString('GET SOL AND ĐUST', $gs);
+        $this->assertStringContainsString('Flovatar lives on the <span class="highlight-txt">Solana blockchain</span>', $gs);
+        $this->assertStringContainsString('Test site: <span class="highlight-txt">devnet SOL</span>', $gs);
+        foreach (['Blocto', 'Dapper', 'GET FLOW CURRENCY', 'SET UP A FLOW WALLET', 'Flow Wallet', 'Built on Flow'] as $flowCopy) {
+            $this->assertStringNotContainsString($flowCopy, $gs, "get-started: $flowCopy");
+        }
+        $flowGs = $this->get('http://localhost/get-started')->getContent();
+        $this->assertStringContainsString('SET UP A FLOW WALLET', $flowGs);
+        $this->assertStringNotContainsString('SOLANA WALLET', $flowGs);
+
+        // the Flow account set-up + Flow/Dapper wallet chooser modals are not on Solana pages
+        foreach (['/get-started', '/privacy', '/dust'] as $path) {
+            $html = $this->get(self::SOL_URL.$path)->getContent();
+            $this->assertStringNotContainsString('x-show="showInitPopup"', $html, $path);
+            $this->assertStringNotContainsString('x-show="showMaintenance"', $html, $path);
+            $this->assertStringNotContainsString('fcl.authenticate()', $html, $path);
+        }
+        $this->assertStringContainsString('x-show="showInitPopup"', $this->get('http://localhost/privacy')->getContent());
+
+        // ĐUST page: Solana token wording first
+        $this->assertStringContainsString('On Solana, ĐUST is a standard Solana token', $this->get(self::SOL_URL.'/dust')->getContent());
+        $this->assertStringNotContainsString('On Solana, ĐUST', $this->get('http://localhost/dust')->getContent());
+    }
+
+    public function test_flow_minting_and_sales_pages_say_they_live_on_flow(): void
+    {
+        foreach (['/builder', '/flobot/builder', '/builder/dust', '/pack', '/marketplace', '/fub', '/transactions'] as $path) {
+            $r = $this->get(self::SOL_URL.$path);
+            $this->assertStringContainsString('This feature lives on Flow', $r->getContent(), $path);
+        }
+        $this->assertStringContainsString('data-flow-only-note="builder"', $this->get(self::SOL_URL.'/builder')->getContent());
+        $market = $this->get(self::SOL_URL.'/marketplace')->getContent();
+        $this->assertStringContainsString('data-flow-only-note="market"', $market);
+        $this->assertStringNotContainsString('Open the Solana market', $market, 'no Solana market configured here');
+        config(['solana_market.enabled' => true, 'solana_market.host' => self::SOL]);
+        $this->assertStringContainsString('<a class="v2-btn" href="/market">Open the Solana market</a>', $this->get(self::SOL_URL.'/marketplace')->getContent());
+        $this->assertStringContainsString('href="/market" data-sol-nav="market"', $this->nav($this->get(self::SOL_URL.'/privacy')->getContent()));
+
+        // the Solana FUB pages (host-bound routes) win over the Flow-only /fub
+        $this->withoutMix();
+        $this->loadRoutes(['solfub.enabled' => true, 'solfub.host' => self::SOL, 'solfub.cluster' => 'devnet', 'solfub.program_id' => '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz']);
+        $fub = $this->get(self::SOL_URL.'/fub')->assertOk()->getContent();
+        $this->assertStringNotContainsString('This feature lives on Flow', $fub);
+        $this->assertStringContainsString('data-solfub="home"', $fub);
+        $this->assertStringContainsString('window.SOL_WALLET = ', $fub, 'the site wallet is loaded on the FUB pages');
+        // (the Flow host is never touched by the list: SolanaSiteTest::test_flow_only_paths_are_untouched_on_the_flow_host)
+    }
+
+    public function test_login_on_the_solana_host_is_sign_in_with_solana(): void
+    {
+        $html = $this->get(self::SOL_URL.'/login?next=/showroom')->assertOk()->getContent();
+        $this->assertStringContainsString('data-sol-login="go"', $html);
+        $this->assertStringContainsString('Sign in with Solana', $html);
+        $this->assertStringNotContainsString('fcl.', $html);
+        $flow = $this->get('http://localhost/login')->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-sol-login', $flow);
+    }
+
+    public function test_islands_pages_use_the_site_wallet_on_the_solana_host(): void
+    {
+        $this->withoutMix();
+        $this->loadRoutes(['solana_islands.enabled' => true, 'solana_islands.host' => self::SOL, 'solana_islands.art_file' => '', 'solana_islands.rpc_url' => 'https://rpc.example.test/?k=x']);
+        $html = $this->get(self::SOL_URL.'/islands')->assertOk()->getContent();
+        // site wallet boot + script, then the islands bundle (mix URLs are empty under withoutMix)
+        $this->assertMatchesRegularExpression('#<script>window\.SOL_WALLET = [^\n]*</script>\s*<script src="[^"]*" defer></script>\s*<script src="[^"]*" defer></script>\s*</head>#', $html, 'site wallet before the islands bundle');
+        $this->assertStringContainsString('<div class="site-v2 chain-solana si-solw">', $html);
+        $this->assertSame(1, substr_count($html, 'x-data="solWallet()"'));
+
+        $this->loadRoutes(['solana_site.hosts' => [], 'solana_islands.enabled' => true, 'solana_islands.host' => self::SOL]);
+        $html = $this->get(self::SOL_URL.'/islands')->assertOk()->getContent();
+        $this->assertStringNotContainsString('SOL_WALLET', $html, 'islands host without the Solana site: own wallets only');
+    }
+
+    // ------------------------------------------------------------------ robots + sitemap
+
+    public function test_solana_host_robots_and_sitemap(): void
+    {
+        $this->loadRoutes();
+        $r = $this->get(self::SOL_URL.'/robots.txt')->assertOk();
+        $this->assertSame("User-agent: *\nDisallow:\n", $r->getContent(), 'noindex: crawlers may fetch (they must see the noindex), no sitemap');
+        $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));
+        $this->get(self::SOL_URL.'/sitemap.xml')->assertNotFound();
+
+        $this->loadRoutes(['solana_site.noindex' => false, 'solana_islands.enabled' => true, 'solana_islands.host' => self::SOL]);
+        $this->assertStringContainsString("Sitemap: http://solana.example.test/sitemap.xml\n", $this->get(self::SOL_URL.'/robots.txt')->getContent());
+        $xml = $this->get(self::SOL_URL.'/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=utf-8')->getContent();
+        $this->assertStringContainsString('<loc>http://solana.example.test/</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://solana.example.test/get-started</loc>', $xml);
+        $this->assertStringContainsString('<loc>http://solana.example.test/islands</loc>', $xml);
+        $this->assertStringNotContainsString('builder', $xml);
+
+        // Flow-only paths never listed, whatever the config says
+        config(['solana_nav.sitemap' => ['/', 'builder', 'marketplace']]);
+        $this->assertSame(['/', 'islands'], \App\Http\Controllers\SolanaSeoController::paths(\Illuminate\Http\Request::create(self::SOL_URL.'/sitemap.xml')));
+
+        // the Flow host has no such routes (public/robots.txt + the headless sitemap stay)
+        $this->get('http://localhost/sitemap.xml')->assertNotFound();
+        $this->get('http://localhost/robots.txt')->assertNotFound();
+    }
+
+    public function test_flow_item_pages_of_items_now_on_solana_go_to_the_solana_item_page(): void
+    {
+        Schema::create('sol_assets', function (Blueprint $t) {
+            $t->id();
+            $t->string('address', 44)->unique();
+            $t->string('kind', 16);
+            $t->unsignedBigInteger('flow_id');
+            $t->boolean('burnt')->default(false);
+        });
+        DB::table('sol_assets')->insert(['address' => self::SOL_ADDR, 'kind' => 'flovatar', 'flow_id' => 12, 'burnt' => false]);
+        DB::table('sol_assets')->insert(['address' => '11111111111111111111111111111112', 'kind' => 'flovatar', 'flow_id' => 14, 'burnt' => true]);
+
+        // data pages off: nothing changes on the Flow host
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR)->getStatusCode());
+
+        $this->withoutMix();
+        $this->loadRoutes(['solana_chain.enabled' => true]);
+        $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR.'?ref=x')->assertStatus(302)->assertRedirect('https://'.self::SOL.'/flovatars/12?ref=x');
+        $this->get('http://localhost/flovatars/12')->assertStatus(302)->assertRedirect('https://'.self::SOL.'/flovatars/12');
+        // still on Flow (no asset) / burnt on Solana / sub-pages / json: stay
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/13/'.self::FLOW_ADDR)->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/14/'.self::FLOW_ADDR)->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR.'/download/svg')->getStatusCode());
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/json/12')->getStatusCode());
+        // the Solana host never sends an item back (W2 shows every item with a chain badge)
+        $this->assertNotSame(302, $this->get(self::SOL_URL.'/flovatars/12')->getStatusCode());
+        // switch off
+        config(['solana_nav.redirects' => false]);
+        $this->assertNotSame(302, $this->get('http://localhost/flovatars/12/'.self::FLOW_ADDR)->getStatusCode());
+    }
+
+    public function test_wallet_sends_through_the_server_relay_only(): void
+    {
+        $this->assertStringContainsString('"relay":null', $this->get(self::SOL_URL.'/privacy')->getContent(), 'no data pages: no relay, the bundle refuses to send');
+        $this->withoutMix();
+        $this->loadRoutes(['solana_chain.enabled' => true]);
+        $this->assertStringContainsString('"relay":{"send":"\/sol\/api\/send","rpc":"\/sol\/api\/rpc"}', $this->get(self::SOL_URL.'/privacy')->getContent());
+    }
+
+    public function test_env_banner_names_the_solana_cluster_on_the_solana_host(): void
+    {
+        config(['app.banner' => 'TESTNET - Flow testnet, nothing here is real', 'solana_wallet.banner' => '']);
+        $sol = $this->get(self::SOL_URL.'/privacy')->getContent();
+        $this->assertStringNotContainsString('Flow testnet', $sol);
+        $this->assertMatchesRegularExpression('#<div id="env-banner"[^>]*>[^<]*Solana devnet#', $sol);
+        $this->assertStringContainsString('TESTNET - Flow testnet, nothing here is real</div>', $this->get('http://localhost/privacy')->getContent());
     }
 }

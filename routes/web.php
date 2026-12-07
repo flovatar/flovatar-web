@@ -72,6 +72,15 @@ if (config('portal.enabled')) {
     Route::get('portal', \App\Http\Controllers\PortalController::class)->name('portal');
 }
 
+// Solana host robots.txt + sitemap.xml (App\Http\Controllers\SolanaSeoController, docs/SOLANA-SITE.md §SEO): host-bound,
+// so the Flow host keeps public/robots.txt and the headless sitemap.
+foreach (\App\Support\Chain::solanaHosts() as $solSeoHost) {
+    Route::domain($solSeoHost)->group(function () {
+        Route::get('robots.txt', [\App\Http\Controllers\SolanaSeoController::class, 'robots']);
+        Route::get('sitemap.xml', [\App\Http\Controllers\SolanaSeoController::class, 'sitemap']);
+    });
+}
+
 // Asteroid Islands on Solana (config/solana_islands.php, docs/SOLANA-ISLANDS.md): /islands of the Solana host only,
 // registered before the Flow islands routes so that host gets the Solana pages and every other host keeps the Flow ones.
 if (config('solana_islands.enabled') && config('solana_islands.host')) {

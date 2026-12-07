@@ -191,7 +191,11 @@
                     <div class="txt-col">
                         <strong class="block-title">On the market</strong>
                         <h2>Fully Tradable</h2>
+@if(\App\Support\Chain::isSolana())
+                        <p>On Solana, ĐUST is a standard Solana token that sits in your wallet{!! \App\Support\CrossChain::marketHere() ? ': swap it with SOL on the <a href="/get-dust">Get ĐUST</a> page' : '' !!}. On Flow it trades against FLOW on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>.</p>
+@else
                         <p>ĐUST is tradable against FLOW through a liquidity pool on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>.</p>
+@endif
                     </div>
                 </div>
 

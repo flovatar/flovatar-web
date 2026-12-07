@@ -19,6 +19,12 @@ class FlowOnlyOnSolana
         if (! Chain::isSolana($request) || ! Chain::isFlowOnlyPath($request)) {
             return $next($request);
         }
+        // a Solana page registered on the same path (host-bound group or a sol* route name: Solana builders, market…)
+        // wins over the Flow-only list
+        $route = $request->route();
+        if ($route instanceof \Illuminate\Routing\Route && ($route->getDomain() || preg_match('/^sol[.-]/', (string) $route->getName()))) {
+            return $next($request);
+        }
 
         $flowUrl = Chain::samePageOnFlow($request);
         if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
