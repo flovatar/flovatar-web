@@ -250,19 +250,26 @@ export function injectedAdapter(def, provider, toTx) {
 
 /**
  * Adapter for the Solana account (email code; Privy embedded wallet). `loader(chunkUrl)` imports the portal-privy package
- * (window.SOL_WALLET.privy.chunk); in QA a demo provider can be passed instead.
+ * (window.SOL_WALLET.privy.chunk); in QA a demo provider can be passed instead. `share(cfg, create)` may hand back a
+ * provider the page already has for the same account (default: always its own).
  */
-export function accountAdapter(boot, cluster, loader) {
+export function accountAdapter(boot, cluster, loader, share = (cfg, create) => create()) {
     let provider = null;
     let loading = null;
+    const cfg = {appId: boot.appId, clientId: boot.clientId || '', cluster: cluster === 'localnet' ? 'devnet' : cluster, loginMethods: boot.loginMethods || ['email']};
     const load = () => {
         if (provider) { return Promise.resolve(provider); }
         if (!loading) {
             loading = (async () => {
                 try {
-                    const mod = await loader(boot.chunk);
-                    const p = mod.createPrivyProvider({appId: boot.appId, clientId: boot.clientId || '', cluster: cluster === 'localnet' ? 'devnet' : cluster, loginMethods: boot.loginMethods || ['email']});
-                    await p.init();
+                    // `share` (sol-account sharedAccountProvider): a page with another user of the same account (the
+                    // Portal's step 1) gets ONE provider for both
+                    const p = await share(cfg, async () => {
+                        const mod = await loader(boot.chunk);
+                        const made = mod.createPrivyProvider(cfg);
+                        await made.init();
+                        return made;
+                    });
                     provider = p;
                     return p;
                 } catch (e) {

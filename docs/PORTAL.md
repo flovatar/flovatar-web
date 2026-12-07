@@ -26,7 +26,7 @@ After changing them: `php artisan config:cache && php artisan route:cache`, relo
 | File | What |
 |---|---|
 | `app/Http/Controllers/PortalController.php` | renders the static page (no data, no session, edge-cacheable) |
-| `resources/views/portal.blade.php` | the page: its own document (no site navigation), 4 steps + the portal scene (the WebGL canvas, and the flat ring it falls back to: a swirl drawn by a small PHP loop) |
+| `resources/views/portal.blade.php` | the page: its own document (not the site layout; on the Solana host the site's navigation and footer are included round it, see "Site navigation"), 4 steps + the portal scene (the WebGL canvas, and the flat ring it falls back to: a swirl drawn by a small PHP loop) |
 | `resources/js/portal/index.js` | Alpine component `portal`: state machine of the 4 steps, API client, resume after reload |
 | `resources/js/portal/core.mjs` | pure helpers (base58 / Solana address check, amounts, plan, job normalising, messages); unit-tested |
 | `resources/js/portal/solana.js` | the ONE thing the Solana wallet signs: the SOL deposit (`@solana/web3.js`) |
@@ -36,7 +36,9 @@ After changing them: `php artisan config:cache && php artisan route:cache`, relo
 | `resources/js/portal/porthole.js` | the portal scene in WebGL (decorative): black core with its rim light, wavy cyan + magenta rings, lightning, sparks, the light it throws around. Raw WebGL, no library, **its own chunk** (`js/portal-gl.js`), see "The portal scene" below |
 | `resources/js/portal/scene.js` | the fallback's sparks canvas (2D; off under `prefers-reduced-motion`) |
 | `resources/scss/portal.scss` | the page's own stylesheet (brand tokens = Site v2 tokens; only fonts the site already ships) |
-| `tests/js/portal.test.mjs`, `tests/Feature/PortalTest.php` | unit + route/markup tests |
+| `resources/scss/portal-site.scss` | Solana host only: the styles of the site's navigation and footer round the page (`css/portal-site.css`) |
+| `resources/js/portal/site-wallet.mjs` | Solana host only: how the page's account and the navigation's wallet follow each other (pure rules) |
+| `tests/js/portal.test.mjs`, `tests/js/portal-site.test.mjs`, `tests/Feature/PortalTest.php`, `tests/Feature/SolanaSiteTest.php` | unit + route/markup tests |
 
 Bundles: `js/portal.js` and `css/portal.css` (Mix) and the scene chunk `js/portal-gl.js` (a dynamic `import()` in
 `portal.js`, about 10 KB gzipped, fetched right after the page starts), plus the Face ID account script `js/portal-privy/index.js` (+ ~50
@@ -147,6 +149,90 @@ When the look here changes (palette, ring count of `mini`), change it there too.
 QA: `Alpine.$data(document.querySelector('.pt')).scene.qa` has `freeze(sec)` (hold a frame), `set({open, suck, …})`,
 `level(n)`, `bench(n)` (ms per frame, GPU included), `info()`, `lose(ms)` (lose the context, restore it after `ms`).
 
+## Site navigation (Solana host)
+
+On the Solana host with the v2 site (`Chain::isSolana() && SiteV2::active()`, `$siteChrome` in the view) the Portal sits
+under the **site's navigation** (logo, menu, Solana wallet button, chain pill, burger on phones) and above the **site's
+footer**, like every other page there. On any other host (and with `SOLANA_SITE_V2=false`) the page is unchanged: its own
+small header (logo, route chip, "Your crossings") and its one-line footer.
+
+What changes on the page itself: its header is dropped (a second logo under the site's would be noise), "Your crossings"
+moves beside the kicker (`.pt-hero__top`), and the page's footer line loses its `flovatar.com` link (the site's footer
+has the links). Nothing else moves; the steps, the scene and the phone bar are the same markup.
+
+How it is built:
+
+- **Still its own document.** The page does not use the site layout: no `app.css`, no `v2.css`, no `initApp()`. Their
+  page-wide rules (reset, type, forms, `.btn`) would restyle the page's own markup. The view includes the same partials
+  the layout does, `partials/v2/navigation` and `partials/v2/footer`, each inside a `.pt-site` wrapper with an Alpine
+  scope of its own (`x-data`), outside the page's `.pt` component.
+- **`css/portal-site.css`** (`resources/scss/portal-site.scss`, 54.7 KB, 10.3 KB gzipped; only loaded with `$siteChrome`)
+  compiles the **same SCSS partials** the site compiles (`layouts/buttons`, `layouts/header`, `v2/buttons`, `v2/nav`,
+  `v2/chain`, `v2/wallet`, `v2/footer`, the v2 tokens), so the navigation cannot drift from the site's. The few page-wide
+  rules of `app.css` they lean on (box-sizing, links, lists, buttons, the email field, `.container`) are repeated inside
+  `:where(.pt-site)`, so they weigh what they weigh on the site and reach nothing outside the wrappers. For this the
+  `.btn` rules moved out of `layouts/_common.scss` into `layouts/_buttons.scss` (`app.css` is byte-identical).
+  `tests/js/portal-site.test.mjs` compiles the sheet and fails when a selector could match the page's own markup, or when
+  the page starts using one of the site's class names.
+- **Body classes**: `pt-body pt-body--site site-v2 chain-solana` (the partials are scoped to `.site-v2`; on `body` it
+  only sets custom properties).
+- **Layers.** `#main-nav` gets `z-index: 60` on this page (20 on the site): on phones the Portal's stage is a bar pinned
+  to the top (`z-index: 20`) from step 2 on, and the burger panel, the chain menu and the drop-downs must open above it.
+  The navigation is not sticky: it scrolls away and the pinned bar takes the top, as before. The wallet picker is a
+  full-window dialog (`z-index: 1000`), above both. The site's footer is a plain block here (in the layout it is a
+  `table-footer-group`).
+- **No first-visit banner** (`partials/v2/chain-welcome`) on this page: it floats over the bottom of the window, where
+  this page has its buttons, and half of it is a link to this page. Other pages of the host keep it.
+- **Chain pill**: "Visit the Portal" carries `aria-current="page"` (yellow). The Portal has no twin on Flow, so "Go to
+  the Flow side" goes to the Flow site's home (`Chain::samePageOnOtherChain()`).
+- **Scrolling.** With a footer after the page, two things that the end of the document used to do for free are done by
+  the component: `focusStep()` never scrolls past the end of the page's own content, and `holdPageEnd()` keeps the
+  window at that end when a step closes and the content gets shorter (otherwise the footer slides in and pushes the
+  sticky portal out of view in the middle of a crossing). Both stop above the test deployments' `#env-banner`.
+- **Scripts**: `js/portal.js`, then `window.SOL_WALLET` + `js/sol-wallet.js` (the navigation's wallet, 125.6 KB, 35.6 KB
+  gzipped, the file every page of the Solana site already loads), then `js/app.js`. `SOL_WALLET.fclGuard` is `false`
+  here: on the rest of the Solana site `fcl.authenticate()` is replaced by the Solana picker, but this page's step 2
+  connects a real Flow wallet.
+
+### Two wallets, one account
+
+The navigation's wallet button (`window.FlovatarWallet`) is the visitor's sign-in to the **site**. Step 1 of the page is
+the **destination** of the crossing: its own email form, its own wallet list, the deposit it signs, the saved state that
+resumes a crossing. Step 1 was not rebuilt on top of `FlovatarWallet`: the page pays the deposit through its own, tested path
+(`solana.js`: the wallet itself signs and sends; `FlovatarWallet.signAndSend` goes through the site's relay instead), it
+has the passkey offer, the funding step and the resume by saved wallet, and it must keep working on hosts without the
+site round it and in demo mode. Swapping the money path for a menu was not a safe trade. So both stay, and they follow each other so that they never disagree in
+front of the holder. The rules are pure functions in `resources/js/portal/site-wallet.mjs` (unit-tested);
+`index.js` only carries them out, after `FlovatarWallet.ready` (the navigation has picked up the wallet of an earlier
+visit):
+
+1. The navigation is connected and the page has no destination: the page takes the same account. Step 1 shows it; the
+   holder still presses Continue.
+2. The page gets a destination and the navigation shows nobody (or the same address): the navigation connects the same
+   account with `connect(id, {signIn: false, silent: true})`: no prompt, no signature. Its menu says "Wallet connected,
+   not verified"; the holder can verify from there.
+3. A chosen destination is never changed from outside, and nothing moves while a crossing is under way.
+4. Leaving the account in one place (Disconnect / Sign out) lets go of it in the other, when it is the same account.
+   The page's Disconnect really disconnects the wallet from this origin, and the email account is one login, so the
+   navigation could not go on using either. A different account in the navigation is left alone.
+5. Two different accounts (possible only from earlier visits): both stay, and step 1 says so: "The menu at the top
+   shows another account (52vw…uq2Z): the one connected to the site. This crossing uses the account above."
+
+The email account is **one provider for both**: `sharedAccountProvider()` (`resources/js/sol-account/account.mjs`) keeps
+one Privy provider per page (app, cluster, sign-in methods), created by whoever asks first. Two would be two hidden React
+roots and two wallet iframes running one login side by side.
+
+Demo mode (`?mock=1`) is left alone: the page's demo accounts are fakes of its own and the navigation keeps showing
+"Connect".
+
+QA (fake wallets with throwaway keys and a fake account provider, real sign-in check on the server): navigation first →
+page adopts; page first → navigation follows, no signature asked; Disconnect on either side → both let go, server session
+anonymous; reload with both saved → one account, step 2; different accounts → the note, and the page's Disconnect leaves
+the navigation alone; the same five with the email account, with exactly one provider created. Computed styles of every
+element of the navigation and the footer were compared with a normal site page (`/privacy`) at 1440 and 390 px: 232
+elements, the differences are the ones listed above (z-index, footer display, the current-page item) plus animation
+phase.
+
 ## Demo mode (`?mock=1`)
 
 Runs the whole flow in the browser against `mock.mjs`: nothing is signed, paid or sent, and the Privy script is never
@@ -173,6 +259,6 @@ the WebGL porthole; works without `mock` too). Demo jobs live in `localStorage` 
 ## Tests
 
 ```
-node --test tests/js/portal.test.mjs
-php artisan test --filter=PortalTest
+node --test tests/js/portal.test.mjs tests/js/portal-site.test.mjs
+php artisan test --filter='PortalTest|SolanaSiteTest'
 ```

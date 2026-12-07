@@ -14,11 +14,13 @@
  *       signAndSend(tx)                wallet signs, the site's server relay (/sol/api/send) broadcasts, the page polls
  *                                      /sol/api/rpc until confirmed (never a public RPC from the browser)
  *                                      -> signature (base58)
- *       wallets()                      picker entries; on('change', cb) -> unsubscribe; snapshot()
+ *       wallets()                      picker entries; on('change', cb) -> unsubscribe; snapshot(); ready (a promise:
+ *                                      the wallet / session of an earlier visit has been picked up)
  *     and the window event `sol-wallet-change` (detail = snapshot) on every change.
  *   Alpine `solWallet`        the navigation button, account menu and picker (partials/v2/sol-wallet.blade.php).
  *   FCL guard                 on this host `fcl.authenticate()` (buttons of pages shared with the Flow site) opens the
- *                             Solana picker with a note instead of a Flow wallet.
+ *                             Solana picker with a note instead of a Flow wallet. Not on the Portal page
+ *                             (window.SOL_WALLET.fclGuard = false), which connects a real Flow wallet.
  *
  * ?mock=1 (never on mainnet): the email entry uses a demo Solana account that signs with a throwaway key made in this
  * browser (WebCrypto Ed25519), so the whole email -> SIWS -> session path runs without Privy. QA of the extension path:
@@ -30,7 +32,7 @@ import {
 } from './core.mjs';
 import {createRelayRpc, createNoSendRpc} from './rpc.mjs';
 import {createAuthApi} from './api.mjs';
-import {accountErrorMessage, reportAccountError, isEmail, createDemoAccount} from '../sol-account/account.mjs';
+import {accountErrorMessage, reportAccountError, isEmail, createDemoAccount, sharedAccountProvider} from '../sol-account/account.mjs';
 
 const BOOT = window.SOL_WALLET || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -95,7 +97,8 @@ function accountLoader() {
 }
 
 const accountBoot = MOCK ? {appId: 'demo', chunk: 'demo', loginMethods: ['email']} : (BOOT.privy && BOOT.privy.appId && BOOT.privy.chunk ? BOOT.privy : null);
-if (accountBoot) { account = accountAdapter(accountBoot, BOOT.cluster || 'devnet', accountLoader()); }
+// (the real account is shared with the page when it has a user of its own for it: the Portal's step 1)
+if (accountBoot) { account = accountAdapter(accountBoot, BOOT.cluster || 'devnet', accountLoader(), MOCK ? undefined : sharedAccountProvider); }
 
 function adapters() {
     const out = [];
@@ -140,6 +143,11 @@ function choices() {
 const rpc = BOOT.relay && BOOT.relay.send && BOOT.relay.rpc ? createRelayRpc(BOOT.relay) : createNoSendRpc();
 const core = createWallet({adapters, api: createAuthApi(BOOT.api || '/api/v2/auth'), rpc, host: window.location.host, origin: window.location.origin, chainId: BOOT.chainId || 'devnet', storage});
 
+// resolves once the navigation has picked up the wallet / session of an earlier visit (pages that have an account
+// of their own wait for it before they compare: resources/js/portal/site-wallet.mjs)
+let markReady = () => {};
+const ready = new Promise((resolve) => { markReady = resolve; });
+
 let pickerWaiters = [];
 const settlePicker = (ok, value) => { const w = pickerWaiters; pickerWaiters = []; w.forEach((p) => (ok ? p.resolve(value) : p.reject(value))); };
 
@@ -156,6 +164,7 @@ const FlovatarWallet = {
     get signedIn() { return core.signedIn; },
     get walletName() { return core.walletName; },
     snapshot: () => core.snapshot(),
+    ready,
     wallets: () => choices(),
     on: (ev, cb) => core.on(ev, cb),
     /** connect(id?) — without an id the picker opens and this resolves when the user is connected. */
@@ -198,7 +207,7 @@ function solWallet() {
             refresh = () => { if (this.pickerOpen) { this.list = choices(); } };
             window.addEventListener('sol-wallet-open', (e) => this.open((e.detail && e.detail.notice) || ''));
             this.list = choices();
-            core.restore().then((s) => { this.snap = s; publish(s); });
+            core.restore().then((s) => { this.snap = s; publish(s); markReady(s); }, () => markReady(core.snapshot()));
         },
         get explorer() { return this.snap.address ? FlovatarWallet.explorerAddress(this.snap.address) : '#'; },
         open(notice = '') {
@@ -286,6 +295,8 @@ function solWallet() {
 // ------------------------------------------------------------------------------------------------ boot
 const FCL_NOTE = 'You are on Flovatar Solana: connect a Solana wallet' + (account ? ' or sign in with your email' : '') + '. Flow wallets work on the Flow site.';
 function guardFcl() {
+    // (off on the Portal page, window.SOL_WALLET.fclGuard = false: its step 2 connects a real Flow wallet)
+    if (BOOT.fclGuard === false) { return; }
     const real = window.fcl;
     if (!real || real.__solGuard) { return; }
     const open = () => FlovatarWallet.connect(undefined, {notice: FCL_NOTE}).catch(() => null);

@@ -288,6 +288,68 @@ class SolanaSiteTest extends TestCase
         $this->assertStringContainsString('v2-chain--solana', $this->get(self::SOL_URL.'/privacy')->getContent());
     }
 
+    public function test_portal_on_the_solana_host_sits_under_the_site_navigation_and_footer(): void
+    {
+        $this->loadRoutes(['portal.enabled' => true, 'portal.host' => self::SOL, 'solana_site.hosts' => [self::SOL], 'solana_site.home_v2' => true]);
+
+        $r = $this->get(self::SOL_URL.'/portal?mock=1')->assertOk();
+        $html = $r->getContent();
+        // still its own document: the page's component, its stylesheet, no site layout (no app.css, no v2.css, no initApp)
+        $r->assertSee('x-data="portal"', false);
+        $this->assertStringNotContainsString('css/app.css', $html);
+        $this->assertStringNotContainsString('css/v2.css', $html);
+        $this->assertStringNotContainsString('initApp', $html);
+        $this->assertStringNotContainsString('id="wrapper"', $html);
+        $this->assertSame([], $r->headers->getCookies(), 'still a static page: no session, no cookie');
+        // the site's navigation: logo, menu, Solana wallet, chain pill, burger; styled by its own small sheet
+        $this->assertMatchesRegularExpression('#<body class="pt-body pt-body--site site-v2 chain-solana">#', $html);
+        $this->assertSame(1, substr_count($html, 'css/portal-site.css'));
+        $nav = $this->nav($html);
+        $this->assertMatchesRegularExpression('#<div class="pt-site pt-site--nav" x-data data-portal-site="nav">\s*<nav id="main-nav" class="v2-nav">#', $html);
+        $this->assertStringContainsString('<a href="/" aria-label="Flovatar home">', $nav);
+        $this->assertStringContainsString('<button class="nav-opener" aria-label="Menu">', $nav);
+        foreach (['Builder', 'Showroom', 'Story'] as $entry) {
+            $this->assertMatchesRegularExpression('#<a href="[^"]+">'.$entry.'</a>#', $nav, "menu entry $entry");
+        }
+        $this->assertStringContainsString('<div class="v2-solw" x-data="solWallet()"', $nav);
+        $this->assertSame(1, substr_count($nav, '<details class="v2-chain v2-chain--solana" data-chain="solana"'), 'one chain pill');
+        // the pill on the Portal: "Visit the Portal" is this page; the Portal has no twin on Flow, so the Flow side is its home
+        $this->assertStringContainsString('href="/portal" data-chain-portal aria-current="page">', $nav);
+        $this->assertStringContainsString('href="https://testnet.flovatar.com/" data-chain-switch="flow"', $nav);
+        // the navigation's wallet script, before app.js; its FCL guard is off here (step 2 connects a real Flow wallet)
+        $this->assertMatchesRegularExpression('#js/portal\.js.*window\.SOL_WALLET = \{.*"fclGuard":false\};.*js/sol-wallet\.js.*js/app\.js#s', $html);
+        // the page's own header is replaced: its "Your crossings" link sits beside the kicker; no route chip, no second logo
+        $this->assertStringNotContainsString('class="pt-top"', $html);
+        $this->assertStringNotContainsString('class="pt-logo"', $html);
+        $this->assertMatchesRegularExpression('#<div class="pt-hero__top">\s*<p class="pt-kicker">[^<]+</p>\s*<a class="pt-top__link" href="\#crossings">Your crossings</a>#', $html);
+        // the site's footer after the page; the first-visit banner is never on this page
+        $this->assertMatchesRegularExpression('#</footer>\s*</div>\s*<div class="pt-site pt-site--foot" x-data data-portal-site="footer">\s*<footer id="footer" class="v2-foot">#', $html);
+        $this->assertStringNotContainsString('sol-welcome', $html);
+        $this->assertStringContainsString('sol-welcome', $this->get(self::SOL_URL.'/privacy')->getContent(), 'other pages keep the banner');
+        // step 1 can say that the menu shows another account
+        $this->assertStringContainsString('data-portal-site="other-account"', $html);
+        // the site's class names stay out of the page's own markup (portal-site.css must not restyle it)
+        preg_match('#<div class="pt" x-data="portal".*<footer class="pt-foot">#s', $html, $own);
+        $this->assertNotEmpty($own);
+        preg_match_all('#class="([^"]*)"#', $own[0], $classes);
+        $used = array_unique(preg_split('/\s+/', implode(' ', $classes[1]), -1, PREG_SPLIT_NO_EMPTY));
+        $this->assertSame([], array_values(array_intersect($used, ['btn', 'btn-sm', 'container', 'nav', 'logo', 'sub-nav', 'sub-menu', 'menu-drop', 'user-menu', 'nav-wrap', 'inner'])));
+
+        // other pages of the host: the pill still offers the same page on Flow and the Portal is not "this page"
+        $other = $this->nav($this->get(self::SOL_URL.'/privacy')->getContent());
+        $this->assertStringContainsString('href="https://testnet.flovatar.com/privacy" data-chain-switch="flow"', $other);
+        $this->assertStringContainsString('href="/portal" data-chain-portal><span', $other);
+
+        // SOLANA_SITE_V2=false (and SITE_V2_MODE off): no v2 site round it, the page keeps its own header
+        config(['solana_site.force_v2' => false]);
+        $plain = $this->get(self::SOL_URL.'/portal')->assertOk()->getContent();
+        $this->assertStringContainsString('<body class="pt-body">', $plain);
+        $this->assertStringContainsString('<header class="pt-top">', $plain);
+        foreach (['main-nav', 'portal-site.css', 'SOL_WALLET', 'v2-chain', 'id="footer"', 'pt-hero__top'] as $absent) {
+            $this->assertStringNotContainsString($absent, $plain, "$absent without the v2 site");
+        }
+    }
+
     public function test_solana_home_v2_flag_puts_the_v2_home_on_root_and_portal_on_portal(): void
     {
         $this->loadRoutes(['portal.enabled' => true, 'portal.host' => self::SOL, 'solana_site.hosts' => [self::SOL], 'solana_site.home_v2' => true]);

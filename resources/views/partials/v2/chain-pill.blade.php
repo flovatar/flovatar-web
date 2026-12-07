@@ -2,7 +2,8 @@
     Chain pill of the v2 navigation (App\Support\Chain, docs/SOLANA-SITE.md § Chain pill): which side this site is on, at a
     glance, next to the wallet button; stays in the top bar on phones (outside the burger panel). The icon is the Portal's
     porthole, animated in CSS only (resources/scss/v2/_chain-porthole.scss): decorative, aria-hidden. The menu keeps its
-    title and offers the same page on the other chain's host and the Portal. A <details> element: works without JS;
+    title and offers the same page on the other chain's host and the Portal (marked as the current page on the Portal
+    itself, whose "other side" is the Flow home: Chain::samePageOnOtherChain). A <details> element: works without JS;
     Alpine only closes it on outside click / Esc (Esc hands the focus back to the pill). Static-safe (same markup for
     every visitor of a URL).
 --}}
@@ -13,6 +14,6 @@
     <div class="v2-chain__menu">
         <p class="v2-chain__now">You are on Flovatar <b>{{ \App\Support\Chain::label($pillChain) }}</b></p>
         <a class="v2-chain__item" href="{{ \App\Support\Chain::samePageOnOtherChain() }}" data-chain-switch="{{ $pillOther }}"><span class="v2-chain__glyph v2-chain__glyph--{{ $pillOther }}" aria-hidden="true">{{ $pillOther === \App\Support\Chain::SOLANA ? '◆' : '●' }}</span>Go to the {{ \App\Support\Chain::label($pillOther) }} side</a>
-        <a class="v2-chain__item" href="{{ \App\Support\Chain::portalUrl() }}" data-chain-portal><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>
+        <a class="v2-chain__item" href="{{ \App\Support\Chain::portalUrl() }}" data-chain-portal{!! request()->routeIs('portal', 'portal.home') ? ' aria-current="page"' : '' !!}><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>
     </div>
 </details>

@@ -1,9 +1,14 @@
 {{--
     The Portal: one-way Flow -> Solana migration (config/portal.php, docs/PORTAL.md, resources/js/portal).
-    A page of its own (no site navigation): four numbered steps on the left, the portal on the right.
-    Everything dynamic is the Alpine component `portal` (js/portal.js, loaded before app.js which brings Alpine + FCL).
+    A document of its own (not the site layout: no app.css, no initApp): four numbered steps on the left, the portal on
+    the right. Everything dynamic is the Alpine component `portal` (js/portal.js, loaded before app.js which brings
+    Alpine + FCL). On the Solana host the site's v2 navigation and footer go round it ($siteChrome, docs/PORTAL.md
+    § Site navigation); everywhere else the page keeps its own small header.
 --}}
 @php
+    // The site's navigation + footer round the page: only where the site is the Solana v2 site (css/portal-site.css
+    // carries their styles, js/sol-wallet.js the navigation's wallet button).
+    $siteChrome = \App\Support\Chain::isSolana() && \App\Support\SiteV2::active();
     // The swirl inside the ring: logarithmic spiral arms as flat-colour bands (drawn once here, spun by CSS).
     $arm = function (float $phase, float $width, float $twist = 2.6, float $r0 = 3, float $r1 = 100, int $n = 120): string {
         $edge = function (float $offset) use ($phase, $twist, $r0, $r1, $n): array {
@@ -53,6 +58,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Staatliches&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ mix('css/portal.css') }}">
+@if($siteChrome)
+    <link rel="stylesheet" href="{{ \App\Support\SolanaLogin::asset('css/portal-site.css') }}">
+@endif
 
     <script>
         window.PORTAL = @json($boot);
@@ -61,14 +69,29 @@
         var dustEnabled = {{ config('flovatar.dustEnabled') ? 'true' : 'false' }};
     </script>
     <script src="{{ mix('js/portal.js') }}" defer></script>
+@if($siteChrome)
+    {{-- the navigation's wallet button (window.FlovatarWallet, docs/SOLANA-SITE.md §Wallet). fclGuard off: this page
+         connects a real Flow wallet in step 2, so fcl.authenticate() must stay FCL's own. --}}
+    <script>window.SOL_WALLET = @json(array_merge(\App\Support\SolanaLogin::bootstrap(), ['fclGuard' => false]));</script>
+    <script src="{{ \App\Support\SolanaLogin::scriptUrl() }}" defer></script>
+@endif
     <script src="{{ mix('js/app.js') }}" defer></script>
 </head>
-<body class="pt-body{{ config('app.banner') ? ' has-env-banner' : '' }}">
+<body class="pt-body{{ config('app.banner') ? ' has-env-banner' : '' }}{{ $siteChrome ? ' pt-body--site'.\App\Support\SiteV2::bodyClass() : '' }}">
 @include('partials.env-banner')
+@if($siteChrome)
+{{-- the site's navigation (logo, menu, Solana wallet, chain pill, burger). An Alpine scope of its own: the page's
+     component below never sees it. No first-visit banner here: it floats over the bottom of the page, where this page
+     has its buttons, and half of it is a link to this page. --}}
+<div class="pt-site pt-site--nav" x-data data-portal-site="nav">
+@include('partials.v2.navigation')
+</div>
+@endif
 
 <div class="pt" x-data="portal" x-init="start()" x-bind:data-phase="phase" x-bind:class="{'is-ready': ready, 'is-mock': mock, 'is-compact': step > 1}">
     <div class="pt-sky" aria-hidden="true"><i></i><i></i><i></i></div>
 
+@if(! $siteChrome)
     <header class="pt-top">
         <a class="pt-logo" href="https://flovatar.com" aria-label="Flovatar">
             <img src="/images/flovatar-logo.svg" alt="Flovatar" width="150" height="38">
@@ -80,6 +103,7 @@
         </div>
         <a class="pt-top__link" href="#crossings">Your crossings</a>
     </header>
+@endif
 
     <div class="pt-demo" x-show="mock" x-cloak role="status">
         <strong>Demo mode</strong>
@@ -90,7 +114,15 @@
     <main class="pt-main">
 
         <div class="pt-hero">
+@if($siteChrome)
+            {{-- (the page's own header is gone: its "Your crossings" link sits beside the kicker) --}}
+            <div class="pt-hero__top">
+                <p class="pt-kicker">The Meta Highway · Flow to Solana</p>
+                <a class="pt-top__link" href="#crossings">Your crossings</a>
+            </div>
+@else
             <p class="pt-kicker">The Meta Highway · Flow to Solana</p>
+@endif
             <h1 class="pt-title">Step through the portal</h1>
             <p class="pt-lede">A new porthole has opened on the Meta Highway. Take your Flovatars, Flobits, Flobots, Stardust Collectibles, sealed packs and ĐUST through it, from Flow to their new home on Solana. It is one-way for now.</p>
             <p class="pt-scam" role="note"><b>Stay safe:</b> this page is the only portal, at solana.flovatar.com. Flovatar will never DM you, ask for your seed phrase or private key, or ask you to send items or SOL to a person.</p>
@@ -269,6 +301,10 @@
                                 </span>
                                 <button type="button" class="pt-link" x-on:click="disconnectSolana()" x-text="isFace ? 'Sign out' : 'Disconnect'"></button>
                             </div>
+@if($siteChrome)
+                            {{-- the menu's wallet button shows another account than this crossing uses (docs/PORTAL.md § Site navigation) --}}
+                            <p class="pt-small pt-sitenote" x-show="siteOther" x-cloak role="note" data-portal-site="other-account">The menu at the top shows another account (<span class="pt-mono" x-text="short(siteOther)"></span>): the one connected to the site. This crossing uses the account above.</p>
+@endif
 
                             {{-- optional, after an email sign-in only: never blocks, Skip is remembered on this device --}}
                             <div class="pt-offer" x-show="isFace && (face.offer || face.offerDone)" x-cloak data-face="offer">
@@ -728,8 +764,16 @@
 
     <footer class="pt-foot">
         <span>Flovatar · the portal runs on Flow {{ $boot['network'] }} and Solana <span x-text="cluster">devnet</span>.</span>
+@if(! $siteChrome)
         <a href="https://flovatar.com">flovatar.com</a>
+@endif
     </footer>
 </div>
+@if($siteChrome)
+{{-- the site's footer (its "Email or wallet sign-in" link opens the navigation's picker) --}}
+<div class="pt-site pt-site--foot" x-data data-portal-site="footer">
+@include('partials.v2.footer')
+</div>
+@endif
 </body>
 </html>

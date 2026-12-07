@@ -58,6 +58,9 @@ mix.js('resources/js/app.js', 'js/');
 // by portal.blade.php (the script before app.js: it registers its Alpine component and uses app.js's Alpine + FCL).
 mix.js('resources/js/portal/index.js', 'js/portal.js');
 mix.sass('resources/scss/portal.scss', 'css/');
+// the site's v2 navigation + footer round the Portal on the Solana host (the page has its own document, no app.css /
+// v2.css): just their rules, docs/PORTAL.md § Site navigation
+mix.sass('resources/scss/portal-site.scss', 'css/');
 // FUB on Solana (SOLANA_FUB, host-only, docs/SOLANA-FUB.md): own script + stylesheet, loaded only by resources/views/solfub
 // (the script before app.js: it registers its Alpine components and uses app.js's Alpine).
 mix.js('resources/js/solfub/index.js', 'js/solfub.js');

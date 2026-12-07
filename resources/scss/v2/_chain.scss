@@ -119,6 +119,16 @@
         }
     }
 
+    // "Visit the Portal" on the Portal page itself
+    .v2-chain__item[aria-current='page'] {
+        color: var(--v2-yellow);
+
+        &:hover,
+        &:focus-visible {
+            color: var(--v2-night);
+        }
+    }
+
     // phones / tablets: the menu hangs from the bar (#main-nav is positioned), right-aligned with the page gutter, so it
     // never runs off the left edge on narrow screens
     @include media('<desktop') {

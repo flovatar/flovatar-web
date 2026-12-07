@@ -76,6 +76,16 @@ class PortalTest extends TestCase
         // testnet: never indexed; no session, no cookie (a static, cacheable page)
         $response->assertSee('<meta name="robots" content="noindex, nofollow">', false);
         $this->assertSame([], $response->headers->getCookies());
+        // not the Solana host: the page's own header and footer line, nothing of the site round it
+        // (the Solana host: SolanaSiteTest::test_portal_on_the_solana_host_sits_under_the_site_navigation_and_footer)
+        $html = $response->getContent();
+        $this->assertStringContainsString('<body class="pt-body">', $html);
+        $this->assertMatchesRegularExpression('#<header class="pt-top">\s*<a class="pt-logo" href="https://flovatar.com" aria-label="Flovatar">#', $html);
+        $this->assertStringContainsString('<a class="pt-top__link" href="#crossings">Your crossings</a>', $html);
+        $this->assertStringContainsString('<a href="https://flovatar.com">flovatar.com</a>', $html);
+        foreach (['main-nav', 'portal-site.css', 'SOL_WALLET', 'sol-wallet.js', 'v2-chain', 'id="footer"', 'pt-hero__top', 'pt-site', 'site-v2', 'data-portal-site'] as $absent) {
+            $this->assertStringNotContainsString($absent, $html, "$absent off the Solana host");
+        }
     }
 
     public function test_root_of_the_portal_host_is_the_portal_and_the_rest_is_the_site(): void

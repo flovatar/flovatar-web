@@ -23,6 +23,30 @@ export function parseLoginMethods(list) {
 /** The social buttons a page renders (none while only email is enabled). */
 export const socialMethods = (list) => parseLoginMethods(list).filter((m) => m !== 'email');
 
+/**
+ * One Solana account provider per page. The provider is the Privy SDK (a hidden React root and its wallet iframe): two
+ * of them on one page would run two copies of one login side by side. The Portal page has two users of it, the page's
+ * own step 1 and the navigation's wallet (resources/js/sol-wallet): both ask here and the first one creates it.
+ * `create()` resolves with the provider, already initialised. A creation that failed is forgotten, so the next call
+ * tries again.
+ */
+export function sharedAccountProvider(cfg, create, scope = (typeof window !== 'undefined' ? window : globalThis)) {
+    const key = accountProviderKey(cfg);
+    const slot = (scope.__flovatarSolAccounts = scope.__flovatarSolAccounts || {});
+    if (!slot[key]) {
+        const made = Promise.resolve().then(create);
+        slot[key] = made;
+        made.catch(() => { if (slot[key] === made) { delete slot[key]; } });
+    }
+    return slot[key];
+}
+/** Two callers share a provider when they mean the same Privy app, cluster and sign-in methods. */
+export function accountProviderKey({appId = '', clientId = '', cluster = 'devnet', loginMethods = ['email']} = {}) {
+    const c = String(cluster || 'devnet');
+    const net = /^mainnet/.test(c) ? 'mainnet-beta' : (c === 'localnet' ? 'devnet' : c);
+    return [appId, clientId || '', net, parseLoginMethods(loginMethods).join('+')].join('|');
+}
+
 export const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
 let platformCheck = null;

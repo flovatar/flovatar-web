@@ -146,11 +146,17 @@ class Chain
         return self::isSolana($request) ? self::flowUrl() : self::solanaUrl();
     }
 
-    /** The same page (path + query) on the other chain's host. */
+    /**
+     * The same page (path + query) on the other chain's host. The Portal exists on the Solana side only: from there
+     * the other side is the Flow site's home.
+     */
     public static function samePageOnOtherChain(?Request $request = null): string
     {
         $request ??= self::currentRequest();
         $uri = $request ? $request->getRequestUri() : '/';
+        if ($request && self::isSolana($request) && $request->routeIs('portal', 'portal.home')) {
+            $uri = '/';
+        }
 
         return self::otherUrl($request).($uri === '' ? '/' : $uri);
     }

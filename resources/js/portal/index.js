@@ -27,7 +27,8 @@ import {
 import {createMockApi, createMockPrivy, mockTxId, DEMO_FLOW_ADDRESS, DEMO_SOLANA_ADDRESS, DEMO_FLOVATARS, DEMO_FLOBITS, DEMO_HOLDINGS} from './mock.mjs';
 import {buildDeposit, signAndSend, toBase64} from './solana';
 import {createScene} from './scene.js';
-import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer} from '../sol-account/account.mjs';
+import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, sharedAccountProvider} from '../sol-account/account.mjs';
+import {siteWalletAction, siteWalletToConnect, siteWalletToRelease, siteWalletMismatch} from './site-wallet.mjs';
 
 const BOOT = window.PORTAL || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -140,13 +141,20 @@ function loadFace(cluster) {
             let provider;
             if (MOCK) {
                 provider = createMockPrivy({storage: storage(), speed: SPEED, passkeyFails: QUERY.has('nopasskey')});
+                await provider.init();
             } else {
                 if (!PRIVY) { throw new Error('Solana account sign-in is not set up for this site'); }
-                // a plain browser import of the separately built script: webpack must leave it alone
-                const mod = await import(/* webpackIgnore: true */ PRIVY.chunk);
-                provider = mod.createPrivyProvider({appId: PRIVY.appId, clientId: PRIVY.clientId || '', cluster, loginMethods: LOGIN_METHODS});
+                // ONE provider per page: under the site's navigation (Solana host) its wallet button uses the same
+                // account, and whoever asks first creates it (sol-account sharedAccountProvider)
+                const cfg = {appId: PRIVY.appId, clientId: PRIVY.clientId || '', cluster, loginMethods: LOGIN_METHODS};
+                provider = await sharedAccountProvider(cfg, async () => {
+                    // a plain browser import of the separately built script: webpack must leave it alone
+                    const mod = await import(/* webpackIgnore: true */ PRIVY.chunk);
+                    const made = mod.createPrivyProvider(cfg);
+                    await made.init();
+                    return made;
+                });
             }
-            await provider.init();
             faceProvider = provider;
             return provider;
         })();
@@ -189,6 +197,10 @@ function portal() {
             passkey: false, offer: false, offerBusy: false, offerError: '', offerDone: false},
         facePasskeyCheck: null,
         walletsOpen: false,
+        // the site's navigation wallet (Solana host, window.FlovatarWallet): what it shows, for the note of step 1
+        site: {address: '', wallet: ''},
+        siteWatched: false,
+        adopting: false,
         // "Add SOL" of step 3 (a new Solana account is empty)
         add: {busy: false, error: '', note: ''},
         copied: false,
@@ -232,6 +244,7 @@ function portal() {
             this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
             this.facePasskeyCheck = devicePasskeyCapable({mock: MOCK, query: QUERY}).then((v) => { this.face.passkey = v; return v; });
             this.bootScene();
+            this.holdPageEnd();
             this.$watch('phase', (p) => this.scene.setPhase(p));
             // travellers leaving the gate for the core: the porthole answers each one (WebGL scene only)
             let waiting = 0, inside = 0;
@@ -256,7 +269,7 @@ function portal() {
             }
             this.loadConfig();
             this.watchFlowUser();
-            this.reconnectSolana(saved.sol);
+            this.watchSiteWallet(this.reconnectSolana(saved.sol));
             if (MOCK && saved.demoFlow) { this.useDemoWallet(); }
 
             const linked = String(QUERY.get('job') || QUERY.get('tx') || '');
@@ -488,8 +501,8 @@ function portal() {
             this.face.offerError = '';
         },
 
-        /** After a reload: Privy keeps its own session; pick it up without asking anything. */
-        async faceRestore() {
+        /** After a reload: Privy keeps its own session; pick it up without asking anything. `advance` = go on to step 2. */
+        async faceRestore(advance = true) {
             if (!this.face.on) { return; }
             this.face.stage = 'restoring';
             try {
@@ -502,7 +515,7 @@ function portal() {
                 }
                 this.sol.email = session.email || '';
                 // (an email confirmed on an earlier visit without an account yet simply gets its account now)
-                if (await this.faceFinish(true, 'restore')) { this.afterReconnect(); }
+                if (await this.faceFinish(true, 'restore') && advance) { this.afterReconnect(); }
             } catch (e) {
                 this.face.stage = 'idle';
                 this.face.error = e && e.load ? faceMessage(e, 'load') : 'We could not reopen your Solana account. Sign in again.';
@@ -559,7 +572,60 @@ function portal() {
             writeStore({sol: {wallet, payer: address, other: this.sol.other, useOther: this.sol.useOther}});
             if (changed && !this.locked) { this.resetPay(); }
             this.loadHistory();
+            this.syncSiteWallet();
         },
+
+        // ---- next to the site's navigation wallet (Solana host). The rules live in ./site-wallet.mjs.
+
+        /** The navigation's wallet and this page's account follow each other. `own` = this page's own reconnect. */
+        async watchSiteWallet(own) {
+            const fw = window.FlovatarWallet;
+            if (!fw || typeof fw.on !== 'function' || typeof fw.snapshot !== 'function' || MOCK) { return; }
+            // both sides first pick up what they had on an earlier visit (never wait for ever)
+            const settled = (p) => Promise.race([Promise.resolve(p).catch(() => null), sleep(4000)]);
+            await Promise.all([settled(fw.ready), settled(own)]);
+            let last = null;
+            const react = (snap) => {
+                this.site = {address: (snap && snap.address) || '', wallet: (snap && snap.wallet && snap.wallet.id) || ''};
+                const action = siteWalletAction({snap, last, payer: this.sol.payer, wallet: this.sol.wallet, locked: this.locked,
+                    busy: this.adopting || this.face.busy || this.face.stage !== 'idle'});
+                last = snap;
+                if (action.do === 'adopt') { this.adoptSiteWallet(action.wallet); }
+                if (action.do === 'release') { this.disconnectSolana(); }
+            };
+            fw.on('change', react);
+            this.siteWatched = true;
+            react(fw.snapshot());
+            this.syncSiteWallet();
+        },
+        /** Signed in from the navigation: the same account is offered as the destination (the holder confirms it). */
+        async adoptSiteWallet(wallet) {
+            if (this.sol.payer || this.locked || this.adopting) { return; }
+            this.adopting = true;
+            try {
+                if (wallet === 'privy') {
+                    await this.faceRestore(false);
+                } else {
+                    const def = walletDef(wallet);
+                    if (def && def.provider()) {
+                        // silent: the wallet already trusts this site (the navigation just connected it)
+                        this.setPayer(await solanaAddressOf(def, true), def.id);
+                        this.followAccount(def);
+                    }
+                }
+            } catch (e) { /* the holder chooses in step 1 */ } finally {
+                this.adopting = false;
+            }
+        },
+        /** This page has an account and the navigation shows nobody: it connects the same one (no signature). */
+        syncSiteWallet() {
+            const fw = window.FlovatarWallet;
+            if (!this.siteWatched || !fw) { return; }
+            const id = siteWalletToConnect({snap: fw.snapshot(), payer: this.sol.payer, wallet: this.sol.wallet, mock: MOCK});
+            if (id) { Promise.resolve().then(() => fw.connect(id, {signIn: false, silent: true})).catch(() => { /* the navigation keeps what it shows */ }); }
+        },
+        /** Signed in to the site with another account than this crossing uses: the address the navigation shows. */
+        get siteOther() { return siteWalletMismatch({snap: this.site, payer: this.sol.payer, mock: MOCK}); },
 
         /** After a reload: the wallet shares its address again without a prompt when the site is already trusted. */
         async reconnectSolana(saved) {
@@ -598,6 +664,9 @@ function portal() {
 
         disconnectSolana() {
             if (this.locked) { return; }
+            // the navigation shows the same account: it lets go of it too (./site-wallet.mjs, rule 4)
+            const fw = window.FlovatarWallet;
+            const alsoSite = !!(this.siteWatched && fw && siteWalletToRelease({snap: fw.snapshot(), payer: this.sol.payer, mock: MOCK}));
             if (this.isFace) { this.faceSignOut(); }
             const def = walletDef(this.sol.wallet);
             try { const p = def && def.provider(); if (p && p.disconnect) { p.disconnect(); } } catch (e) { /* best effort */ }
@@ -606,6 +675,7 @@ function portal() {
             writeStore({sol: null});
             this.resetPay();
             this.step = 1;
+            if (alsoSite) { Promise.resolve().then(() => fw.disconnect()).catch(() => { /* signed out here anyway */ }); }
         },
 
         get solWalletName() {
@@ -1547,9 +1617,39 @@ function portal() {
                 const top = el.getBoundingClientRect().top - bar;
                 if (top < 0 || top > window.innerHeight * 0.5) {
                     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                    window.scrollTo({top: window.scrollY + top - 12, behavior: reduce ? 'auto' : 'smooth'});
+                    // never past the end of this page's own content: under the site's navigation a footer follows it,
+                    // and scrolling into the footer would push the pinned portal out of sight
+                    const end = Math.max(0, window.scrollY + this.$root.getBoundingClientRect().bottom - this.viewBottom());
+                    window.scrollTo({top: Math.min(window.scrollY + top - 12, end), behavior: reduce ? 'auto' : 'smooth'});
                 }
             });
+        },
+
+        /**
+         * The page's content gets shorter (a step closes, a list empties) while its end is at the bottom of the window:
+         * stay at its end. A browser does this by itself when the content is the end of the document; under the site's
+         * navigation a footer follows, which would slide into view and push the pinned portal out of sight. A holder who
+         * scrolled to the footer on purpose is left there.
+         */
+        /** Bottom of the usable window: above the fixed environment bar of test deployments. */
+        viewBottom() {
+            const bar = document.getElementById('env-banner');
+            return window.innerHeight - (bar ? bar.offsetHeight : 0);
+        },
+        holdPageEnd() {
+            if (typeof ResizeObserver !== 'function') { return; }
+            let height = this.$root.offsetHeight;
+            new ResizeObserver(() => {
+                const now = this.$root.offsetHeight;
+                const shrunk = height - now;
+                height = now;
+                if (shrunk <= 0) { return; }
+                const bottom = this.$root.getBoundingClientRect().bottom;
+                const edge = this.viewBottom();
+                if (bottom < edge && bottom + shrunk >= edge - 1 && window.scrollY > 0) {
+                    window.scrollBy({top: bottom - edge, behavior: 'instant'});
+                }
+            }).observe(this.$root);
         },
 
         /**

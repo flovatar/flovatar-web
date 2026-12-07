@@ -46,6 +46,9 @@ Typical Solana deploy (F1, Portal still the home): `SOLANA_SITE_HOST=solana.flov
 - Homepage with `SOLANA_HOME_V2=true`: the `home` route + `home-v2` view; on the Solana host the hero and closing calls
   to action point at `/portal` and the Portal band (`partials/v2/home-portal`) follows the stage (only while the Portal
   is enabled).
+- The Portal (`/portal`, a document of its own) carries the same navigation and footer on this host: `docs/PORTAL.md`
+  § Site navigation (its own small stylesheet `css/portal-site.css`, no first-visit banner, how its step 1 and the
+  navigation's wallet follow each other).
 - noindex also in `layouts/guest` and `login` (`Chain::noindex()`). The Portal and the Solana Islands/FUB pages have their
   own documents and already carry `noindex` off mainnet; the header covers them on the Solana host in any case.
 
