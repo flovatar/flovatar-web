@@ -27,6 +27,9 @@
          <div class="explore-links">
             <div>
                 <ul class="explore-list">
+@if(\App\Support\Chain::isSolana())
+                    <li><a href="/get-started">Get Started</a></li>
+@endif
                     <li><a href="/dust">ĐUST</a></li>
                     <li><a href="/story">Story</a></li>
                     <li><a href="https://blog.flovatar.com/" target="_blank" rel="noopener">Blog</a></li>

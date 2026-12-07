@@ -61,6 +61,9 @@
             <div>
                 <h3>Info</h3>
                 <ul>
+@if($footOnSolana)
+                    <li><a href="{{ url('/get-started') }}">Get started</a></li>
+@endif
                     <li><a href="{{ route('explore') }}">Explore</a></li>
                     <li><a href="https://blog.flovatar.com" target="_blank" rel="noopener">Blog</a></li>
                     <li><a href="https://wiki.flovatar.com" target="_blank" rel="noopener">Wiki</a></li>
