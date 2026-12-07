@@ -16,6 +16,7 @@ host); reading/indexing, wallets, equip, market and builders come in later phase
 | `SOLANA_SITE_NOINDEX` | `true` | `<meta name="robots" content="noindex, nofollow">` + `X-Robots-Tag: noindex, nofollow` on every Solana-host response |
 | `SOLANA_HOME_V2` | `false` | `false`: `/` of the Solana host stays the **Portal** (needs `PORTAL_ENABLED=true` + `PORTAL_HOST` = the Solana host); the Portal is also at `/portal`. `true`: `/` is the v2 homepage leading with the Portal, the Portal lives at `/portal` only |
 | `SOLANA_SITE_FLOW_PILL` | `false` | also show the chain pill on the Flow host (changes the Flow pages; leave off until launch) |
+| `SOLANA_FLOW_CROSSLINKS` | `false` | Flow host: "Moved to Solana →" on showroom cards, "On Solana: N items" on collection pages, chain pill (§Flow host: links to Solana) |
 | `SOLANA_SITE_FLOW_ONLY` | see below | comma list of `Request::is()` patterns that only exist on Flow (replaces the default list) |
 
 Default Flow-only list: `treasure-hunting`, `pack/login` (Dapper / Flow Wallet pack login), `fub-sale`, `land-sale`,
@@ -283,6 +284,25 @@ With the data pages on (and `SOLANA_SITE_PACKS`, default true), `/pack` on the S
 - `/meme-maker` works on the Solana host (no Flow call on load); its "Connect Wallet" now opens the site wallet and
   "Add Flovatar" lists the connected wallet's Flovatars on Solana (`/sol/api/wallet/{address}`; images = the
   Flovatar face without background, Flow-side art). Flow host page unchanged.
+
+## Flow host: links to Solana (`SOLANA_FLOW_CROSSLINKS`, default off)
+
+Plan §3 on the Flow side. Off = the Flow host is byte-identical (FlowCrosslinksTest + cross-tree check of 13 Flow pages,
+old and v2 design). On (and a Solana host configured), on the Flow host only:
+
+- **Showroom cards** (`/showroom*`, `/explore`): cards of items that crossed get a purple "Moved to Solana →" badge and
+  link to the Solana item page. The page script (`partials/flow-crosslinks`, inline, no bundle) batches the ids it sees
+  into `GET /api/crosslinks/moved?kind=…&ids=…` (≤ 200 ids, 120/min): one `sol_assets` query (live, not burnt), no RPC.
+- **Flow collection page** (`/collection/{0x…}`, also headless shells): "On Solana: N items" with a link per Solana
+  wallet the Flow address sent items to through the Portal: `GET /api/crosslinks/linked/{0x…}` (30/min) reads the
+  Portal service (`SOLANA_PACKS_PORTAL_API` `/history?flow=` + `/job/{id}`: sender → `solanaAddress`, crossings past the
+  lock; newest 8 crossings, cached 10 min) and counts the live items each wallet holds now in `sol_assets`. Link =
+  that wallet's Solana collection with `?flow=0x…` (W2's "Still on Flow" box). Portal down → no box.
+- **Chain pill** on the Flow host (same as `SOLANA_SITE_FLOW_PILL`; v2 navigation only).
+
+Needs the `sol_assets` index on the Flow host's DB (shared DB with the Solana site, or `sol:backfill` + the webhook
+there). Checked locally against the devnet index + the real devnet Portal (Flow `0x27407eda8e2bb47c` → 3 Solana
+wallets, 56 items).
 
 ## Flow host guarantee
 

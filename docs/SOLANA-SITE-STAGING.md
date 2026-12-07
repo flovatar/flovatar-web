@@ -81,6 +81,7 @@ Every `SOLANA_*` switch (`grep -ho "env('SOLANA[A-Z0-9_]*'" config/*.php | sort 
 | `SOLANA_SITE_CANONICAL` | `flow` | |
 | `SOLANA_SITE_V2` / `SOLANA_HOME_V2` | `true` / `true` | v2 pages + Solana home section |
 | `SOLANA_SITE_WELCOME` / `SOLANA_SITE_REDIRECTS` / `SOLANA_SITE_FLOW_PILL` | `true` / `true` / `false` | defaults |
+| `SOLANA_FLOW_CROSSLINKS` | `false` on the Solana staging site (it only acts on a Flow host); set it on a Flow testnet copy that shares the staging DB to see the Flow-side links | |
 | `SOLANA_SITE_BANNER` | empty (APP_BANNER is enough) | |
 | `SOLANA_SITE_DATA` | `true` | data pages (showroom, items, collection, rankings, activity, ĐUST, packs) |
 | `SOLANA_SITE_DATA_TTL` | `60` | |
