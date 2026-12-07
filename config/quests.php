@@ -5,7 +5,7 @@
  * rewards wallet whose key never lives on the web server (payout worker on another box, HMAC API below).
  *
  * TESTNET ONLY for now: off unless DUST_QUESTS_ENABLED=true AND the passkey sign-in is enabled AND the network is
- * testnet (App\Support\DustQuests::enabled()). Off = no routes, no markup, no JS config: production is unchanged.
+ * testnet. The Quests pages and routes were removed from the Flow site on 2026-12-07; config kept for the CLI and data.
  *
  * Amounts below are only the SEED of the catalogue (quest_challenges): rows are inserted once per key and never
  * overwritten, so amounts/titles/active edited in the admin page stay.

@@ -67,8 +67,6 @@ Route::get('builder/flobot', FlobotBuilderController::class)->name('builder.flob
 Route::get('builder/dust', DustBuilderController::class)->name('builder.dust');
 Route::get('builder/asteroid', AsteroidBuilderController::class)->name('builder.asteroid');
 Route::get('builder/dust/{series}', DustSeriesBuilderController::class)->name('builder.dust.series');
-Route::view('fub-sale', 'sales')->name('fub.sale');
-Route::view('land-sale', 'sales')->name('land.sale');
 Route::get('fub', FubController::class)->name('fub');
 Route::get('fub-test', FubTestController::class)->name('fub.test');
 Route::post('builder/search', BuilderSalesController::class)->name('builder.search');
@@ -81,7 +79,6 @@ if(config('services.graffle.enabled')){
 Route::get('search', SearchController::class)->name('search');
 Route::post('search', SearchController::class)->name('searchpost');
 Route::get('marketplace', MarketplaceController::class)->name('marketplace');
-Route::view('get-started', 'getstarted')->name('getstarted');
 Route::get('meme-maker', MemeController::class)->name('mememaker');
 
 Route::get('treasure-hunting', [TreasureHuntingController::class, 'index'])->name('treasurehunting');
@@ -338,21 +335,15 @@ Route::get('chat/{flovatarId}', [RedirectController::class, 'retiredChat'])
 // (stealth = only requests with the stealth cookie / an admin wallet session; StealthRoutes 404s anonymous ones even
 // before the session starts).
 
+// SOLANA_POINTERS (Flow host): /passkey sends sign-ups to the Solana site's account (before the passkey routes: wins).
+if (config('solana_pointers.enabled')) {
+    Route::get('passkey', \App\Http\Controllers\SolanaSignupController::class)->name('passkey.solana');
+}
+
 // Passkey (WebAuthn / FLIP-264) sign-in: PASSKEY_MODE (legacy PASSKEY_POC_ENABLED); testnet, or mainnet only with the
 // KMS sponsor configured (PasskeyPoc::networkReady(), fail closed).
 if (\App\Support\Stealth::active('passkey') && \App\Services\Passkey\PasskeyPoc::networkReady()) {
     Route::middleware('stealth:passkey')->group(__DIR__.'/passkey.php');
-}
-
-// ĐUST Quests: DUST_QUESTS_MODE (legacy DUST_QUESTS_ENABLED) + passkey sign-in + payouts ready (mainnet: rewards server).
-// The HMAC payout API (quests/payout/*) is exempt from the stealth gate (the worker authenticates itself).
-if (\App\Support\DustQuests::active()) {
-    Route::middleware('stealth:quests')->group(__DIR__.'/quests.php');
-}
-
-// TerraKit wallet check (read-only, chain-first): TERRAKIT_CHECK_MODE (legacy TERRAKIT_CHECK_ENABLED).
-if (\App\Support\TerrakitCheck::active()) {
-    Route::middleware('stealth:terrakit')->group(__DIR__.'/terrakit.php');
 }
 
 // Asteroid Islands (redeem TerraKit land deeds, island pages, residents): ISLANDS_MODE (off|stealth|on), and only where an

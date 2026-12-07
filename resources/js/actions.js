@@ -1253,7 +1253,7 @@ function flowHintMessage(message, transaction){
     const add = flowToAdd(storage, feeFromEvents(transaction ? transaction.events : null));
     return 'Not enough FLOW in ' + (storage.account || 'the wallet') + ' to pay the network fee and keep its storage.'
         + (add > 0 ? ' Add at least ' + add.toFixed(3) + ' FLOW' : ' Add a little FLOW')
-        + ' (Get FLOW: ' + window.location.origin + '/get-started#flow) and claim again. ' + message;
+        + ' (Get FLOW in Flow Wallet: https://wallet.flow.com) and claim again. ' + message;
 }
 window.flowHintMessage = flowHintMessage;
 

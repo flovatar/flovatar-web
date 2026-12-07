@@ -27,7 +27,6 @@
          <div class="explore-links">
             <div>
                 <ul class="explore-list">
-                    <li><a href="/get-started">Get Started</a></li>
                     <li><a href="/dust">ĐUST</a></li>
                     <li><a href="/story">Story</a></li>
                     <li><a href="https://blog.flovatar.com/" target="_blank" rel="noopener">Blog</a></li>
@@ -51,23 +50,6 @@
                                 <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
                             </div>
                             <div class="wrap">
-                                <a href="/get-started"><img src="/images/explore/explore-img1.png" width="454" alt=""></a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="txt-col">
-                        <h2>Get Started</h2>
-                        <p>To learn more about Flovatar, set up a compatible wallet and mint your first Flovatar, this is the place to start.</p>
-                        <a href="/get-started" class="btn-pink">Open Get Started</a>
-                    </div>
-                </div>
-                <div class="row alt">
-                    <div class="img-col">
-                        <div class="img">
-                            <div class="bg">
-                                <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
-                            </div>
-                            <div class="wrap">
                                 <a href="/story"><img class="episode-cover" src="/images/story/story-poster.png" width="500" alt=""></a>
                             </div>
                         </div>
@@ -78,7 +60,7 @@
                         <a href="/story" class="btn-pink">Open Podcast</a>
                     </div>
                 </div>
-                <div class="row">
+                <div class="row alt">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">
@@ -95,7 +77,7 @@
                         <a href="https://blog.flovatar.com/" target="_blank" rel="noopener" class="btn-pink">Read Blog</a>
                     </div>
                 </div>
-                <div class="row alt">
+                <div class="row">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">

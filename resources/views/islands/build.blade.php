@@ -107,7 +107,6 @@
                                 <div class="isb-empty" data-islands="connect">
                                     <p>Connect the wallet that holds your TerraKits. You can design an island without one.</p>
                                     <button type="button" class="isb-btn isb-btn-cta" @click="connect()"><span>Connect wallet</span></button>
-                                    <p class="muted">Not sure your wallet still works? <a href="/terrakit/check">Check your TerraKit</a>.</p>
                                 </div>
                             </template>
                             <template x-if="user && dapper()">

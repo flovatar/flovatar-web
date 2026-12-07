@@ -166,7 +166,7 @@
                                     <p x-show="claimRun.kind == 'child' && (claimRun.active || claimRun.failed || claimRun.finished)" style="display: none" x-text="claimRun.finished ? ('Delivered ' + claimRun.flobits + ' Flobits to your linked wallets.') : claimProgressText()"></p>
                                     <div class="claim-flow-notice" x-show="isCollectionOwner() && flowNoticeText('child')" style="display: none">
                                         <p x-text="flowNoticeText('child')"></p>
-                                        <a href="/get-started#flow" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
+                                        <a href="https://wallet.flow.com" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
                                         <button type="button" @click.prevent.stop="copyClaimAddress()" class="btn btn-sm pink-alt"><span class="inner" x-text="flowAddressCopied ? 'Address copied' : 'Copy wallet address'"></span></button>
                                     </div>
                                 </div>
@@ -183,30 +183,6 @@
                 </div>
                 @endif
 
-                @if(\App\Support\DustMarket::enabled())
-                {{-- ĐUST marketplace: this wallet's ĐUST storefront listings, read on chain --}}
-                <div class="dust-listings-section" x-data="dustListings('')" x-show="dustRows.length > 0" x-cloak>
-                    <div class="title-row">
-                        <h2>Listed for ĐUST</h2>
-                    </div>
-                    <table>
-                        <thead><tr><th>Item</th><th>Price</th><th>Status</th><th></th></tr></thead>
-                        <tbody>
-                        <template x-for="row in dustRows" :key="row.listingId">
-                            <tr x-bind:class="row.valid ? '' : 'dust-dead'">
-                                <td><a x-bind:href="row.url" x-text="row.label"></a></td>
-                                <td class="currency-dust" x-text="fmt(row.price)"></td>
-                                <td x-text="row.valid ? 'For sale' : (row.purchased ? 'Sold' : (row.expired ? 'Expired' : 'Item moved'))"></td>
-                                <td>
-                                    <button x-show="row.valid && mine() && !dapper()" @click.prevent.stop="cancel(row)" class="btn btn-sm btn-red"><span class="inner">Cancel</span></button>
-                                    <button x-show="!row.valid && user && !dapper()" @click.prevent.stop="cleanup(row)" class="btn btn-sm btn-lilac"><span class="inner">Clean up</span></button>
-                                </td>
-                            </tr>
-                        </template>
-                        </tbody>
-                    </table>
-                </div>
-                @endif
                 <div class="collection">
                     <div class="title-row">
                         <h2>Your Collection</h2>
@@ -593,7 +569,7 @@
                             <p class="claim-progress" x-show="claimRun.kind != 'child' && ((claimRun.total > 1 && claimRun.active) || claimRun.failed)" style="display: none" x-text="claimProgressText()"></p>
                             <div class="claim-flow-notice" x-show="!showPackAnimation && isCollectionOwner() && flowNoticeText('own')" style="display: none">
                                         <p x-text="flowNoticeText('own')"></p>
-                                        <a href="/get-started#flow" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
+                                        <a href="https://wallet.flow.com" target="_blank" rel="noopener" class="btn btn-sm pink-alt"><span class="inner">Get FLOW</span></a>
                                         <button type="button" @click.prevent.stop="copyClaimAddress()" class="btn btn-sm pink-alt"><span class="inner" x-text="flowAddressCopied ? 'Address copied' : 'Copy wallet address'"></span></button>
                                     </div>
                             <button x-show="!hidePackOpenBtn && !showPackAnimation && !showPackOpening && !fadePackOpening" @click.prevent.stop="claimAirdropFlobits()" class="btn btn-pink btn-lg"><span class="inner">Open Airdrop Pack</span></button>

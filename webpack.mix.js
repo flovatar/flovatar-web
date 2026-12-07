@@ -62,7 +62,7 @@ mix.js('resources/js/standalone/pfp-tool.js', 'fx/j.js');
 mix.js('resources/js/standalone/admin-entry.js', 'fx/a.js');
 
 // Per-feature stylesheets for the lazy bundles (moved out of public/ by bin/fx-assets.mjs)
-['p', 'm', 'q', 't', 'i', 'u', 'r'].forEach((code) => mix.sass(`resources/scss/fx/${code}.scss`, 'fx/'));
+['p', 'i', 'u', 'r'].forEach((code) => mix.sass(`resources/scss/fx/${code}.scss`, 'fx/'));
     // .postCss('resources/css/app.css', 'public/css', [
     //     require('postcss-import'),
     //     require('tailwindcss')('./tailwind.config.js'),

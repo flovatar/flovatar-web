@@ -13,7 +13,10 @@
             <button class="nav-opener" aria-label="Menu"><i class="icon-menu"></i></button>
             <ul class="nav">
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile v2-nav-auth">
-@if(\App\Support\PasskeyLogin::enabled())
+@if(\App\Support\SolanaPointers::enabled())
+                    <a href="{{ \App\Support\SolanaPointers::signupUrl() }}" class="btn btn-sm" data-signup="solana" title="Sign up on the Solana side: email + Face ID, no wallet needed."><span class="inner">Sign up</span></a>
+                    <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
+@elseif(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
@@ -44,14 +47,11 @@
                         </ul>
                     </div>
                 </li>
-                <li class="{{request()->routeIs('dust', 'quests.*') ? 'active ' : ''}}" id="nav-dust">
+                <li class="{{request()->routeIs('dust') ? 'active ' : ''}}" id="nav-dust">
                     <a href="{{ route('dust') }}">ĐUST</a>
                     <div class="sub-menu menu-drop" id="sub-nav-dust">
                         <ul class="sub-nav">
                             <li><a href="{{ route('dust') }}">About ĐUST</a></li>
-@if(\App\Support\DustQuests::enabled())
-                            <li><a href="/quests">ĐUST Quests</a></li>
-@endif
                         </ul>
                     </div>
                 </li>
@@ -67,20 +67,22 @@
                     </div>
                 </li>
 @endif
-                <li class="{{request()->routeIs('story', 'explore', 'getstarted') ? 'active ' : ''}}" id="nav-explore">
+                <li class="{{request()->routeIs('story', 'explore') ? 'active ' : ''}}" id="nav-explore">
                     <a href="{{ route('story') }}">Story</a>
                     <div class="sub-menu menu-drop" id="sub-nav-explore">
                         <ul class="sub-nav">
                             <li><a href="{{ route('story') }}">A Dust Odyssey</a></li>
                             <li><a href="{{ route('explore') }}">Explore</a></li>
-                            <li><a href="{{ route('getstarted') }}">Get started</a></li>
                             <li><a href="https://toucans.ecdao.org/p/FlovatarDAO/" target="_blank" rel="noopener">DAO</a></li>
                         </ul>
                     </div>
                 </li>
 
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
-@if(\App\Support\PasskeyLogin::enabled())
+@if(\App\Support\SolanaPointers::enabled())
+                    <a href="{{ \App\Support\SolanaPointers::signupUrl() }}" class="btn btn-sm" data-signup="solana" title="Sign up on the Solana side: email + Face ID, no wallet needed."><span class="inner">Sign up</span></a>
+                    <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
+@elseif(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
@@ -115,9 +117,6 @@
                         <li class="{{request()->routeIs('transactions') ? 'active ' : ''}}"><a x-bind:href="'/transactions/'+address()">My Transactions</a></li>
 @if(\App\Support\PasskeyLogin::enabled())
                         <li x-show="user && user.authType == 'passkey'"><a href="#" @click.prevent.stop="$dispatch('open-passkey-account')">Passkey account &amp; devices</a></li>
-@endif
-@if(\App\Support\DustQuests::enabled())
-                        <li x-show="user && user.authType == 'passkey'" class="{{ request()->routeIs('quests.page') ? 'active ' : '' }}"><a href="/quests" data-quests="nav">ĐUST Quests</a></li>
 @endif
                         @if(config('flovatar.isTest'))
                             <li><a href="https://testnet-faucet.onflow.org/fund-account" target="_blank" data-modal >Top up wallet</a></li>

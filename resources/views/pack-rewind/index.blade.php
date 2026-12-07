@@ -20,7 +20,7 @@
         <div class="isl-panel rw-wallet" data-rewind="wallet">
             <template x-if="!address">
                 <div class="rw-row">
-                    <p>Connect a testnet wallet (Flow Wallet) or sign in with a passkey to replay the packs.</p>
+                    <p>Connect a testnet Flow Wallet to replay the packs.</p>
                     <button class="fub-btn" type="button" @click="connect()" data-rewind="connect">Connect</button>
                 </div>
             </template>
@@ -89,13 +89,11 @@
                             <span class="rw-mine" x-show="mine[s.key]" x-cloak>✓ replayed <span x-text="mine[s.key]"></span>×</span>
                         </div>
                         <div class="rw-buy">
-                            <template x-if="plan(s).mode === 'flow' || plan(s).mode === 'dust' || plan(s).mode === 'swap'">
+                            <template x-if="plan(s).mode === 'flow' || plan(s).mode === 'dust'">
                                 <div class="rw-row">
-                                    <button class="fub-btn" type="button" @click="buy(s, plan(s).mode === 'swap' ? 'swap' : null)" :disabled="busy !== ''"
+                                    <button class="fub-btn" type="button" @click="buy(s)" :disabled="busy !== ''"
                                             :data-rewind="'buy-' + s.key"
-                                            x-text="busy === s.key ? 'Working…' : (plan(s).mode === 'swap' ? 'Buy with FLOW' : 'Buy for ' + fmtPrice(s.price, s.currency))"></button>
-                                    <button class="fub-btn ghost" type="button" x-show="plan(s).alt === 'swap'" @click="buy(s, 'swap')" :disabled="busy !== ''">Pay with FLOW instead</button>
-                                    <small x-show="s.currency === 'DUST' && quote" x-text="swapLabel(s)"></small>
+                                            x-text="busy === s.key ? 'Working…' : 'Buy for ' + fmtPrice(s.price, s.currency)"></button>
                                 </div>
                             </template>
                             <template x-if="plan(s).mode === 'none'">

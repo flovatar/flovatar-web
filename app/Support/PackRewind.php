@@ -47,13 +47,6 @@ class PackRewind
             'network' => (string) config('services.flow.network'),
             'sportvatar' => self::sportvatarContract(),
             'sportvatarUrl' => (string) config('pack_rewind.sportvatar.site_url'),
-            'slippage' => (float) config('pack_rewind.dust_swap_slippage', 3),
-            // ĐUST pack paid with FLOW: Increment router/config/factory (same per-network defaults as the ĐUST swap)
-            'swap' => [
-                'router' => (string) config('flovatar.dustSwap.router'),
-                'config' => (string) config('flovatar.dustSwap.swapConfig'),
-                'factory' => (string) config('flovatar.dustSwap.factory'),
-            ],
         ];
     }
 }

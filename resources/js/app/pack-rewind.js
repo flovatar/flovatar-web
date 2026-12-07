@@ -6,12 +6,10 @@
 import Alpine from 'alpinejs';
 import * as fcl from '@onflow/fcl';
 import {rewindBuyFlowTx} from '../flow/rewind-buy-flow.tx';
-import {rewindBuyDustWithFlowTx} from '../flow/rewind-buy-dust-with-flow.tx';
 import {rewindSvBuyFlowTx} from '../flow/rewind-sv-buy-flow.tx';
 import {rewindSvOpenTx} from '../flow/rewind-sv-open.tx';
 import {packBuyV2Tx} from '../flow/pack-buy-v2.tx';
 import {islandOpenPackTx} from '../flow/island-open-pack.tx';
-import {getDustSwapQuoteScript} from '../flow/get-dust-swap-quote.script';
 import {ufix} from './dust-swap-math';
 import {txErrorText, apiErrorText} from '../fub/util.mjs';
 import {fmtPrice, fmtNum, fmtDate, chapters, buyPlan, reasonText, itemImage, revealOrder, progress} from './pack-rewind-util.mjs';
@@ -22,9 +20,6 @@ function setup() {
     if (!CFG) { return; }
     const c = fcl.config();
     if (CFG.sportvatar) { c.put('0xSportvatar', CFG.sportvatar); }
-    if (CFG.swap) {
-        c.put('0xSwapRouter', CFG.swap.router).put('0xSwapConfig', CFG.swap.config).put('0xSwapFactory', CFG.swap.factory);
-    }
 }
 
 const WALLET_SCRIPT = `
@@ -59,7 +54,6 @@ Alpine.data('packRewind', (initial) => ({
     passkey: false,
     flow: null,
     dust: null,
-    quote: null,           // FLOW needed for the ĐUST pack price (exact-out swap), null = unavailable
     owned: [],             // rewind packs in the wallet (unopened), from chain + /api/pack-rewind/packs
     busy: '',              // series key or 'open:<id>'
     status: '',
@@ -120,16 +114,6 @@ Alpine.data('packRewind', (initial) => ({
         } catch (e) {
             console.warn('pack-rewind wallet read failed', e);
         }
-        this.loadQuote();
-    },
-
-    async loadQuote() {
-        const dustSeries = this.series.find((s) => s.currency === 'DUST');
-        if (!dustSeries || !CFG || !CFG.swap) { this.quote = null; return; }
-        try {
-            const q = await getDustSwapQuoteScript(true, true, ufix(dustSeries.price), null);
-            this.quote = Number(q.amountIn);
-        } catch (e) { this.quote = null; }
     },
 
     async loadGrant() {
@@ -149,13 +133,9 @@ Alpine.data('packRewind', (initial) => ({
     claimGrant() { if (window.extFlowGrant) { window.extFlowGrant().catch(() => null); } },
 
     plan(s) {
-        return buyPlan({series: s, wallet: this.address ? this.wallet : '', flow: this.flow, dust: this.dust, quoteIn: this.quote, slippagePct: CFG ? CFG.slippage : 3});
+        return buyPlan({series: s, wallet: this.address ? this.wallet : '', flow: this.flow, dust: this.dust});
     },
     planText(s) { return reasonText(this.plan(s), s); },
-    swapLabel(s) {
-        const p = this.plan(s);
-        return p.maxIn ? 'Pay \u2248 ' + fmtNum(this.quote, 2) + ' FLOW (max ' + fmtNum(p.maxIn, 2) + ')' : '';
-    },
     soldPct(s) { return s.supply ? Math.round((s.sold / s.supply) * 100) : 0; },
     itemImage(it, pack) { return itemImage(it, pack.collection, CFG && CFG.sportvatarUrl); },
     builderUrl(pack) {
@@ -173,12 +153,11 @@ Alpine.data('packRewind', (initial) => ({
         Promise.resolve(window.createSignature(window.loginMessage));
     },
 
-    async buy(s, payWith = null) {
+    async buy(s) {
         if (this.busy) { return; }
         this.error = ''; this.needsVerify = false;
         const p = this.plan(s);
-        const mode = payWith || p.mode;
-        if (mode === 'none') { this.error = reasonText(p, s); return; }
+        if (p.mode === 'none') { this.error = reasonText(p, s); return; }
         this.busy = s.key;
         let res = null;
         try {
@@ -199,9 +178,6 @@ Alpine.data('packRewind', (initial) => ({
             let txId;
             if (res.collection === 'sportvatar') {
                 txId = await rewindSvBuyFlowTx(res.packId, ufix(res.price), res.expiry, res.signature);
-            } else if (res.currency === 'DUST' && mode === 'swap') {
-                const deadline = Math.floor(Date.now() / 1000) + 300;
-                txId = await rewindBuyDustWithFlowTx(res.packId, ufix(res.price), ufix(p.maxIn), deadline + '.0', res.expiry, res.signature);
             } else if (res.currency === 'DUST') {
                 txId = await packBuyV2Tx(res.packId, res.price, res.expiry, res.signature);
             } else {

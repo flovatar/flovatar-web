@@ -26,17 +26,14 @@ use Throwable;
  */
 class Stealth
 {
-    public const FEATURES = ['passkey', 'dust_market', 'quests', 'swap', 'terrakit', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages', 'site_v2'];
+    public const FEATURES = ['passkey', 'swap', 'islands', 'fub', 'rewind', 'takeover', 'pfp', 'puzzle', 'pages', 'site_v2'];
 
     public const MODES = ['off', 'stealth', 'on'];
 
     /** Legacy boolean flags (testnet .env) used when *_MODE is unset. */
     public const LEGACY = [
         'passkey' => 'passkey.enabled',
-        'dust_market' => 'flovatar.dustMarket.enabled',
-        'quests' => 'quests.enabled',
         'swap' => 'flovatar.dustSwap.enabled',
-        'terrakit' => 'terrakit.check_enabled',
         'islands' => 'islands.legacy_enabled', // never set: ISLANDS_MODE only
         'fub' => 'fub.legacy_enabled',         // never set: FUB_MODE only
         'rewind' => 'pack_rewind.legacy_enabled', // never set: PACK_REWIND_MODE only
@@ -48,7 +45,7 @@ class Stealth
     ];
 
     /** Lazy JS/CSS bundle per feature (webpack chunk public/fx/<code>.js → storage/app/fx, served by FxAssetController). */
-    public const BUNDLES = ['passkey' => 'p', 'dust_market' => 'm', 'quests' => 'q', 'terrakit' => 't', 'islands' => 'i', 'fub' => 'u', 'rewind' => 'r'];
+    public const BUNDLES = ['passkey' => 'p', 'islands' => 'i', 'fub' => 'u', 'rewind' => 'r'];
 
     /** Secondary chunks a feature bundle imports on demand (same gate, never listed in window.__FX): code => feature.
      *  b = the WebGL belt of /islands (three.js scene, loaded by the islands bundle only on that page).
@@ -59,8 +56,6 @@ class Stealth
      *  session/throttle middleware runs (StealthRoutes). Request::is() patterns. */
     public const PATHS = [
         'passkey' => ['passkey', 'passkey/*', '.well-known/webauthn'],
-        'quests' => ['quests', 'quests/*'],
-        'terrakit' => ['terrakit/check', 'terrakit/check/*'],
         'islands' => ['islands', 'islands/*', 'api/islands', 'api/islands/*'],
         'fub' => ['fub/*', 'api/fub', 'api/fub/*', 'fub-content/*'], // not the bare /fub (the 2022 page stays public)
         'rewind' => ['pack-rewind', 'pack-rewind/*', 'api/pack-rewind', 'api/pack-rewind/*'],
@@ -73,7 +68,7 @@ class Stealth
     }
 
     /** Server-to-server paths that authenticate themselves (HMAC) and must work in stealth mode. */
-    public const SELF_AUTH_PATHS = ['quests/payout/*', 'api/fub-tools/*'];
+    public const SELF_AUTH_PATHS = ['api/fub-tools/*'];
 
     private const ATTR_GATED = 'stealth.gated';
 
