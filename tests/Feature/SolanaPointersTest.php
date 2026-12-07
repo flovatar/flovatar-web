@@ -169,8 +169,11 @@ class SolanaPointersTest extends TestCase
         $this->assertSame(2, substr_count($html, '<a href="https://solana.flovatar.com/?signup=1" class="btn btn-sm" data-signup="solana"'), 'desktop + mobile Sign up');
         $this->assertStringContainsString('Sign up on the Solana side: email + Face ID, no wallet needed.', $html);
         $this->assertStringNotContainsString("open-signin', { step: 'passkey' }", $html);
-        // routes/web.php registers it at boot while SOLANA_POINTERS is on
+        // routes/web.php registers it at boot while SOLANA_POINTERS is on, AFTER the passkey routes (same URI: the last wins)
+        \Illuminate\Support\Facades\Route::middleware(['web', 'stealth:passkey'])->get('passkey', fn () => 'flow passkey page');
         \Illuminate\Support\Facades\Route::middleware('web')->get('passkey', \App\Http\Controllers\SolanaSignupController::class);
+        $src = file_get_contents(base_path('routes/web.php'));
+        $this->assertGreaterThan(strpos($src, "group(__DIR__.'/passkey.php')"), strpos($src, 'SolanaSignupController::class'), 'registered after the passkey routes');
         $this->get('/passkey')->assertRedirect('https://solana.flovatar.com/?signup=1');
         config(['solana_site.hosts' => ['solana.test']]);
         $this->get('http://solana.test/passkey')->assertNotFound();
