@@ -2,7 +2,7 @@
 // the browser adapter (./session.mjs) and the Node tests (tests/js/solfub-assistant.test.mjs). No secrets, no keys:
 // the studio's existing wallet (../wallet.mjs) signs; this file only builds bytes and refuses anything off-contract.
 // Contract: ~/work/desiglicious SOLANA-DEVNET.md §2 + SOLANA-BROWSER.md §2 (SIWS, refill intent, refill_tank, credit).
-import {PublicKey, TransactionInstruction} from '@solana/web3.js';
+import {PublicKey, TransactionInstruction, VersionedMessage} from '@solana/web3.js';
 import {Buffer} from 'buffer';
 import * as C from '../client.mjs';
 
@@ -230,16 +230,68 @@ export function splitWire(wire) {
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** The wallet must sign exactly the message we built (v0, one signature, non-zero). Returns the base58 signature. */
+// Programs a wallet may ADD around our instructions: Phantom adds Lighthouse assertion instructions (they only assert
+// account state and make the tx fail if it changed) and may add/adjust ComputeBudget (priority fee, CU limit).
+export const WALLET_ADDED_PROGRAMS = Object.freeze([
+    'ComputeBudget111111111111111111111111111111',
+    'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95', // Lighthouse (Phantom transaction guard)
+]);
+
+/** Decode a v0 message (no lookup tables) into {payer, blockhash, ixs: [{program, keys: [{k, w, s}], data}], writable:Set}. */
+export function decodeV0(bytes) {
+    const m = VersionedMessage.deserialize(Uint8Array.from(bytes));
+    if (m.version !== 0) { throw new Error('not v0'); }
+    if ((m.addressTableLookups || []).length) { throw new Error('lookup tables'); }
+    const keys = m.staticAccountKeys.map((k) => k.toBase58());
+    const meta = (i) => ({k: keys[i], w: m.isAccountWritable(i), s: m.isAccountSigner(i)});
+    const writable = new Set(keys.filter((_, i) => m.isAccountWritable(i)));
+    const ixs = m.compiledInstructions.map((ix) => ({
+        program: keys[ix.programIdIndex],
+        keys: ix.accountKeyIndexes.map(meta),
+        data: Uint8Array.from(ix.data),
+    }));
+    return {payer: keys[0], blockhash: m.recentBlockhash, signers: m.header.numRequiredSignatures, ixs, writable};
+}
+
+const sameIx = (a, b) => a.program === b.program && same(a.data, b.data) && a.keys.length === b.keys.length
+    && a.keys.every((k, i) => k.k === b.keys[i].k && k.w === b.keys[i].w && k.s === b.keys[i].s);
+
+/**
+ * Wallet-modified message check: same payer, blockhash and single signer; our instructions all present, byte-identical
+ * and in order; every extra instruction belongs to WALLET_ADDED_PROGRAMS; no account becomes writable that our message
+ * did not make writable. Returns [ok, detail].
+ */
+export function walletOnlyAddedGuards(signedBytes, expectedBytes) {
+    let s, e;
+    try { s = decodeV0(signedBytes); e = decodeV0(expectedBytes); } catch (err) { return [false, String(err && err.message || err)]; }
+    if (s.payer !== e.payer) { return [false, 'fee payer changed']; }
+    if (s.blockhash !== e.blockhash) { return [false, 'blockhash changed']; }
+    if (s.signers !== 1) { return [false, 'extra signers']; }
+    let j = 0;
+    for (const ix of s.ixs) {
+        if (j < e.ixs.length && sameIx(ix, e.ixs[j])) { j++; continue; }
+        if (!WALLET_ADDED_PROGRAMS.includes(ix.program)) { return [false, 'unexpected instruction for ' + ix.program]; }
+        // ComputeBudget changes are only allowed when we did not set our own budget
+        if (ix.program === WALLET_ADDED_PROGRAMS[0] && e.ixs.some((x) => x.program === WALLET_ADDED_PROGRAMS[0])) { return [false, 'compute budget replaced']; }
+    }
+    if (j !== e.ixs.length) { return [false, 'our instructions changed or missing']; }
+    for (const k of s.writable) { if (!e.writable.has(k)) { return [false, 'new writable account ' + k]; } }
+    return [true, s.ixs.length - e.ixs.length + ' wallet guard instruction(s) added'];
+}
+
+/** The wallet must sign the message we built (v0, one signature, non-zero); wallets may only ADD their own guard
+ *  instructions (Phantom: Lighthouse + ComputeBudget), never change ours. Returns the base58 signature. */
 export function checkSignedWire(wire, tx) {
     const {signatures, message} = splitWire(wire);
     const expected = tx.message.serialize();
     const sig = signatures[0] || new Uint8Array(0);
+    const exact = same(message, expected);
+    const [guardOk, guardDetail] = exact ? [true, 'exact'] : walletOnlyAddedGuards(message, expected);
     const out = [
         check('one signature', signatures.length === 1 && sig.length === 64, signatures.length),
         check('signature present', sig.some((b) => b !== 0), ''),
         check('message is v0', message[0] === 0x80, message[0]),
-        check('wallet signed exactly the built message', same(message, expected), message.length + ' vs ' + expected.length),
+        check('wallet signed the built message (wallet guard instructions allowed)', guardOk, exact ? 'exact' : guardDetail),
     ];
     return {checks: out, signature: allPass(out) ? b58(sig) : null};
 }

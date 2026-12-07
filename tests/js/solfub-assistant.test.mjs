@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {PublicKey, VersionedTransaction, ComputeBudgetProgram, TransactionMessage} from '@solana/web3.js';
+import {PublicKey, VersionedTransaction, ComputeBudgetProgram, TransactionMessage, SystemProgram, Keypair} from '@solana/web3.js';
 import * as K from '../../resources/js/solfub/assistant/core.mjs';
 import {createAssistant} from '../../resources/js/solfub/assistant/session.mjs';
 import * as C from '../../resources/js/solfub/client.mjs';
@@ -26,9 +26,13 @@ function keyWallet(id = 'phantom', {rewrite = false} = {}) {
         async signTransaction(tx) {
             w.txSigns++;
             let t = tx;
-            if (rewrite) { // a wallet that adds a priority-fee ix
+            if (rewrite) { // 'fee': a wallet that adds a priority-fee ix (Phantom-like, allowed); 'steal': adds a transfer
                 const m = TransactionMessage.decompile(tx.message);
-                m.instructions.unshift(ComputeBudgetProgram.setComputeUnitPrice({microLamports: 1}));
+                if (rewrite === 'steal') {
+                    m.instructions.push(SystemProgram.transfer({fromPubkey: new PublicKey(address), toPubkey: Keypair.generate().publicKey, lamports: 1}));
+                } else {
+                    m.instructions.unshift(ComputeBudgetProgram.setComputeUnitPrice({microLamports: 1}));
+                }
                 t = new VersionedTransaction(m.compileToV0Message([]));
             }
             t.addSignature(new PublicKey(address), new Uint8Array(crypto.sign(null, Buffer.from(t.message.serialize()), privateKey)));
@@ -367,8 +371,8 @@ test('session: not enough ĐUST is refused before signing', async () => {
     await assert.rejects(s.prepareRefill(2000), /holds at least/);
 });
 
-test('session: a wallet that rewrites the transaction is refused, nothing is sent', async () => {
-    const wallet = keyWallet('phantom', {rewrite: true});
+test('session: a wallet that adds a non-guard instruction is refused, nothing is sent', async () => {
+    const wallet = keyWallet('phantom', {rewrite: 'steal'});
     const w = world();
     w.chain.fund(wallet.address, 500000000000n);
     const {s} = session(w, {phantom: wallet});
