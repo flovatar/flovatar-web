@@ -115,6 +115,28 @@ a throwaway browser key, so email → code (any 6 digits except 000000) → SIWS
 Local serve: `php -S` with `SOLANA_SITE_HOST=127.0.0.1` (127.0.0.1 = Solana host, localhost = Flow host) and a DB with
 the users migrations.
 
+## Between the hosts (F6)
+
+`config/solana_nav.php`, `App\Support\CrossChain`, all inert without `SOLANA_SITE_HOST`:
+
+- **Deep links** (`CrossChainRedirect`, global middleware before routing): an item / collection / transactions URL whose
+  last segment is the OTHER chain's address format (a `0x…` Flow address on the Solana host, a base58 Solana public key
+  on the Flow host) answers **302 to the same path + query on the other host** (item ids are the same on both chains).
+  GET/HEAD only; paths in `solana_nav.address_paths`; `SOLANA_SITE_REDIRECTS=false` turns it off. Names (`/collection/luca`)
+  and own-chain addresses are never redirected. Set `SOLANA_SITE_URL` when the Solana origin is not `https://<host>`.
+- **Canonical**: Solana-host pages get the same path on the Flow site (`SOLANA_SITE_CANONICAL=flow`, until the public
+  launch) or on themselves (`self`). Item pages call `CrossChain::setCanonical($url)` with the host where the item lives
+  now. The Flow host's canonical is untouched.
+- **First-visit banner** (`partials/v2/chain-welcome`, `SOLANA_SITE_WELCOME`): a floating card at the bottom ("You're on
+  Flovatar Solana…", Portal + Flow site links), hidden in the markup and shown by JS until "Got it"
+  (`localStorage['flovatar.sol-welcome.v1']`), so edge-cached pages are the same for everyone.
+- **Islands + FUB in the v2 navigation** of the Solana host: one entry ("Islands", or "FUB" when only FUB is served)
+  with Asteroid belt / Terraform / Universe Builder / FUB studio, shown only when those pages are served on this host
+  (`SOLANA_ISLANDS` + `SOLANA_ISLANDS_HOST`, `SolFub::active()` + `SOLANA_FUB_HOST`); the Flow islands entry is hidden on
+  the Solana host. Footer links too. The FUB pages already use the site layout (v2 bar, wallet, pill). The Islands pages
+  keep their own document and get "← Flovatar" (site home), the chain pill and the first-visit banner when their host is
+  the Solana site host (styles in `sol-islands.scss`).
+
 ## Flow host guarantee
 
 With the Solana host configured or not, and with `SOLANA_HOME_V2` on or off, the Flow host renders byte-identical pages
@@ -123,13 +145,16 @@ markup change sits behind a column-0 `@if(...)` so the off path emits exactly th
 
 ## Tests
 
-`php artisan test --filter='SolanaSiteTest|SolanaWalletTest'` (host → chain, cache keys, Flow byte-identity, forced v2,
+`php artisan test --filter='SolanaSiteTest|SolanaWalletTest|SolanaNavTest'` (host → chain, cache keys, Flow byte-identity, forced v2,
 pill markup and placement, noindex meta + header and their flags, Portal on `/` and `/portal`, `SOLANA_HOME_V2`,
-Flow-only pages; SIWS nonce/login/replay/expiry/host binding, users migration, Solana nav/footer/banner) and
+Flow-only pages; SIWS nonce/login/replay/expiry/host binding, users migration, Solana nav/footer/banner; deep-link
+redirects, canonical, first-visit banner, Islands/FUB entries, Islands layout) and
 `node --test tests/js/sol-wallet.test.mjs` (SIWS checks, Wallet Standard discovery, connect → sign-in → restore →
 disconnect, signAndSend, RPC, CSRF).
 
 ## Not done yet
 
-First-visit banner, item/collection/showroom data from Solana (indexer, DAS), deep-link redirects between hosts,
-per-host canonical/sitemaps and static builds for the Solana host, Islands/FUB inside the v2 navigation.
+Item/collection/showroom data from Solana (indexer, DAS: W2), "item lives on the other chain" redirects (need the
+flow_id ↔ mint map), sitemaps / `alternate` links and static builds for the Solana host, one shared wallet between the
+site bar and the FUB / Islands page wallets (they keep their own connection; the site sign-in already opens the FUB
+studio session).

@@ -60,7 +60,7 @@
                         </ul>
                     </div>
                 </li>
-@if(\App\Support\Islands::enabled())
+@if(\App\Support\Islands::enabled() && ! \App\Support\Chain::isSolana())
                 <li class="{{ request()->routeIs('islands.*') ? 'active ' : '' }}" id="nav-islands" data-islands="nav">
                     <a href="/islands">Islands</a>
                     <div class="sub-menu menu-drop" id="sub-nav-islands">
@@ -68,6 +68,23 @@
                             <li><a href="/islands">Asteroid belt</a></li>
                             <li><a href="/islands#mine">My islands</a></li>
                             <li><a href="/islands/build">Redeem TerraKits</a></li>
+                        </ul>
+                    </div>
+                </li>
+@endif
+@if(\App\Support\Chain::isSolana() && (\App\Support\CrossChain::islandsHere() || \App\Support\CrossChain::fubHere()))
+                <li class="{{ request()->is('islands', 'islands/*', 'fub', 'fub/*') ? 'active ' : '' }}" id="nav-sol-worlds" data-sol-nav="worlds">
+                    <a href="{{ \App\Support\CrossChain::islandsHere() ? '/islands' : '/fub' }}">{{ \App\Support\CrossChain::islandsHere() ? 'Islands' : 'FUB' }}</a>
+                    <div class="sub-menu menu-drop" id="sub-nav-sol-worlds">
+                        <ul class="sub-nav">
+@if(\App\Support\CrossChain::islandsHere())
+                            <li><a href="/islands">Asteroid belt</a></li>
+                            <li><a href="/islands/terraform">Terraform</a></li>
+@endif
+@if(\App\Support\CrossChain::fubHere())
+                            <li><a href="/fub">Universe Builder (FUB)</a></li>
+                            <li><a href="/fub/studio">FUB studio</a></li>
+@endif
                         </ul>
                     </div>
                 </li>

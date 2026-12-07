@@ -20,8 +20,14 @@
                     <li><a href="{{ route('marketplace') }}">Marketplace</a></li>
                     <li><a href="{{ route('showroom') }}">Showroom</a></li>
                     <li><a href="{{ route('dust') }}">ĐUST</a></li>
-@if(\App\Support\Islands::enabled())
+@if(\App\Support\Islands::enabled() && ! \App\Support\Chain::isSolana())
                     <li><a href="/islands" data-islands="footer">Islands</a></li>
+@endif
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::islandsHere())
+                    <li><a href="/islands" data-sol-nav="footer-islands">Islands</a></li>
+@endif
+@if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::fubHere())
+                    <li><a href="/fub" data-sol-nav="footer-fub">FUB</a></li>
 @endif
                     <li><a href="{{ route('story') }}">Story</a></li>
                 </ul>

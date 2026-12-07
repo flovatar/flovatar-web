@@ -40,6 +40,9 @@
         <span class="si-brand-text"><b>Asteroid Islands</b><small>Kaax Belt · Sector K313</small></span>
     </a>
     <nav class="si-nav" aria-label="Islands">
+@if(\App\Support\Chain::isSolana())
+        <a href="/" class="si-site" data-sol-nav="site">Flovatar</a>
+@endif
         <a href="/islands" @class(['is-on' => ($boot['page'] ?? '') === 'home'])>Islands</a>
         <a href="/islands/terraform" @class(['is-on' => ($boot['page'] ?? '') === 'terraform'])>Terraform</a>
         <a href="{{ $boot['portalUrl'] }}">The Portal</a>
@@ -58,7 +61,13 @@
             </div>
         </template>
     </div>
+@if(\App\Support\Chain::showPill())
+    @include('partials.v2.chain-pill')
+@endif
 </header>
+@if(\App\Support\CrossChain::welcome())
+@include('partials.v2.chain-welcome')
+@endif
 
 <main class="si-main">
     @yield('content')

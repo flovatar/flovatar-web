@@ -25,7 +25,12 @@
     <link rel="canonical" href="{{ \App\Support\Headless::canonicalUrl() }}" />
     @endif
     @else
+@if(\App\Support\Chain::isSolana())
+    {{-- Solana host: the item's own host, else the same path on the Flow site until launch (App\Support\CrossChain) --}}
+    <link rel="canonical" href="{{ \App\Support\CrossChain::canonical() }}" />
+@else
     <link rel="canonical" href="https://flovatar.com/" />
+@endif
     @endif
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
@@ -165,6 +170,9 @@
     @include('partials/v2/navigation')
 @else
     @include('partials/navigation')
+@endif
+@if(\App\Support\CrossChain::welcome())
+    @include('partials.v2.chain-welcome')
 @endif
 
     <!-- Page Content -->

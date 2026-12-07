@@ -132,7 +132,7 @@ class SolanaWalletTest extends TestCase
         $this->assertStringContainsString("\nChain ID: mainnet\n", $this->getJson(self::SOL_URL.'/api/v2/auth/nonce?address='.$address)->json('message'));
 
         $this->getJson(self::SOL_URL.'/api/v2/auth/nonce?address=0x27407eda8e2bb47c')->assertStatus(422);
-        $this->getJson(self::SOL_URL.'/api/v2/auth/nonce?address='.strtolower($address))->assertStatus(422);
+        $this->getJson(self::SOL_URL.'/api/v2/auth/nonce?address='.substr($address, 0, -1).'0')->assertStatus(422); // '0' is not base58
     }
 
     public function test_siws_login_creates_a_solana_user_and_a_session(): void

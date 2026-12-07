@@ -225,3 +225,36 @@ html { -webkit-text-size-adjust: 100%; }
 .si-reslist { margin-top: 14px; ul { list-style: none; padding: 0; margin: 0; } li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed $line;
     img { width: 36px; height: 36px; object-fit: contain; } b { color: $yellow; min-width: 30px; } em { color: $red; font-size: 12px; margin-left: auto; } &.is-bad { opacity: .6; } } }
 .si-back { margin-top: 18px; }
+
+// ---------------------------------------------------------------- the Solana site around the islands (docs/SOLANA-SITE.md §Between the hosts)
+// "Flovatar" link back to the site, chain pill (partials/v2/chain-pill, same markup as the site's v2 bar) and the
+// first-visit banner (partials/v2/chain-welcome), restyled with this sheet's tokens (the pages don't load v2.css).
+$solana: #9945FF;
+.si-nav .si-site { color: $muted; &::before { content: '\2190\00a0'; } }
+.si-top .v2-chain { position: relative; flex: none;
+    > summary { list-style: none; &::-webkit-details-marker { display: none; } }
+    .v2-chain__pill { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 2px 12px 0; border: 2px solid $solana; border-radius: 999px; color: $paper;
+        font: 400 15px/1 $f-label; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; user-select: none;
+        &:hover { background: $solana; } }
+    &[open] .v2-chain__pill { background: $solana; }
+    .v2-chain__glyph { color: $solana; font-size: 14px; }
+    &[open] .v2-chain__pill .v2-chain__glyph, .v2-chain__pill:hover .v2-chain__glyph { color: $paper; }
+    .v2-chain__glyph--flow { color: #00EF8B; }
+    .v2-chain__menu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 30; width: 280px; max-width: calc(100vw - 24px); background: $night; border: 1.5px solid $line;
+        border-top: 3px solid $solana; box-shadow: 6px 6px 0 0 $indigo; border-radius: 0 0 12px 12px; overflow: hidden; }
+    .v2-chain__now { margin: 0; padding: 11px 14px 9px; background: $deep; color: $muted; font: 400 13px/1.2 $f-label; letter-spacing: .1em; text-transform: uppercase;
+        b { color: $paper; font-weight: 400; } }
+    .v2-chain__item { display: flex; align-items: center; gap: 10px; padding: 11px 14px 9px; color: $paper; text-decoration: none; font: 700 16px/1.1 $f-head; letter-spacing: .04em; text-transform: uppercase;
+        &:hover, &:focus-visible { background: $yellow; color: $ink; .v2-chain__glyph { color: inherit; } } }
+}
+@media (max-width: 760px) { .si-top .v2-chain { order: 2; } .si-top .v2-chain__pill { padding-inline: 10px; } }
+@media (max-width: 480px) { .si-top .v2-chain__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+.si-body .sol-welcome { position: fixed; left: 50%; bottom: 16px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: min(720px, calc(100vw - 24px));
+    padding: 12px 14px 12px 18px; background: $night; border: 1.5px solid $line; border-left: 4px solid $solana; border-radius: 12px; box-shadow: 6px 6px 0 0 $indigo; font-size: 15px;
+    &[hidden] { display: none; }
+    .sol-welcome__text { margin: 0; flex: 1; }
+    .sol-welcome__glyph { color: $solana; }
+    .sol-welcome__close { flex: none; height: 38px; padding: 2px 14px 0; border: 2px solid $paper; border-radius: 999px; background: none; font: 400 14px/1 $f-label; letter-spacing: .08em; text-transform: uppercase;
+        &:hover { background: $yellow; border-color: $yellow; color: $ink; } }
+    @media (max-width: 760px) { flex-direction: column; align-items: flex-end; gap: 8px; }
+}

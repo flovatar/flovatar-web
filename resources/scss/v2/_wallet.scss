@@ -442,3 +442,75 @@
         }
     }
 }
+
+// First-visit banner of the Solana host (partials/v2/chain-welcome.blade.php): a floating card at the bottom, so it never
+// moves the page under the fixed bar; above the test-deploy #env-banner when that is present.
+.site-v2 .sol-welcome {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    z-index: 900;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-sizing: border-box;
+    width: min(760px, calc(100vw - 2 * var(--v2-pad)));
+    padding: 12px 14px 12px 18px;
+    background: var(--v2-night);
+    border: var(--v2-key);
+    border-left: 4px solid var(--v2-chain);
+    box-shadow: 6px 6px 0 0 var(--v2-indigo);
+    color: var(--v2-paper);
+    font: 400 16px/1.35 var(--v2-f-body);
+
+    &[hidden] {
+        display: none;
+    }
+
+    .sol-welcome__text {
+        margin: 0;
+        flex: 1;
+
+        b {
+            font-weight: 700;
+        }
+
+        a {
+            color: var(--v2-sky);
+        }
+    }
+
+    .sol-welcome__glyph {
+        color: var(--v2-chain);
+    }
+
+    .sol-welcome__close {
+        flex: none;
+        height: 40px;
+        padding: 2px 14px 0;
+        border: 2px solid var(--v2-paper);
+        background: none;
+        color: var(--v2-paper);
+        @include v2-label(15px, .08em);
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: var(--v2-yellow);
+            border-color: var(--v2-yellow);
+            color: var(--v2-ink);
+        }
+    }
+
+    @include media('<tablet') {
+        align-items: flex-end;
+        flex-direction: column;
+        gap: 10px;
+        font-size: 15px;
+    }
+}
+
+.site-v2:has(#env-banner) .sol-welcome {
+    bottom: 46px;
+}
