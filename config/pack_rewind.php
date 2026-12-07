@@ -79,10 +79,7 @@ return [
             'collection' => 'flovatar', 'year' => 2023, 'date' => '2023-09-20', 'title' => 'ĐUST Flobit Pack',
             'price' => '3000.0', 'currency' => 'DUST', 'art' => '/images/pack-dust.svg',
             'contents' => '5 Flobits · Rare to Legendary',
-            'story' => 'NFT Day 2023: 500 packs at 3,000 ĐUST each, every ĐUST burned. Sold out on 28 November 2023 with 1.5M ĐUST gone for good. No ĐUST? Pay with FLOW: the page swaps it for you in the same transaction.',
+            'story' => 'NFT Day 2023: 500 packs at 3,000 ĐUST each, every ĐUST burned. Sold out on 28 November 2023 with 1.5M ĐUST gone for good.',
         ],
     ],
-
-    // ĐUST pack paid with FLOW (one-tx Increment swap): max slippage over the live quote, percent.
-    'dust_swap_slippage' => (float) env('PACK_REWIND_DUST_SLIPPAGE', 3),
 ];

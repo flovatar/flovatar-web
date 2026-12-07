@@ -29,11 +29,11 @@ export function fmtDate(iso) {
 
 /**
  * How can this wallet pay for a series?
- *   wallet: 'flow' (Flow Wallet / Blocto / passkey) | 'dapper' | ''
- *   flow: spendable FLOW, dust: ĐUST balance, quoteIn: FLOW needed to swap for the ĐUST price (null = no quote)
- * -> {mode: 'flow' | 'dust' | 'swap' | 'none', reason, alt}  (alt = the other possible mode for the ĐUST pack)
+ *   wallet: 'flow' (Flow Wallet / Blocto) | 'dapper' | ''
+ *   flow: spendable FLOW, dust: ĐUST balance. ĐUST-priced packs are paid in ĐUST only.
+ * -> {mode: 'flow' | 'dust' | 'none', reason, need?}
  */
-export function buyPlan({series, wallet, flow, dust, quoteIn, slippagePct = 3, feeMargin = 0.01}) {
+export function buyPlan({series, wallet, flow, dust, feeMargin = 0.01}) {
     if (!wallet) { return {mode: 'none', reason: 'connect'}; }
     if (wallet === 'dapper') { return {mode: 'none', reason: 'dapper'}; }
     if (!series || series.remaining <= 0) { return {mode: 'none', reason: 'soldout'}; }
@@ -42,21 +42,17 @@ export function buyPlan({series, wallet, flow, dust, quoteIn, slippagePct = 3, f
     if (series.currency !== 'DUST') {
         return f >= price + feeMargin ? {mode: 'flow', reason: ''} : {mode: 'none', reason: 'flow', need: price + feeMargin - f};
     }
-    const canDust = (Number(dust) || 0) >= price;
-    const maxIn = quoteIn ? Math.ceil(quoteIn * (1 + slippagePct / 100) * 1e8 - 1e-6) / 1e8 : null;
-    const canSwap = maxIn !== null && f >= maxIn + feeMargin;
-    if (canDust) { return {mode: 'dust', reason: '', alt: canSwap ? 'swap' : null, maxIn}; }
-    if (canSwap) { return {mode: 'swap', reason: '', maxIn}; }
-    return {mode: 'none', reason: quoteIn === null ? 'quote' : 'flow', maxIn, need: maxIn ? maxIn + feeMargin - f : null};
+    const d = Number(dust) || 0;
+    return d >= price ? {mode: 'dust', reason: ''} : {mode: 'none', reason: 'dust', need: price - d};
 }
 
 export function reasonText(plan, series) {
     switch (plan.reason) {
-        case 'connect': return 'Connect a wallet or sign in with a passkey to replay this pack.';
-        case 'dapper': return 'Dapper wallets can\u2019t pay FLOW on testnet: use Flow Wallet or a passkey account.';
+        case 'connect': return 'Connect a testnet Flow Wallet to replay this pack.';
+        case 'dapper': return 'Dapper wallets can\u2019t pay on testnet: use Flow Wallet.';
         case 'soldout': return 'Sold out: every pack of this drop has been replayed.';
-        case 'quote': return 'The \u0110UST/FLOW pool is unavailable right now.';
         case 'flow': return 'Not enough FLOW' + (plan.need ? ' (about ' + fmtNum(plan.need, 2) + ' more)' : '') + '.';
+        case 'dust': return 'Not enough \u0110UST' + (plan.need ? ' (' + fmtNum(plan.need, 0) + ' more)' : '') + '.';
         default: return '';
     }
 }

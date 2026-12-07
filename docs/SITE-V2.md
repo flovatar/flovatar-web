@@ -50,7 +50,7 @@ The ĐUST ⇄ FLOW swap widget, the buy-ĐUST widget and the rate chip are style
 
 ## Cascade order
 
-The feature stylesheets (`/fx/*.css`: passkey, swap, market, quests, TerraKit check, islands, FUB, Pack Rewind) are linked
+The feature stylesheets (`/fx/*.css`: passkey, islands, FUB, Pack Rewind) are linked
 **after** `v2.css`. A v2 rule for one of those components must therefore outrank the v1 rule by specificity (the generated
 legacy map always does: same selector + `.site-v2`); an equally specific hand-written rule loses. When trying CSS on a live
 page, put the stylesheet where `v2.css` sits, not at the end of `<head>`.

@@ -20,7 +20,7 @@ class SiteV2Test extends TestCase
     private const SECRET = 'test-stealth-secret-0123456789abcdef-XYZ';
 
     /** Key public pages that render without item data. */
-    private const PAGES = ['/', '/get-started', '/explore', '/dust', '/story', '/privacy'];
+    private const PAGES = ['/', '/explore', '/dust', '/story', '/privacy'];
 
     protected function setUp(): void
     {
@@ -33,10 +33,9 @@ class SiteV2Test extends TestCase
             'headless.enabled' => false,
             'services.flow.network' => 'testnet',
             'flovatar.dustSwap.enabled' => false,
-            'terrakit.check_enabled' => false,
             'stealth.secret' => self::SECRET,
             'stealth.admin_addresses' => ['0x989eaeed9ce94cd2'],
-            'stealth.features' => ['passkey' => null, 'dust_market' => null, 'quests' => null, 'swap' => null, 'terrakit' => null, 'site_v2' => null],
+            'stealth.features' => ['passkey' => null, 'swap' => null, 'site_v2' => null],
         ]);
         DB::purge();
         $this->withoutMiddleware(ThrottleRequestsPerRoute::class);
@@ -185,20 +184,25 @@ class SiteV2Test extends TestCase
     public function test_explore_v2_drops_the_retired_tiles_only_in_v2(): void
     {
         // FUD News stays (Luca, 2 Dec 2026: "you removed fudnews.com from the Explore page. put it back")
-        $retired = ['LAND SALE', 'Mobile app', 'C-3PFLO', 'Treasure Hunt', 'Meme Generator', 'Github'];
+        $retired = ['Mobile app', 'C-3PFLO', 'Treasure Hunt', 'Meme Generator', 'Github'];
         $v1 = $this->get('/explore')->assertOk()->getContent();
         foreach ($retired as $t) {
             $this->assertStringContainsString($t, $v1, "v1 explore keeps $t");
+        }
+        // removed pages (Luca, 7 Dec 2026): no link in either version
+        foreach (['/get-started', '/land-sale', 'LAND SALE'] as $gone) {
+            $this->assertStringNotContainsString($gone, $v1, "v1 explore still links $gone");
         }
         $this->mode('on');
         $v2 = $this->get('/explore')->assertOk()->getContent();
         foreach ($retired as $t) {
             $this->assertStringNotContainsString($t, $v2, "v2 explore still shows $t");
         }
-        foreach (['Get Started', 'Story', 'The Blog', 'Flova Labs', 'FUD News', 'Flov Dev', 'Showroom', 'Flova Wiki', 'Social channels'] as $kept) {
+        $this->assertStringNotContainsString('/get-started', $v2);
+        foreach (['Story', 'The Blog', 'Flova Labs', 'FUD News', 'Flov Dev', 'Showroom', 'Flova Wiki', 'Social channels'] as $kept) {
             $this->assertStringContainsString('<h2>'.$kept.'</h2>', $v2, "v2 explore keeps $kept");
         }
-        $this->assertSame(9, substr_count($v2, '<div class="row'), 'same row markup, 9 tiles');
+        $this->assertSame(8, substr_count($v2, '<div class="row'), 'same row markup, 8 tiles');
         $this->assertStringContainsString('href="https://fudnews.com/"', $v2, 'FUD News link in the explore list');
     }
 

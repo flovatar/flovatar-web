@@ -64,6 +64,9 @@
         <p class="hv-umbrella">Your creativity powers the Megaverse. <b>Again.</b></p>
         <div class="hv-hero__ctas">
             <a class="hv-btn" href="{{ route('builder') }}">Create your Flovatar</a>
+@if($hvOn['solana'])
+            <a class="hv-btn hv-btn--ghost" href="{{ \App\Support\SolanaPointers::portalHref() }}" data-portal="hero">Visit the Portal</a>
+@endif
             <a class="hv-btn hv-btn--ghost" href="#hv-community">Explore</a>
         </div>
     </div>
