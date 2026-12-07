@@ -156,3 +156,18 @@ test('home view: close for a handful of islands, widening as the belt fills, por
     // empty belt: still a sane view
     assert.ok(homeFrame([], 1.6).dist > PLANET_RADIUS * 2.5);
 });
+
+test('homeFrame: on a phone a handful of islands (Solana devnet belt) all fit the width, a full belt may overflow', () => {
+    const tv = Math.tan(46 * Math.PI / 360);
+    const apoOf = (ids) => ids.map((id) => { const o = orbitFor(id, 0); return o.a * (1 + o.e); });
+    for (const aspect of [390 / 844, 390 / 578]) {
+        for (const ids of [[1, 2, 3], [1, 2, 3, 4], [5, 9, 40, 41, 77]]) {
+            const apo = apoOf(ids);
+            const f = homeFrame(apo, aspect);
+            assert.ok(Math.max(...apo) + 2 <= f.dist * tv * aspect + 1e-9, 'every island inside the width, aspect ' + aspect.toFixed(2) + ', n=' + ids.length);
+        }
+    }
+    // landscape framing unchanged by the portrait rule (desktop keeps the close inner-3/4 view)
+    const a7 = apoOf([1, 2, 3, 4, 5, 6, 7]);
+    assert.ok(homeFrame(a7, 1.6).radius < Math.max(...a7));
+});

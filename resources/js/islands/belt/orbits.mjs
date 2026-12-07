@@ -48,15 +48,18 @@ export function homeFrame(apo, aspect = 16 / 9, fov = 46) {
     const close = Math.min(full, Math.max(PLANET_RADIUS * 2.3, n ? q(0.75) + 3 : BELT_INNER * 1.5));
     const t = Math.max(0, Math.min(1, Math.log(Math.max(1, n) / 8) / Math.log(160 / 8)));
     const w = t * t * (3 - 2 * t);
-    const radius = close + (full - close) * w;
     const a = Math.max(0.3, Math.min(4, aspect || 1));
     const portrait = Math.max(0, Math.min(0.6, 1 - a));
+    let radius = close + (full - close) * w;
+    // portrait + a handful of islands (phones, Solana devnet belt): the narrow width would crop the outermost islands
+    // most of the time, so a small belt frames all of them; the crop below fades in as the belt fills up
+    if (portrait > 0 && n) { radius = Math.max(radius, (s[n - 1] + 3) * (1 - w) + radius * w); }
     // a small belt is seen from a bit higher, so islands on the far side show above the planet instead of behind it
     const elevation = Math.min(1.0, 0.30 + 0.15 * (1 - w) + portrait * 1.2);
     const tv = Math.tan(fov * Math.PI / 360);
     const th = tv * a;
-    const crop = 1 + portrait * 0.5;                           // portrait: the ring may overflow the sides a little
-    const dh = (1.08 - portrait * 0.25) * radius / (th * crop);
+    const crop = 1 + portrait * 0.5 * w;                       // portrait: a full ring may overflow the sides a little
+    const dh = (1.08 - portrait * 0.25 * w) * radius / (th * crop);
     // near edge of the tilted ring (bottom of the frame): height R sin(el) at depth d - R cos(el), plus room for the
     // island art standing on it
     const dv = radius * (Math.sin(elevation) / tv + Math.cos(elevation)) + 6;

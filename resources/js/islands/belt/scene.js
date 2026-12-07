@@ -5,9 +5,11 @@
  * (./orbits.mjs; positions are computed in the vertex shader, so 2,000+ islands cost a handful of draw calls and no
  * per-frame CPU work), rarity halos, a starfield / nebula in the brand palette, drag / zoom camera with idle rotation.
  *
- * Textures (same origin, App\Services\Islands\IslandBelt): far islands sample 96x128 cells of atlas pages (one
- * instanced draw call per page, loaded one after another); the few islands that are large on screen get their own
- * 512 px sprite. Depth: islands are alpha-to-coverage cut-outs that write depth, so they sort among themselves and
+ * Textures (same origin): far islands sample 96x128 cells of atlas pages (one instanced draw call per page, loaded one
+ * after another): server-made WebP pages on Flow (App\Services\Islands\IslandBelt), or pages drawn here from each
+ * island's own art when the manifest has `art` instead (Solana belt, App\Services\SolanaIslands\Belt); the few islands
+ * that are large on screen get their own 512 px sprite. Depth: islands are alpha-to-coverage cut-outs that write
+ * depth, so they sort among themselves and
  * disappear behind the planet without any CPU sorting.
  *
  * Motion safety: lightning only lights a patch of the planet (never the whole frame), strong flashes are capped at
@@ -513,7 +515,15 @@ export class BeltScene {
         for (const k of demo) { for (const i of this.pages.get(k).list) { need.add(this.items[i].srcPage); } }
         for (const k of [...need].sort((a, b) => a - b)) {
             const url = tex.atlases[k];
-            if (!url) { continue; }
+            if (!url) {
+                // no server atlas for this page: draw it here from each island's own art (Solana belt, vector art)
+                if (tex.art && this.pages.has(k)) {
+                    const c = await this._composePage(k, token);
+                    if (token !== this._loadToken || this.disposed) { return; }
+                    if (c) { sources.set(k, c); }
+                }
+                continue;
+            }
             try {
                 const img = await this._image(url);
                 if (token !== this._loadToken || this.disposed) { return; }
@@ -533,12 +543,64 @@ export class BeltScene {
                 const it = this.items[i];
                 const src = sources.get(it.srcPage);
                 if (!src) { continue; }
+                const f = (src.width || g.size) / g.size; // pages drawn here on phones are half size
                 if (canFilter) { ctx.filter = it.hue ? 'hue-rotate(' + it.hue + 'deg)' : 'none'; }
-                ctx.drawImage(src, (it.srcSlot % g.cols) * g.w, Math.floor(it.srcSlot / g.cols) * g.h, g.w, g.h,
+                ctx.drawImage(src, (it.srcSlot % g.cols) * g.w * f, Math.floor(it.srcSlot / g.cols) * g.h * f, g.w * f, g.h * f,
                     (it.slot % g.cols) * g.w, Math.floor(it.slot / g.cols) * g.h, g.w, g.h);
             }
             this._applyPage(k, this._texture(c));
         }
+    }
+
+    /**
+     * Atlas page drawn in the browser from every island's art (tex.art = URL template with {id} / {key}, same origin):
+     * cells keep the art's aspect inside a `pad` gutter, like the server-made pages. The texture goes up after the first
+     * islands and is refreshed while the rest arrive (4 at a time). Phones draw a half-size page. Returns the canvas.
+     */
+    async _composePage(k, token) {
+        const g = this.tex.grid, pad = g.pad === undefined ? 2 : g.pad;
+        const f = this.low && g.size > 1024 ? 0.5 : 1;
+        const c = document.createElement('canvas');
+        c.width = c.height = Math.round(g.size * f);
+        const ctx = c.getContext('2d');
+        const list = this.pages.get(k).list;
+        let texture = null, dirty = false, last = 0, next = 0;
+        const flush = () => {
+            if (!dirty || token !== this._loadToken || this.disposed) { return; }
+            dirty = false;
+            last = performance.now();
+            if (!texture) { texture = this._texture(c); this._applyPage(k, texture); } else { texture.needsUpdate = true; }
+        };
+        const draw = (it, img) => {
+            const iw = img.naturalWidth || img.width || 3, ih = img.naturalHeight || img.height || 4;
+            const s = Math.min((g.w - 2 * pad) / iw, (g.h - 2 * pad) / ih);
+            const dw = iw * s, dh = ih * s;
+            const x = (it.slot % g.cols) * g.w + (g.w - dw) / 2, y = Math.floor(it.slot / g.cols) * g.h + (g.h - dh) / 2;
+            ctx.drawImage(img, x * f, y * f, dw * f, dh * f);
+            dirty = true;
+        };
+        const worker = async () => {
+            while (next < list.length) {
+                const it = this.items[list[next++]];
+                if (!it.key) { continue; }
+                try {
+                    const url = this._artUrl(it);
+                    const img = await this._image(url);
+                    if (token !== this._loadToken || this.disposed) { return; }
+                    draw(it, img);
+                    if (!this.texCache.has(url)) { this.imgCache.delete(url); } // drawn: keep the page, not every image
+                    if (performance.now() - last > 300) { flush(); }
+                } catch (e) { /* that island keeps its placeholder */ }
+            }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+        flush();
+        this.stats.composed = (this.stats.composed || 0) + 1;
+        return c;
+    }
+
+    _artUrl(it) {
+        return (this.tex.art || this.tex.sprite).replace('{id}', it.demo ? it.src : it.id).replace('{key}', it.key);
     }
 
     _applyPage(key, texture) {
