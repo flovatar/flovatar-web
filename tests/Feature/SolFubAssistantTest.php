@@ -47,7 +47,7 @@ class SolFubAssistantTest extends TestCase
 
     private function studio(string $host = self::HOST): TestResponse
     {
-        return $this->get('http://'.$host.'/fub/studio');
+        return $this->get('http://'.$host.'/builder/fub/1');
     }
 
     public function test_panel_renders_with_public_config_only(): void
@@ -55,9 +55,10 @@ class SolFubAssistantTest extends TestCase
         $this->on();
         $this->assertTrue(SolFubAssistant::enabled());
         $r = $this->studio()->assertOk();
-        $r->assertSee('data-solfub="assistant"', false);
+        $r->assertSee('window.SOLFUB_ASSISTANT', false);
         $r->assertSee('desig-test.example.test', false);
-        $r->assertSee('assistantSync(wallet, signedIn, d && d.id)', false);
+        $r->assertSee('data-fub="tab-assistant"', false);
+        $r->assertSee('aBind(wallet, signedIn, d && d.id)', false);
         $r->assertDontSee(self::TOOL, false);
         $r->assertDontSee(self::OPERATOR, false);
         $this->assertSame(['apiBase' => self::API, 'apiOrigin' => 'https://desig-test.example.test', 'allowLoopback' => false, 'siteHost' => self::HOST, 'cluster' => 'devnet'],
@@ -67,11 +68,11 @@ class SolFubAssistantTest extends TestCase
     public function test_panel_off_without_api_url_or_grants(): void
     {
         $this->on(['solfub_assistant.api_url' => '']);
-        $this->studio()->assertOk()->assertDontSee('data-solfub="assistant"', false);
+        $this->studio()->assertOk()->assertDontSee('window.SOLFUB_ASSISTANT', false);
 
         $this->on(['fub.tool_token' => '']);
         $this->assertFalse(SolFubAssistant::enabled());
-        $this->studio()->assertOk()->assertDontSee('data-solfub="assistant"', false);
+        $this->studio()->assertOk()->assertDontSee('window.SOLFUB_ASSISTANT', false);
 
         $this->on(['fub.tool_token' => self::OPERATOR]); // tool token = operator token -> grants off
         $this->assertFalse(SolFubAssistant::enabled());
@@ -81,7 +82,7 @@ class SolFubAssistantTest extends TestCase
     {
         $this->on(['solfub.cluster' => 'localnet', 'solfub.program_id' => self::PROGRAM]);
         $this->assertFalse(SolFubAssistant::enabled());
-        $this->studio()->assertOk()->assertDontSee('data-solfub="assistant"', false);
+        $this->studio()->assertOk()->assertDontSee('window.SOLFUB_ASSISTANT', false);
 
         $this->on(['solfub.program_id' => '11111111111111111111111111111111']);
         $this->assertFalse(SolFubAssistant::enabled());

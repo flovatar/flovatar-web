@@ -14,9 +14,13 @@ use Illuminate\Support\Facades\Route;
  */
 Route::domain(SolFub::host())->group(function () {
     Route::get('fub', [SolFubPagesController::class, 'index'])->name('solfub.index');
+    // the creator studio lives in the Builder menu (testnet FUB v1 UI on Solana); the old studio URLs redirect there
+    Route::get('builder/fub', [SolFubPagesController::class, 'builder'])->name('solfub.builder');
+    Route::get('builder/fub/{draft}', [SolFubPagesController::class, 'builder'])->whereNumber('draft')->name('solfub.builder.draft');
     Route::get('fub/studio', [SolFubPagesController::class, 'studio'])->name('solfub.studio');
     Route::get('fub/studio/{draft}', [SolFubPagesController::class, 'studio'])->whereNumber('draft')->name('solfub.studio.draft');
     Route::get('fub/{ref}', [SolFubPagesController::class, 'show'])->where('ref', '[0-9]{1,12}|[1-9A-HJ-NP-Za-km-z]{32,44}')->name('solfub.show');
+    Route::get('fub/{ref}/fun/{serial}', [SolFubPagesController::class, 'fun'])->where('ref', '[0-9]{1,12}|[1-9A-HJ-NP-Za-km-z]{32,44}')->where('serial', '[0-9]{1,10}')->name('solfub.fun');
 
     // user SVG: image/svg+xml + sandbox CSP, referenced only via <img>
     Route::get('fub-content/sol/item/{sha}.svg', [SolFubPagesController::class, 'itemSvg'])->where('sha', '[0-9a-f]{64}');

@@ -151,6 +151,9 @@ class SolFubTest extends TestCase
         $this->on();
         $this->assertSame('solfub.index', $this->routeName($this->url('fub')));
         $this->assertSame('solfub.studio', $this->routeName($this->url('fub/studio')));
+        $this->assertSame('solfub.builder', $this->routeName($this->url('builder/fub')));
+        $this->assertSame('solfub.builder.draft', $this->routeName($this->url('builder/fub/3')));
+        $this->assertSame('solfub.fun', $this->routeName($this->url('fub/12/fun/1')));
         $this->assertSame('solfub.show', $this->routeName($this->url('fub/12')));
         $this->assertSame('solfub.show', $this->routeName($this->url('fub/'.self::PROGRAM)));
         // every other host keeps the Flow /fub
@@ -162,7 +165,7 @@ class SolFubTest extends TestCase
     public function test_pages_render_public_boot_only(): void
     {
         $this->on(['solfub.server_rpc' => 'https://private-rpc.example.test/?key=secret123']);
-        foreach (['fub', 'fub/studio', 'fub/7', 'fub/'.self::PROGRAM] as $p) {
+        foreach (['fub', 'builder/fub', 'builder/fub/3', 'fub/7', 'fub/'.self::PROGRAM, 'fub/7/fun/1'] as $p) {
             $r = $this->get($this->url($p))->assertOk();
             $r->assertSee('window.SOLFUB', false);
             $r->assertSee(self::PROGRAM, false);

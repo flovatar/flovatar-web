@@ -7,9 +7,12 @@ use App\Http\Controllers\Fub\FubPagesController;
 use App\Models\SolFubDraft;
 use App\Models\SolFubDraftItem;
 use App\Services\SolFub\OperatorDoc;
+use App\Support\CrossChain;
 use App\Support\SolFub;
+use App\Support\SolFubAssistant;
 use App\Support\SolWalletAuth;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,14 +29,30 @@ class SolFubPagesController extends Controller
         return view($view, $data + ['boot' => SolFub::bootstrap(), 'mock' => request()->boolean('mock')]);
     }
 
+    /** The testnet FUB v1 pages (resources/views/solfub/v1): + island art when the Solana Islands pages run here too. */
+    protected function v1(string $view, array $data = []): View
+    {
+        return view($view, $data + ['boot' => SolFub::bootstrap() + ['islandsArt' => CrossChain::islandsHere(), 'artHost' => (string) config('solana_chain.art_host', '')], 'mock' => request()->boolean('mock'),
+            'assistant' => SolFubAssistant::visible() ? SolFubAssistant::bootstrap() : null]);
+    }
+
     public function index(): View
     {
         return $this->page('solfub.index');
     }
 
-    public function studio(?int $draft = null): View
+    /** /builder/fub[/{draft}]: the creator studio (Builder menu) = the testnet FUB v1 studio + Desiglicious 3000 on Solana */
+    public function builder(?int $draft = null): View
     {
-        return $this->page('solfub.studio', ['draftId' => (int) $draft]);
+        return $this->v1('solfub.v1.studio', ['draftId' => (int) $draft]);
+    }
+
+    /** /fub/studio[/{draft}] (the first Solana studio) -> 302 to the studio in the Builder menu, query kept (?mock=1) */
+    public function studio(Request $request, ?int $draft = null): RedirectResponse
+    {
+        $qs = $request->getQueryString();
+
+        return redirect('/builder/fub'.($draft ? '/'.(int) $draft : '').($qs ? '?'.$qs : ''), 302);
     }
 
     /** /fub/{ref}: ref = the FUB number (#id) or its account address */
@@ -41,7 +60,15 @@ class SolFubPagesController extends Controller
     {
         abort_unless(preg_match('/^[0-9]{1,12}$/', $ref) || SolFub::isAddress($ref), 404);
 
-        return $this->page('solfub.show', ['ref' => $ref]);
+        return $this->v1('solfub.v1.show', ['ref' => $ref]);
+    }
+
+    /** /fub/{ref}/fun/{serial}: one F.U.N. (read from the chain in the browser) */
+    public function fun(string $ref, string $serial): View
+    {
+        abort_unless((preg_match('/^[0-9]{1,12}$/', $ref) || SolFub::isAddress($ref)) && (int) $serial >= 1 && (int) $serial <= 4294967295, 404);
+
+        return $this->v1('solfub.v1.fun', ['ref' => $ref, 'serial' => (int) $serial]);
     }
 
     /** Public texts of a published FUB (names, descriptions) keyed by chain item id + their hashes (signed via the manifest). */

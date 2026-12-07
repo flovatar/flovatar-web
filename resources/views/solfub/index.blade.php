@@ -8,13 +8,13 @@
             <p class="isl-crumbs"><span>FUB</span> · <span x-text="'Solana ' + (BOOT.cluster || '')"></span></p>
             <h1>Flovatar Universe Builder</h1>
             <p>Creators turn FUB vouchers into their own collection: layers of art, one building on their island. Collectors pick one item per layer and mint a unique F.U.N. with ĐUST.</p>
-            <p class="fub-row"><a class="fub-btn" :href="'/fub/studio' + (MOCK ? '?mock=1' : '')" data-solfub="open-studio">Open your studio</a></p>
+            <p class="fub-row"><a class="fub-btn" :href="'/builder/fub' + (MOCK ? '?mock=1' : '')" data-solfub="open-studio">Open your studio</a></p>
         </div></div>
 
         <template x-if="drafts && drafts.length">
             <div class="widget-frame"><div class="widget-content">
                 <h2>Your drafts</h2>
-                <ul class="sf-list"><template x-for="d in drafts" :key="d.id"><li><a :href="'/fub/studio/' + d.id" x-text="d.name"></a> <span class="fub-badge" x-text="d.status"></span> <span class="muted" x-text="d.items + ' items'"></span></li></template></ul>
+                <ul class="sf-list"><template x-for="d in drafts" :key="d.id"><li><a :href="'/builder/fub/' + d.id" x-text="d.name"></a> <span class="fub-badge" x-text="d.status"></span> <span class="muted" x-text="d.items + ' items'"></span></li></template></ul>
             </div></div>
         </template>
 
