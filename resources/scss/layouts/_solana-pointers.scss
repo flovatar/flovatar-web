@@ -1,0 +1,122 @@
+// Pointers from the Flow site to the Solana side (App\Support\SolanaPointers, SOLANA_POINTERS): the "now lives on the
+// other side" panel of /islands and /fub (solana-pointer.blade.php) and the notice bar on the builders
+// (partials/solana-builder-notice). In app.css, so legacy and v2 pages (which load app.css + v2.css) both have them.
+
+.sp-moved {
+    position: relative;
+    padding: 80px 0 120px;
+    min-height: 62vh;
+    display: flex;
+    align-items: center;
+
+    &.sp-moved--under-nav {
+        padding-top: 170px;
+    }
+
+    @include media('<tablet') {
+        padding: 40px 0 80px;
+
+        &.sp-moved--under-nav {
+            padding-top: 120px;
+        }
+    }
+
+    .sp-moved__panel {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 44px 48px 48px;
+        text-align: center;
+        background: rgba(14, 14, 26, .72);
+        border: 2px solid #9945FF;
+        border-radius: 18px;
+        box-shadow: 0 0 60px rgba(153, 69, 255, .25);
+
+        @include media('<tablet') {
+            padding: 30px 22px 34px;
+        }
+    }
+
+    .sp-moved__kicker {
+        margin: 0 0 14px;
+        font: 700 16px/1 $korolev-condensed;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: #9945FF;
+    }
+
+    .sp-moved__title {
+        margin: 0 0 16px;
+        font-size: 46px;
+        line-height: 1.05;
+        color: #fff;
+
+        @include media('<tablet') {
+            font-size: 32px;
+        }
+    }
+
+    .sp-moved__body {
+        margin: 0 auto 28px;
+        max-width: 520px;
+        font-size: 18px;
+        line-height: 1.45;
+        color: rgba(255, 255, 255, .82);
+    }
+
+    .sp-moved__ctas {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 18px 28px;
+    }
+
+    .sp-moved__link {
+        color: #fff;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+
+        &:hover {
+            color: #FFF500;
+        }
+    }
+}
+
+.sp-notice {
+    position: relative;
+    z-index: 11; // above the builders' transparent header
+    background: #9945FF;
+    color: #fff;
+    font-size: 15px;
+    line-height: 1.35;
+
+    .sp-notice__in {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 4px 16px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        text-align: center;
+    }
+
+    .sp-notice__link {
+        color: #fff;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        white-space: nowrap;
+
+        &:hover {
+            color: #FFF500;
+        }
+    }
+}
+
+// pages whose navigation sits over the page (body.header-transparent: absolute, top 0): with the bar on top, the
+// navigation starts right below it instead (static position), whatever the bar's height (it wraps on phones)
+.header-transparent .w1 > .sp-notice ~ #main-nav {
+    top: auto !important;
+}

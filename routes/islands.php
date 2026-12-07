@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\Route;
  * Everything here is read-only: redeeming (terraform) and resident changes are signed in the wallet (FCL) and reach the
  * DB through the event indexer.
  */
-Route::get('islands', [IslandsController::class, 'index'])->name('islands.index');
-Route::get('islands/build', [IslandsController::class, 'build'])->name('islands.build');
-Route::get('islands/{id}', [IslandsController::class, 'show'])->whereNumber('id')->name('islands.show');
+Route::get('islands', [IslandsController::class, 'index'])->name('islands.index')
+    ->middleware('solana.pointer:islands');
+Route::get('islands/build', [IslandsController::class, 'build'])->name('islands.build')
+    ->middleware('solana.pointer:islands');
+Route::get('islands/{id}', [IslandsController::class, 'show'])->whereNumber('id')->name('islands.show')
+    ->middleware('solana.pointer:islands');
 Route::get('islands/{id}/full.svg', [IslandsController::class, 'fullSvg'])->whereNumber('id')->name('islands.full');
 Route::get('islands/{id}/scene.svg', [IslandsController::class, 'sceneSvg'])->whereNumber('id')->name('islands.scene');
 

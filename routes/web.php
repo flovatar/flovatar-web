@@ -366,7 +366,7 @@ if (\App\Support\Islands::active()) {
 // /fub is re-registered here (overrides the 2022 route above): FubPagesController::index falls back to the old page
 // for requests that can't see the feature.
 if (\App\Support\Fub::active()) {
-    Route::get('fub', [\App\Http\Controllers\Fub\FubPagesController::class, 'index'])->name('fub');
+    Route::get('fub', [\App\Http\Controllers\Fub\FubPagesController::class, 'index'])->name('fub')->middleware('solana.pointer:fub');
     require __DIR__.'/fub.php';
 }
 

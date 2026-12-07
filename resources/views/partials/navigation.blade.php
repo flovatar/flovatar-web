@@ -73,6 +73,9 @@
                     <button @click.prevent.stop="{!! \App\Support\PasskeyLogin::connectAction() !!}" class="btn"><span class="inner">{{ \App\Support\PasskeyLogin::enabled() ? 'Sign in' : 'Connect Wallet' }}</span></button>
                 </li>
             </ul>
+@if(\App\Support\SolanaPointers::showPill())
+            @include('partials.v2.chain-pill')
+@endif
             <div class="user-menu" x-show="loggedIn() || userCheckLoading">
                 <button class="menu-opener"><i class="icon-user"></i></button>
                 <div class="menu-drop">

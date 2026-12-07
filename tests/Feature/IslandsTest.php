@@ -151,6 +151,32 @@ class IslandsTest extends TestCase
         $this->assertContains(Islands::typeId('Terraformed'), FlowEventTypes::all());
     }
 
+    public function test_solana_pointers_replace_the_islands_pages_with_the_other_side_panel(): void
+    {
+        $this->mode('on');
+        $this->routes();
+        $this->seedIsland();
+        $this->get('/islands')->assertOk()->assertDontSee('data-solana-pointer', false);
+        config(['solana_pointers.enabled' => true, 'solana_pointers.url' => 'https://solana.flovatar.com',
+            'solana_pointers.portal_url' => 'https://solana.flovatar.com/', 'solana_site.hosts' => [], 'solana_site.url' => '']);
+        foreach (['/islands', '/islands/1', '/islands/build', '/islands/999'] as $p) {
+            $html = $this->get($p)->assertOk()->getContent();
+            $this->assertStringContainsString('data-solana-pointer="islands"', $html, $p);
+            $this->assertStringContainsString('Asteroid Islands now live on the other side.', $html);
+            $this->assertStringContainsString('href="https://solana.flovatar.com/islands" data-solana-pointer-cta><span class="inner">Terraform your island on Solana', $html);
+            $this->assertStringContainsString('href="https://solana.flovatar.com/" data-chain-portal>Visit the Portal', $html);
+            $this->assertStringNotContainsString('islandPage(', $html, $p);
+            $this->assertStringContainsString('<nav id="main-nav"', $html, 'layout + navigation kept');
+        }
+        // JSON + SVG for old links / embeds stay
+        $this->get('/api/islands/1')->assertOk();
+        $this->get('/islands/1/full.svg')->assertOk();
+        // stealth gating unchanged: anonymous visitors still get a 404
+        $this->mode('stealth');
+        $this->get('/islands')->assertNotFound();
+        $this->get('/islands/1')->assertNotFound();
+    }
+
     public function test_pages_json_and_svg_when_on(): void
     {
         $this->mode('on');

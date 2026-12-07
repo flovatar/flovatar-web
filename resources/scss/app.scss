@@ -22,6 +22,8 @@
 @import 'vendors/icomoon';
 
 @import 'layouts/header';
+@import 'layouts/chain-pill'; // chain pill in the legacy navigation (SOLANA_POINTERS)
+@import 'layouts/solana-pointers'; // /islands + /fub panel, builder notice (SOLANA_POINTERS)
 @import 'layouts/common';
 @import 'layouts/footer';
 @import 'layouts/scene';

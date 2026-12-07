@@ -149,6 +149,9 @@
      @user-blacklisted.window="showBlacklistModal = true"
 >
     <div class="w1">
+@if(\App\Support\SolanaPointers::builderNotice())
+    @include('partials.solana-builder-notice')
+@endif
 
 @if(\App\Support\SiteV2::active())
     @include('partials/v2/navigation')
