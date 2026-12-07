@@ -205,6 +205,9 @@ class SolanaNavTest extends TestCase
         $html = $this->get(self::SOL_URL.'/islands')->assertOk()->getContent();
         $this->assertStringContainsString('<a href="/" class="si-site" data-sol-nav="site">Flovatar</a>', $html);
         $this->assertStringContainsString('<details class="v2-chain v2-chain--solana" data-chain="solana"', $html);
+        $this->assertStringContainsString('<span class="v2-chain__porthole" aria-hidden="true">', $html, 'porthole icon in the islands bar too');
+        $this->assertStringContainsString('Go to the Flow side</a>', $html);
+        $this->assertStringContainsString('Visit the Portal</a>', $html);
         $this->assertMatchesRegularExpression('#</div>\s*<details class="v2-chain.*?</details>\s*</header>#s', $html, 'pill at the end of the islands bar');
         $this->assertStringContainsString('data-sol-welcome>', $html);
 

@@ -1,6 +1,10 @@
-// Chain pill of the v2 navigation (partials/v2/chain-pill.blade.php, App\Support\Chain): "● Flow" / "◆ Solana" next to
-// the wallet button, coloured with the chain accent --v2-chain. Outside ul.nav, so it stays in the top bar on phones.
+// Chain pill of the v2 navigation (partials/v2/chain-pill.blade.php, App\Support\Chain): the animated porthole icon +
+// "Solana" / "Flow" next to the wallet button, coloured with the chain accent --v2-chain. Outside ul.nav, so it stays in
+// the top bar on phones. The icon itself: v2/_chain-porthole.scss.
+@import 'chain-porthole';
+
 .site-v2 .v2-chain {
+    @include chain-porthole(28px);
     position: relative;
     display: flex;
     align-items: center;
@@ -18,10 +22,10 @@
     .v2-chain__pill {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 9px;
         box-sizing: border-box;
         height: 44px; // same height as the Connect wallet button next to it
-        padding: 2px 14px 0;
+        padding: 0 14px 0 8px;
         border: 2px solid var(--v2-chain);
         color: var(--v2-paper);
         @include v2-label(17px, .08em);
@@ -33,10 +37,6 @@
         &:hover {
             background: var(--v2-chain);
             color: var(--v2-night);
-
-            .v2-chain__glyph {
-                color: inherit;
-            }
         }
 
         &:focus-visible {
@@ -47,12 +47,14 @@
     &[open] .v2-chain__pill {
         background: var(--v2-chain);
         color: var(--v2-night);
-
-        .v2-chain__glyph {
-            color: inherit;
-        }
     }
 
+    // (the label font sits high in its line box)
+    .v2-chain__name {
+        padding-top: 2px;
+    }
+
+    // menu glyphs: the other chain's dot, the Portal's porthole
     .v2-chain__glyph {
         color: var(--v2-chain);
         font-size: 16px;
@@ -130,13 +132,31 @@
 
         .v2-chain__pill {
             height: 40px;
-            padding-inline: 10px;
+            padding-inline: 6px 10px;
+            gap: 7px;
             font-size: 15px;
+        }
+
+        .v2-chain__porthole {
+            width: 26px;
+            height: 26px;
         }
     }
 
-    // very narrow phones: glyph only (the summary keeps its aria-label)
+    // very narrow phones: the porthole only (the summary keeps its aria-label), a little smaller so the logo, the
+    // wallet button, the pill and the burger keep their gaps at 320 px
     @include media('<sm-phone') {
+        margin-left: 8px;
+
+        .v2-chain__pill {
+            padding-inline: 4px;
+        }
+
+        .v2-chain__porthole {
+            width: 24px;
+            height: 24px;
+        }
+
         .v2-chain__name {
             position: absolute;
             width: 1px;

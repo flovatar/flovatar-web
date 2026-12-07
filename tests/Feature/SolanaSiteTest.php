@@ -199,10 +199,21 @@ class SolanaSiteTest extends TestCase
         $html = $this->get(self::SOL_URL.'/privacy?ref=x')->assertOk()->getContent();
         $nav = $this->nav($html);
         $this->assertSame(1, substr_count($nav, '<details class="v2-chain v2-chain--solana" data-chain="solana"'), 'one pill');
-        $this->assertStringContainsString('<span class="v2-chain__glyph" aria-hidden="true">◆</span><span class="v2-chain__name">Solana</span>', $nav);
+        // the pill: the Portal's porthole as a CSS-only icon (decorative: no canvas, no script) + the chain name
+        $this->assertStringContainsString('<summary class="v2-chain__pill" aria-label="You are on Flovatar Solana. Go to the Flow side or visit the Portal"><span class="v2-chain__porthole" aria-hidden="true"><span class="v2-chain__field"><span class="v2-chain__ring"></span>', $nav);
+        $this->assertSame(3, substr_count($nav, '<span class="v2-chain__ring'), 'three rings');
+        $this->assertStringContainsString('<span class="v2-chain__core"></span></span><span class="v2-chain__name">Solana</span></summary>', $nav);
+        preg_match('#<details class="v2-chain.*?</details>#s', $nav, $pill);
+        $this->assertStringNotContainsString('<canvas', $pill[0]);
+        $this->assertStringNotContainsString('<script', $pill[0]);
+        // the menu: its title as before, then the two ways out
+        $this->assertStringContainsString('<p class="v2-chain__now">You are on Flovatar <b>Solana</b></p>', $nav);
         $this->assertStringContainsString('href="https://testnet.flovatar.com/privacy?ref=x" data-chain-switch="flow"', $nav, 'same page on the Flow host');
-        $this->assertStringContainsString('Same page on Flow', $nav);
-        $this->assertStringContainsString('href="/portal" data-chain-portal>Bring your items &rarr; Portal', $nav);
+        $this->assertStringContainsString('aria-hidden="true">●</span>Go to the Flow side</a>', $nav);
+        $this->assertStringContainsString('href="/portal" data-chain-portal><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>', $nav);
+        $this->assertSame(2, substr_count($pill[0], '<a class="v2-chain__item"'), 'two menu items');
+        $this->assertStringNotContainsString('Same page on', $pill[0]);
+        $this->assertStringNotContainsString('Bring your items', $pill[0]);
 
         // visible on phones: the pill sits in the bar, outside the burger panel (ul.nav), right after the Solana wallet
         // (W1: the Solana wallet replaces the Flow account menu on this host, docs/SOLANA-SITE.md §Wallet)
@@ -247,9 +258,13 @@ class SolanaSiteTest extends TestCase
         config(['solana_site.flow_pill' => true]);
         $nav = $this->nav($this->get('http://localhost/privacy')->assertOk()->getContent());
         $this->assertStringContainsString('<details class="v2-chain v2-chain--flow" data-chain="flow"', $nav);
-        $this->assertStringContainsString('<span class="v2-chain__glyph" aria-hidden="true">●</span><span class="v2-chain__name">Flow</span>', $nav);
+        $this->assertStringContainsString('aria-label="You are on Flovatar Flow. Go to the Solana side or visit the Portal"><span class="v2-chain__porthole" aria-hidden="true">', $nav);
+        $this->assertStringContainsString('<span class="v2-chain__core"></span></span><span class="v2-chain__name">Flow</span></summary>', $nav);
+        $this->assertStringContainsString('<p class="v2-chain__now">You are on Flovatar <b>Flow</b></p>', $nav);
         $this->assertStringContainsString('href="https://'.self::SOL.'/privacy" data-chain-switch="solana"', $nav);
-        $this->assertStringContainsString('href="https://'.self::SOL.'/portal" data-chain-portal', $nav);
+        $this->assertStringContainsString('aria-hidden="true">◆</span>Go to the Solana side</a>', $nav);
+        $this->assertStringContainsString('href="https://'.self::SOL.'/portal" data-chain-portal><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>', $nav);
+        $this->assertStringNotContainsString('Same page on', $nav);
 
         // no Solana host at all: never a pill, whatever the flag says
         config(['solana_site.hosts' => []]);

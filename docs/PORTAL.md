@@ -140,6 +140,10 @@ the tab is hidden or the gate is off screen; the canvas resolution is capped (1.
 small phone canvases), and when frames are slow it tries a lighter picture and keeps it only if that made them faster.
 No `console` calls in this chunk (the site's Node polyfills would be bundled with it).
 
+The chain pill of the site's navigation shows this porthole as a 28 px icon. That one is a CSS redraw, not this scene
+(no canvas, no WebGL context on every page): `resources/scss/v2/_chain-porthole.scss`, docs/SOLANA-SITE.md § Chain pill.
+When the look here changes (palette, ring count of `mini`), change it there too.
+
 QA: `Alpine.$data(document.querySelector('.pt')).scene.qa` has `freeze(sec)` (hold a frame), `set({open, suck, …})`,
 `level(n)`, `bench(n)` (ms per frame, GPU included), `info()`, `lose(ms)` (lose the context, restore it after `ms`).
 

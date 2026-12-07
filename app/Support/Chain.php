@@ -163,7 +163,7 @@ class Chain
         return self::flowUrl().($request ? $request->getRequestUri() : '/');
     }
 
-    /** Where "Bring your items" goes: the Portal on the Solana host (/portal is always registered with PORTAL_ENABLED). */
+    /** Where "Visit the Portal" goes: the Portal on the Solana host (/portal is always registered with PORTAL_ENABLED). */
     public static function portalUrl(?Request $request = null): string
     {
         return (self::isSolana($request) ? '' : self::solanaUrl()).'/portal';
