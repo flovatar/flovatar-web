@@ -108,6 +108,12 @@ class SolanaNavTest extends TestCase
         $this->assertNotSame(302, $this->get('http://localhost/collection/'.str_repeat('1', 40))->getStatusCode());
         // writes are never redirected
         $this->assertNotSame(302, $this->post('http://localhost/flovatars/12/'.self::SOL_ADDR)->getStatusCode());
+
+        // W2's Solana data pages on: the Solana host shows any item by id (chain badge), only collections still redirect
+        config(['solana_chain.enabled' => true]);
+        $this->assertNotSame(302, $this->get(self::SOL_URL.'/flovatars/12/'.self::FLOW_ADDR)->getStatusCode());
+        $this->get(self::SOL_URL.'/collection/'.self::FLOW_ADDR)->assertStatus(302);
+        $this->get('http://localhost/flovatars/12/'.self::SOL_ADDR)->assertStatus(302);
     }
 
     public function test_no_redirect_without_a_solana_host_or_with_the_switch_off(): void

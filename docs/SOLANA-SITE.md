@@ -124,6 +124,8 @@ the users migrations.
   on the Flow host) answers **302 to the same path + query on the other host** (item ids are the same on both chains).
   GET/HEAD only; paths in `solana_nav.address_paths`; `SOLANA_SITE_REDIRECTS=false` turns it off. Names (`/collection/luca`)
   and own-chain addresses are never redirected. Set `SOLANA_SITE_URL` when the Solana origin is not `https://<host>`.
+  With W2's data pages on (`SOLANA_SITE_DATA`), item pages of the Solana host are not redirected (they show any item by
+  id with its chain badge); collections / transactions still are.
 - **Canonical**: Solana-host pages get the same path on the Flow site (`SOLANA_SITE_CANONICAL=flow`, until the public
   launch) or on themselves (`self`). Item pages call `CrossChain::setCanonical($url)` with the host where the item lives
   now. The Flow host's canonical is untouched.

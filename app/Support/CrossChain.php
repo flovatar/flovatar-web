@@ -42,6 +42,11 @@ class CrossChain
         if (! $foreign) {
             return null;
         }
+        // Solana data pages on (W2, SOLANA_SITE_DATA / config solana_chain.enabled): the Solana host serves every item by id
+        // whatever the address (whole collection with chain badges) and knows where it lives: no address-based redirect.
+        if ($solana && config('solana_chain.enabled', false) && $request->is('flovatars/*/*', 'flobots/*/*', 'components/*/*')) {
+            return null;
+        }
         $origin = $solana ? Chain::flowUrl() : Chain::solanaUrl();
 
         return $origin === '' ? null : $origin.$request->getRequestUri();
