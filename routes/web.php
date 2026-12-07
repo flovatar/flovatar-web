@@ -61,6 +61,10 @@ use \App\Http\Controllers\DustTokenController;
 */
 
 Route::get('/', HomeController::class)->name('home');
+// flovatar.com/portal (PORTAL_PAGE_MODE, docs/PORTAL-PAGE.md): always registered, 404 while the mode is off (the flip is
+// env + config:cache, no route cache change). Notify form: per-IP + per-address limits in the controller.
+Route::get('portal', [\App\Http\Controllers\PortalPageController::class, 'show'])->name('portal.page');
+Route::post('portal/notify', [\App\Http\Controllers\PortalPageController::class, 'notify'])->name('portal.notify');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');
 Route::get('builder/flobot', FlobotBuilderController::class)->name('builder.flobot');

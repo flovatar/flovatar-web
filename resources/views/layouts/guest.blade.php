@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {{-- No CSRF token here: pages are edge-cached. JS fetches one from /csrf-token (resources/js/bootstrap.js). --}}
 
-    <title>{{ config('app.name', 'Flovatar') }}</title>
+    <title>{{ $title ?? config('app.name', 'Flovatar') }}</title>
 
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -15,7 +15,7 @@
     <meta name="msapplication-TileColor" content="#5f3faf">
     <meta name="theme-color" content="#5f3faf">
 
-    <meta name="description" content="Flovatar is a next generation NFT creativity platform where people can become creator and make their characters with any combination they like." />
+    <meta name="description" content="{{ $description ?? 'Flovatar is a next generation NFT creativity platform where people can become creator and make their characters with any combination they like.' }}" />
     @if(\App\Support\Headless::building())
     @if((\App\Support\Headless::context()['page'] ?? null) !== '404')
     <link rel="canonical" href="{{ \App\Support\Headless::canonicalUrl() }}" />
@@ -44,7 +44,7 @@
     <meta name="twitter:site" content="@flovatar" />
 
     <!-- Styles -->
-    <link rel="stylesheet" href="{{ mix('css/app.css') }}">
+    <link rel="stylesheet" href="{{ mix('css/app.css') }}">{{ $head ?? '' }}
 @if(\App\Support\SiteV2::active())
     {{-- Site v2 (SITE_V2_MODE): refreshed look, every rule scoped under body.site-v2 (resources/scss/v2.scss) --}}
     <link rel="stylesheet" href="{{ \App\Support\SiteV2::cssUrl() }}">

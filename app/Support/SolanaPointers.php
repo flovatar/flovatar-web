@@ -30,9 +30,10 @@ class SolanaPointers
         return Chain::solanaUrl().'/'.ltrim($path, '/');
     }
 
+    /** "Visit the Portal": flovatar.com/portal while that page is on (PORTAL_PAGE_MODE), else the Portal itself. */
     public static function portalUrl(): string
     {
-        return Chain::portalUrl();
+        return PortalPage::url();
     }
 
     /**
@@ -41,12 +42,7 @@ class SolanaPointers
      */
     public static function portalHref(): string
     {
-        $mode = config('portal_page.mode');
-        if (is_string($mode) && $mode !== '' && $mode !== 'off' && \Illuminate\Support\Facades\Route::has('portal.page')) {
-            return route('portal.page');
-        }
-
-        return self::portalUrl();
+        return PortalPage::url();
     }
 
     /**

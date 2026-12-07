@@ -33,6 +33,9 @@
                     </div>
                 </li>
 @endif
+@if(\App\Support\PortalPage::enabled())
+                <li class="{{ request()->routeIs('portal.page') ? 'active ' : '' }}" id="nav-portal" data-portal-page="nav"><a href="{{ route('portal.page') }}">The Portal</a></li>
+@endif
                 <li class="{{request()->routeIs('showroom') ? 'active ' : ''}}" id="nav-showroom">
                     <a href="{{ route('showroom') }}">Showroom</a>
                     <div class="sub-menu menu-drop" id="sub-nav-showroom">
