@@ -121,3 +121,15 @@ test('demo service: list, edit, buy, delist in memory', async () => {
     await api.apply({kind: 'buy', asset: other.asset});
     assert.ok((await api.wallet(DEMO_ADDRESS)).items.some((i) => i.asset === other.asset));
 });
+
+test('site wallet: sign with FlovatarWallet, broadcast through the market relay; signAndSend fallback', async () => {
+    const {sendWithSiteWallet} = await import('../../resources/js/sol-market/api.mjs');
+    const sent = [];
+    const signer = {signTransaction: async (tx) => Uint8Array.from([1, 2, 3, tx.n])};
+    const sig = await sendWithSiteWallet(signer, {n: 4}, async (b64) => { sent.push(b64); return {signature: 'SIG1'}; });
+    assert.equal(sig, 'SIG1');
+    assert.deepEqual(sent, [Buffer.from([1, 2, 3, 4]).toString('base64')]);
+    await assert.rejects(sendWithSiteWallet(signer, {n: 1}, async () => ({error: 'refused: instruction outside the market program'})), /refused/);
+    const legacy = {signAndSend: async () => ({signature: 'SIG2'})};
+    assert.equal(await sendWithSiteWallet(legacy, {}, async () => { throw new Error('not used'); }), 'SIG2');
+});

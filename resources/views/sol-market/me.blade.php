@@ -1,37 +1,41 @@
 @extends('sol-market.layout')
-@section('title', 'My items')
 @section('content')
 <div class="sm-me" x-data="solMarketMe">
-    <section class="si-hero sm-hero">
-        <h1 class="si-h1">My items</h1>
-        <p class="si-lead" x-show="!$store.sol.connected">Connect your Solana account to list your Flovatars and items for ĐUST or SOL.</p>
-        <button type="button" class="si-btn si-btn--cta" x-show="!$store.sol.connected" @click="$store.sol.open = true">Connect</button>
-    </section>
+    <header class="sm-head">
+        <h1 class="v2-giant">My items</h1>
+        <p class="v2-lede" x-show="!$store.sol.connected">Connect your Solana wallet to list your Flovatars and items for ĐUST or SOL.</p>
+        <button type="button" class="v2-btn" x-show="!$store.sol.connected" @click="$store.sol.connect()" data-test="connect">Connect wallet</button>
+    </header>
     <template x-if="$store.sol.connected">
         <div>
-            <section class="si-panel" data-test="my-listings">
-                <div class="si-panel-head"><h2 class="si-h2">For sale <small class="si-muted" x-text="listings.length"></small></h2></div>
-                <div class="si-grid">
+            <section data-test="my-listings">
+                <h2 class="sol-h2">For sale <span class="sol-chip__n" x-text="listings.length"></span></h2>
+                <ul class="sol-grid">
                     <template x-for="l in listings" :key="l.asset">
-                        <a class="si-card sm-card" :href="itemUrl(l.asset)" :data-asset="l.asset">
-                            <span class="si-card-art sm-art"><img :src="art(l)" :class="{'is-template': l.kind === 'flobit'}" :alt="l.name" loading="lazy" x-on:error="artFallback($event, l.asset)"></span>
-                            <span class="si-card-meta"><b x-text="l.name"></b><span class="sm-price" :class="l.currency ? 'is-dust' : 'is-sol'" x-text="price(l.amount, l.currency)"></span><small>Change price or delist →</small></span>
-                        </a>
+                        <li class="sol-card" data-chain="solana">
+                            <a class="sol-card__link" :href="itemUrl(l.asset)" :data-asset="l.asset">
+                                <span class="sol-card__img" :class="{'sol-card__img--tpl': l.kind === 'flobit'}"><img :src="art(l)" :alt="l.name" loading="lazy" x-on:error="artFallback($event, l.asset)"></span>
+                                <span class="sol-card__body"><span class="sol-card__title" x-text="l.name"></span><span class="sm-price" :class="l.currency ? 'is-dust' : 'is-sol'" x-text="price(l.amount, l.currency)"></span><small class="sol-note">Change price or delist →</small></span>
+                            </a>
+                        </li>
                     </template>
-                </div>
-                <p class="si-empty" x-show="!$store.sol.loading && !listings.length">Nothing listed.</p>
+                </ul>
+                <p class="sol-note" x-show="!$store.sol.loading && !listings.length">Nothing listed.</p>
             </section>
-            <section class="si-panel" data-test="my-items">
-                <div class="si-panel-head"><h2 class="si-h2">In your account <small class="si-muted" x-text="items.length"></small></h2><p class="si-muted" x-show="$store.sol.loading">Reading your account…</p></div>
-                <div class="si-grid">
+            <section data-test="my-items">
+                <h2 class="sol-h2">In your wallet <span class="sol-chip__n" x-text="items.length"></span></h2>
+                <p class="sol-note" x-show="$store.sol.loading">Reading your wallet…</p>
+                <ul class="sol-grid">
                     <template x-for="i in items" :key="i.asset">
-                        <a class="si-card sm-card" :href="itemUrl(i.asset)" :data-asset="i.asset">
-                            <span class="si-card-art sm-art"><img :src="art(i)" :class="{'is-template': i.kind === 'flobit'}" :alt="i.name" loading="lazy" x-on:error="artFallback($event, i.asset)"></span>
-                            <span class="si-card-meta"><b x-text="i.name"></b><small x-text="kindLabel(i.kind) + ' · Sell →'"></small></span>
-                        </a>
+                        <li class="sol-card" data-chain="solana">
+                            <a class="sol-card__link" :href="itemUrl(i.asset)" :data-asset="i.asset">
+                                <span class="sol-card__img" :class="{'sol-card__img--tpl': i.kind === 'flobit'}"><img :src="art(i)" :alt="i.name" loading="lazy" x-on:error="artFallback($event, i.asset)"></span>
+                                <span class="sol-card__body"><span class="sol-card__title" x-text="i.name"></span><small class="sol-note" x-text="kindLabel(i.kind) + ' · Sell →'"></small></span>
+                            </a>
+                        </li>
                     </template>
-                </div>
-                <p class="si-empty" x-show="!$store.sol.loading && !items.length">No Flovatar item in this account. Bring yours through <a href="{{ $boot['portalUrl'] }}">the Portal</a>.</p>
+                </ul>
+                <p class="sol-note" x-show="!$store.sol.loading && !items.length">No Flovatar item in this wallet. Bring yours through <a href="{{ $boot['portalUrl'] }}">the Portal</a>.</p>
             </section>
         </div>
     </template>

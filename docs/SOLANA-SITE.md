@@ -248,5 +248,10 @@ Merged from `feat/dust-market` (pages, TCMP encoder, chain readers: `docs/SOLANA
   `list_core`, `42NV3C69…`), price edited (`4KaGjeNf…`), bought by another wallet (`7u8u9jEJ…`), gifted back from the
   item page (`3vtKwKDX…`). In escrow and after the sale the 3 Flobits stayed owned by the host's equip PDA with the
   same `eq:` attributes; the buyer received them with the Flovatar.
-- Still separate: the market pages keep their own document + wallet store (Islands style); moving them into the v2
-  layout with `window.FlovatarWallet` is a follow-up.
+- Market pages in the site's v2 layout (done 7–8 Dec): `sol-market/layout.blade.php` wraps `<x-guest-layout>` (v2 nav,
+  chain pill, footer, first-visit banner) with market tabs; the market's own wallet sheet (Privy/injected) is gone. The
+  `sol` Alpine store follows `window.FlovatarWallet` (`sol-wallet-change`), `connect()` opens the site picker; sending
+  = `signTransaction` + `/market/api/send` (TxGuard: TCMP only), `signAndSend` as fallback (`sendWithSiteWallet` in
+  `api.mjs`); Jupiter passthrough wraps the site wallet. Scripts register on the site's Alpine (`alpine:init`) from the
+  `head-scripts` stack. Devnet QA with W1's real wallet (QA Wallet, SIWS): list `5EbvL4S8…`, delist `5CDnfYiw…`, buy
+  `3uYqTnpk…`, items returned by gift from the item pages `2tFYSWvG…`, `5KZUe15Y…`.

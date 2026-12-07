@@ -142,3 +142,26 @@ export function createMockApi(real, opts = {}) {
         reset() { write(fresh()); },
     };
 }
+
+const toBase64 = (bytes) => {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+    return typeof btoa === 'function' ? btoa(s) : Buffer.from(bytes).toString('base64');
+};
+
+/**
+ * Send a market transaction with the site wallet (window.FlovatarWallet): it SIGNS (signTransaction → signed wire
+ * bytes) and the page broadcasts through /market/api/send (keyed RPC on the server; TxGuard = TCMP only). A wallet
+ * without signTransaction falls back to signAndSend. Resolves with the signature (base58).
+ */
+export async function sendWithSiteWallet(w, tx, sendApi) {
+    if (typeof w.signTransaction === 'function') {
+        const signed = await w.signTransaction(tx);
+        const bytes = signed instanceof Uint8Array ? signed : (signed && typeof signed.serialize === 'function' ? signed.serialize() : new Uint8Array(signed));
+        const out = await sendApi(toBase64(bytes));
+        if (!out || !out.signature) { throw new Error((out && out.error) || 'The transaction was not sent.'); }
+        return out.signature;
+    }
+    const out = await w.signAndSend(tx);
+    return typeof out === 'string' ? out : out && out.signature;
+}
