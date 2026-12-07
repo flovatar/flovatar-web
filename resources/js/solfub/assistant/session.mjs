@@ -7,6 +7,8 @@ import * as C from '../client.mjs';
 import {PublicKey} from '@solana/web3.js';
 
 const utf8 = (s) => new TextEncoder().encode(s);
+/** Endpoints the studio's vending machine may call with the token (request()). Login, refills and grants have their own methods. */
+export const MACHINE_PATHS = [/^\/tank$/, /^\/me$/, /^\/conversations\/[0-9]{1,12}$/, /^\/conversations\/[0-9]{1,12}\/(messages|confirm)$/, /^\/runs\/[0-9]{1,12}$/];
 
 export class Refused extends Error {
     constructor(message, checks = []) { super(message); this.checks = checks; }
@@ -94,6 +96,8 @@ export function createAssistant(deps) {
         get state() { return state; },
         hasToken: () => token !== null,
         hasGrant: () => grant !== null,
+        /** the assistant's public /meta (name, sizes, refill range, voice): a copy, after start() passed */
+        publicMeta: () => (meta && state.ready ? JSON.parse(JSON.stringify(meta)) : null),
 
         /** Boot + /meta checks. Nothing else works until these pass. */
         async start() {
@@ -306,6 +310,52 @@ export function createAssistant(deps) {
             guard(e0);
             set({credit: r, balance: typeof r.balance === 'number' ? r.balance : state.balance, refillStatus: r.already ? 'Already credited (same signature).' : 'Credited ' + r.credited + ' Đ.'});
             return r;
+        },
+
+        // ---- conversation mode (the studio's Desiglicious vending machine, resources/js/solfub/machine.mjs): a grant for
+        // THIS draft, one Desiglicious conversation that carries it, then any number of messages while the tank pays.
+        // The bearer token and the grant still never leave this closure.
+
+        /** Grant (minted here if none) + the draft's conversation (Desiglicious reuses it and stores the fresh grant). */
+        async openConversation() {
+            need(token, 'Sign in to the assistant first.');
+            if (!grant) { await this.allowDraft(); }
+            const e0 = epoch;
+            let c;
+            try {
+                c = (await call('POST', '/conversations', {body: {draft_id: bound.draftId, grant}, token})).json;
+            } catch (e) {
+                if (e instanceof K.ApiError && e.body && e.body.errors && e.body.errors.grant) { clearGrant(); }
+                throw e;
+            }
+            guard(e0);
+            return c;
+        },
+
+        /** Authenticated call to one of the machine's endpoints only (path allowlist). Returns {status, json}. */
+        async request(method, path, body) {
+            need(token, 'Sign in to the assistant first.');
+            need(['GET', 'POST'].includes(method) && MACHINE_PATHS.some((re) => re.test(path)), 'Refusing this assistant request.');
+            const e0 = epoch;
+            const r = await call(method, path, body === undefined ? {token} : {body, token});
+            guard(e0);
+            if (path === '/tank' && r.json && typeof r.json.balance === 'number') { set({balance: r.json.balance}); }
+            return r;
+        },
+
+        /** Voice message -> text (multipart, same fetch rules as the JSON calls). */
+        async transcribe(form) {
+            need(token, 'Sign in to the assistant first.');
+            need(api.ok, 'The assistant is off.');
+            const e0 = epoch;
+            const url = api.base + '/transcriptions';
+            const res = await (deps.fetch || ((...a) => fetch(...a)))(url, {method: 'POST', body: form, headers: {Accept: 'application/json', Authorization: 'Bearer ' + token},
+                credentials: 'omit', mode: 'cors', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store'});
+            if (res.url && res.url !== url) { throw new Error('refusing: the API answered from another URL'); }
+            const j = await res.json().catch(() => ({}));
+            guard(e0);
+            if (!res.ok) { throw new K.ApiError(res.status, j, String(j.message || (res.status === 413 ? 'This recording is too large to upload.' : 'Transcription failed')).slice(0, 300)); }
+            return j;
         },
 
         /** Same signature again: the server is idempotent (already: true, never a double credit). */

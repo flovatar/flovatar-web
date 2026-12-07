@@ -60,6 +60,7 @@ export function createApi(base = '/api/solfub') {
             return (await call('POST', d(id) + '/items', fd, true)).draft;
         },
         deleteItem: (id, itemId) => call('DELETE', d(id) + '/items/' + itemId + '?confirm=1'),
+        validateSvg: (svg, large = false) => call('POST', base + '/drafts/validate-svg', {svg, large: !!large}),
         destroy: (id) => call('DELETE', d(id) + '?confirm=1'),
         linkCommit: (id, {fub, signature}) => call('POST', d(id) + '/commit', {fub, signature}),
         requestSync: (id) => call('POST', d(id) + '/sync', {}),

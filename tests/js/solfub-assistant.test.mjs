@@ -220,6 +220,32 @@ test('session: full flow — SIWS, grant, one run, refill, finalized, credit, id
     assert.equal(w.desig.tokens.size, tokensBefore - 1);
 });
 
+test('session: the vending machine reaches only its own endpoints (path allowlist), token stays inside', async () => {
+    const wallet = keyWallet();
+    const w = world({signedInAs: wallet.address});
+    w.chain.fund(wallet.address, 500000000000n);
+    const {s, last} = session(w, {phantom: wallet});
+    await assert.rejects(s.request('GET', '/tank'), /Sign in to the assistant first/);
+    assert.equal(await s.start(), true);
+    s.bind({walletId: 'phantom', address: wallet.address, signedIn: wallet.address, draftId: 9});
+    await s.signIn();
+    const c = await s.openConversation();
+    assert.equal(s.hasGrant(), true);
+    assert.equal(w.desig.conversations[0].draftId, 9);
+    const sent = await s.request('POST', '/conversations/' + c.id + '/messages', {content: 'hello', size: 'sip'});
+    assert.equal(sent.status, 202);
+    const run = await s.request('GET', '/runs/' + c.id);
+    assert.match(run.json.message.content, /draft 9/);
+    const tank = await s.request('GET', '/tank');
+    assert.equal(tank.json.balance, last().balance);
+    for (const [m, p] of [['DELETE', '/tank'], ['GET', '/auth/logout'], ['POST', '/tank/refills'], ['GET', '/tank?x=1'], ['GET', '/conversations/1/../../me'],
+        ['GET', 'https://evil.example/tank'], ['PUT', '/conversations/1'], ['GET', '/conversations/abc']]) {
+        await assert.rejects(s.request(m, p), /Refusing this assistant request/, m + ' ' + p);
+    }
+    assert.ok(!JSON.stringify(last()).includes('|') && !JSON.stringify(last()).includes('sfg1_'), 'no token or grant in public state');
+    assert.equal(typeof s.publicMeta(), 'object');
+});
+
 test('session: wallet change during sign-in aborts (no token kept)', async () => {
     const wallet = keyWallet();
     const w = world();

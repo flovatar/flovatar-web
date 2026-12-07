@@ -24,7 +24,8 @@ import {createDemo, createDemoWallet, DEMO_BUYER, DEMO_WALLET} from './mock.mjs'
 import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, isEmail, createDemoAccount} from '../sol-account/account.mjs';
 import {sha256, hex} from './sha256.mjs';
 import {b58encode} from '../portal/core.mjs';
-import {solfubAssistant} from './assistant/panel.mjs';
+import {machineMixin} from './machine.mjs';
+import {precheckSvg, fmtDust as fmtWholeDust, RARITIES} from '../fub/util.mjs';
 
 const BOOT = window.SOLFUB || {};
 const QUERY = new URLSearchParams(window.location.search);
@@ -88,6 +89,20 @@ const walletInstances = {};
  * (SIWS) is also the studio session (App\Support\SolanaLogin sets solfub.wallet). Demo pages keep their own wallet.
  */
 const useSite = () => !MOCK && !!window.FlovatarWallet;
+/**
+ * The site session can outlive the wallet connection (a new tab, a locked extension): the address is known but no wallet
+ * is connected to sign. Open the site picker and wait until a wallet is connected again (60 s).
+ */
+async function ensureSiteAdapter() {
+    const fw = window.FlovatarWallet;
+    if (!fw || (fw.snapshot().wallet && fw.snapshot().address)) { return; }
+    window.dispatchEvent(new CustomEvent('sol-wallet-open', {detail: {notice: 'Reconnect your wallet to sign.'}}));
+    for (let i = 0; i < 120; i++) {
+        await sleep(500);
+        if (fw.snapshot().wallet && fw.snapshot().address) { return; }
+    }
+    throw new Error('Connect your wallet (top right) to sign, then try again.');
+}
 function siteWallet() {
     const fw = window.FlovatarWallet;
     return {
@@ -96,8 +111,8 @@ function siteWallet() {
         get address() { return fw.address; },
         available: () => true,
         connect: () => fw.connect(),
-        signMessage: (bytes) => fw.signMessage(bytes),
-        signTransaction: (tx) => fw.signTransaction(tx),
+        signMessage: async (bytes) => { await ensureSiteAdapter(); return fw.signMessage(bytes); },
+        signTransaction: async (tx) => { await ensureSiteAdapter(); return fw.signTransaction(tx); },
         onChange(cb) { fw.on('change', (s) => cb(s.address || null)); },
         disconnect: () => fw.disconnect(),
     };
@@ -725,7 +740,9 @@ function solfubShow(ref) {
             if (this.f.minted >= this.f.maxSupply && this.f.status !== 'building') { out.push('Sold out.'); }
             if (this.config && (this.config.paused & C.PAUSE.MINT)) { out.push('Minting is paused on chain right now.'); }
             if (!this.payoutReady) { out.push('The creator’s payout wallet has no ĐUST account yet, so mints are not possible right now.'); }
-            for (const l of this.layers) { if (l.required && !this.picks[l.key]) { out.push('Pick an item for “' + l.name + '”.'); } }
+            // the program refuses a mint whose buyer is the payout wallet (same ĐUST account twice: Anchor 2040)
+            if (this.wallet && this.wallet.address && this.wallet.address === this.f.payout) { out.push('This wallet receives this FUB’s mint payouts, so it can’t mint here: switch to another wallet.'); }
+            for (const l of this.layers) { if (l.required && (this.picks[l.key] === null || this.picks[l.key] === undefined)) { out.push('Pick an item for “' + l.name + '”.'); } } // chain item ids start at 0
             return out;
         },
         get balanceProblem() {
@@ -773,9 +790,197 @@ function solfubShow(ref) {
     });
 }
 
+// ------------------------------------------------------------------------------------------------ the testnet FUB v1 UI on Solana
+// /builder/fub (resources/views/solfub/v1/*): the Flow FUB v1 studio, F.U.N. builder and F.U.N. page (same markup and UX
+// as testnet: .fub-shell, Desiglicious 3000 vending machine, in-page dialogs) on the Solana chain logic above.
+const STUDIO = '/builder/fub';
+const ASSIST = window.SOLFUB_ASSISTANT && window.SOLFUB_ASSISTANT.apiBase ? window.SOLFUB_ASSISTANT : null;
+let assistCsrf = null;
+const assistantCsrf = async () => assistCsrf || (assistCsrf = (await (await fetch('/csrf-token?t=' + Date.now(), {credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}})).json()).token);
+/** copy property descriptors (getters stay getters) from src onto target, overriding */
+function mix(target, src) {
+    for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(src))) { Object.defineProperty(target, k, d); }
+    return target;
+}
+const studioHref = (id) => STUDIO + (id ? '/' + id : '') + (MOCK ? '?mock=1' : '');
+// voucher art = its TerraKit template (SOLANA_CHAIN_ART_HOST: the Flow-side art origin, '' = this site)
+const TPL_IMG = (t) => (t ? (BOOT.artHost || '') + '/api/image/template/' + Number(t) : '');
+
+function solfubFubStudio(draftId) {
+    const s = solfubStudio(draftId);
+    const base = {init: s.init, afterSignIn: s.afterSignIn, commit: s.commit, openCommit: s.openCommit, setDraft: s.setDraft};
+    mix(s, machineMixin({
+        boot: ASSIST, walletFor: walletById, chain: chainOf, mock: MOCK, csrf: assistantCsrf,
+        dustOf: async (a) => (await chainOf().dustOf(a)).amount,
+        solOf: (a) => chainOf().conn.getBalance(new PublicKey(a)),
+    }));
+    return mix(s, {
+        RARITIES, STUDIO, fmtDust: fmtWholeDust, fmtUnits: fmtDust, studioHref,
+        assetsLoading: false, assetsError: '', previewRev: 0, creating: false,
+        async init() {
+            await base.init.call(this);
+            this.aPeek();
+        },
+        async afterSignIn() {
+            await base.afterSignIn.call(this);
+            if (!this.id && this.wallet) { this.loadAssets(); }
+        },
+        /** vouchers + islands + balances of the wallet (Core assets on Solana) */
+        async loadAssets(force = false) {
+            if (!this.wallet || (this.assets && !force) || this.assetsLoading) { return; }
+            this.assetsLoading = true; this.assetsError = '';
+            try {
+                if (!this.config) { this.config = await chainOf().config(); }
+                this.assets = await chainOf().walletAssets(this.wallet.address);
+                const free = this.assets.islands.find((i) => i.free);
+                if (!this.island && free) { this.island = free.address; }
+            } catch (e) { this.assetsError = 'Could not read your vouchers and islands on Solana: ' + errText(e); }
+            this.assetsLoading = false;
+        },
+        async openCommit() {
+            this.tab = 'commit';
+            if (this.assets || !this.wallet) { return; }
+            this.busy = 'Reading your vouchers and islands on Solana\u2026';
+            await this.loadAssets();
+            this.busy = '';
+            if (this.assetsError) { this.error = this.assetsError; }
+        },
+        get needsVerify() { return this.needsSignIn; },
+        get verifying() { return !!this.walletBusy; },
+        verifyWallet() { return this.signIn(); },
+        connect() { this.openWallets(); },
+        get voucherCount() { return this.assets ? this.assets.vouchers.length : 0; },
+        get freeIslands() { return this.assets ? this.assets.islands.filter((i) => i.free) : []; },
+        get voucherCards() { return this.assets ? this.assets.vouchers.map((v) => ({id: v.address, rarity: v.rarity, img: TPL_IMG(v.templateId), label: v.flowId ? '#' + v.flowId : short(v.address)})) : []; },
+        get myDrafts() { return (this.drafts || []).filter((x) => x.status !== 'published'); },
+        get myFubs() { return (this.drafts || []).filter((x) => x.status === 'published' && x.chainId); },
+        voucherChips() {
+            const c = {};
+            for (const v of (this.assets ? this.assets.vouchers : [])) { c[v.rarity] = (c[v.rarity] || 0) + 1; }
+            return Object.entries(c).map(([r, n]) => ({r, n}));
+        },
+        async createDraft() {
+            const name = (this.newName || '').trim();
+            if (!name) { this.error = 'Give your FUB a name.'; return; }
+            this.creating = true;
+            await this.run('Creating your draft\u2026', async () => {
+                const d = await backend().create(name);
+                if (MOCK) { this.id = d.id; this.setDraft(d); return; }
+                window.location.href = studioHref(d.id);
+            });
+            this.creating = false;
+        },
+        setDraft(d) { base.setDraft.call(this, d); this.previewRev++; },
+        draftItemImg(it) { return this.itemImg(it); },
+        islandImg(i) { return i && BOOT.islandsArt ? '/islands/api/art/' + i.address : ''; },
+        islandBlockReason(i) { return (i && i.reason) || 'Not available for a FUB.'; },
+        pickCommitIsland(i) { if (i && i.free && !this.busy) { this.island = i.address; } },
+        get commitIsland() { return this.island; },
+        get islandObj() { return this.assets ? this.assets.islands.find((i) => i.address === this.island) || null : null; },
+        async renameLayer(l) {
+            const n = window.prompt('Layer name', l.name);
+            if (!n || !n.trim() || MOCK) { return; }
+            await this.run('Saving\u2026', async () => this.setDraft(await api.updateLayer(this.id, l.key, {name: n.trim()})));
+        },
+        async deleteDraft() {
+            if (!(await this.ask({title: 'Delete this draft?', body: 'Delete \u201c' + this.d.name + '\u201d, its layers, items and uploaded art?', ok: 'Delete', danger: true}))) { return; }
+            await this.run('Deleting\u2026', async () => { if (!MOCK) { await api.destroy(this.id); } window.location.href = studioHref(0); });
+        },
+        // item dialog: the same checks as testnet (browser precheck, then the server's sanitiser), the file goes up on Save
+        async pickFile(ev) {
+            const f = ev.target.files && ev.target.files[0];
+            this.formFile = f || null;
+            this.form = {...this.form, check: null};
+            if (!f) { return; }
+            const text = await f.text();
+            const check = precheckSvg(text);
+            if (check.ok && !MOCK) {
+                try { check.server = await api.validateSvg(text, !!this.form.large); } catch (e) { check.server = {ok: false, errors: [errText(e)], removed: [], size: 0}; }
+            }
+            this.form = {...this.form, check, name: this.form.name || f.name.replace(/\.svg$/i, '').replace(/[-_]+/g, ' ').slice(0, 40)};
+        },
+        resync() { return this.requestSync(); },
+        async commit() {
+            await base.commit.call(this);
+            if (this.committed && this.tab === 'sync') { this.tab = 'publish'; this.check = null; }
+        },
+        get syncLabel() {
+            if (!this.d) { return ''; }
+            return ({idle: 'on chain', pending: 'waiting for the operator\u2026', running: 'writing to chain\u2026', error: 'sync error'})[this.d.syncState] || this.d.syncState;
+        },
+        get tierLayers() { return ({common: 8, epic: 12, legendary: 16})[this.capacity.tier] || 8; },
+    });
+}
+
+/** /fub/{id|address}: the testnet F.U.N. builder (one tab per layer, big preview, Mint button) on the Solana program */
+function solfubBuilder(ref) {
+    const s = solfubShow(ref);
+    const base = {load: s.load};
+    return mix(s, {
+        layer: '',
+        async load() {
+            await base.load.call(this);
+            if (this.layers.length && !this.layers.some((l) => l.key === this.layer)) { this.layer = this.layers[0].key; }
+        },
+        layerOf(key) { return this.layers.find((l) => l.key === key) || null; },
+        dice() { this.shuffle(); },
+        get total() { return this.quote; },
+        get pubRef() { return this.f ? String(this.f.id) : this.ref; },
+        funUrl(serial) { return '/fub/' + this.pubRef + '/fun/' + Number(serial) + (MOCK ? '?mock=1' : ''); },
+        get split() {
+            const q = this.quote;
+            return {creator: (q * 9500n) / 10000n, burned: (q * 250n) / 10000n};
+        },
+    });
+}
+
+/** /fub/{id|address}/fun/{serial}: one F.U.N. (Core asset ["fun", fub, serial]) read from the chain */
+function solfubFun(ref, serial) {
+    return withWallet({
+        ref: String(ref), serial: Number(serial), loading: true, error: '', fub: null, fubName: '', address: null, asset: null, owner: null, name: '', traits: [], img: '', ai: false, license: '',
+        async init() {
+            try {
+                if (MOCK) { throw new Error('The F.U.N. page is not part of the demo.'); }
+                const chain = chainOf();
+                this.address = /^[0-9]+$/.test(this.ref) ? await chain.fubAddressById(this.ref) : this.ref;
+                if (!this.address) { throw new Error('There is no FUB #' + this.ref + ' on Solana ' + BOOT.cluster + '.'); }
+                const raw = await chain.fub(this.address);
+                if (!raw) { throw new Error('FUB not found on chain.'); }
+                this.fub = plainFub(raw.f);
+                const meta = await api.meta(this.address);
+                this.fubName = (meta && meta.known && meta.name) || ('FUB #' + this.fub.id);
+                this.asset = C.funPda(this.address, this.serial, BOOT.programId).toBase58();
+                const acc = await chain.conn.getAccountInfo(new PublicKey(this.asset));
+                const a = acc ? C.decodeCoreAsset(acc.data) : null;
+                if (!a) { throw new Error('F.U.N. #' + this.serial + ' of this FUB was not minted yet.'); }
+                this.owner = a.owner.toBase58();
+                this.name = a.name;
+                const names = {};
+                ((meta && meta.layers) || []).forEach((l) => { names[l.key] = l.name; });
+                const shas = [];
+                for (const l of raw.f.layers) {
+                    const v = a.attributes[l.key];
+                    if (v === undefined || !/^[0-9]+$/.test(v)) { continue; }
+                    const id = Number(v);
+                    const r = raw.records[id];
+                    const m = (meta && meta.items && meta.items[String(id)]) || {};
+                    this.traits.push({layer: names[l.key] || l.key, name: m.name || ('Item #' + id), rarity: m.rarity || ''});
+                    if (r) { shas.push(Buffer.from(r.sha256).toString('hex')); }
+                }
+                this.ai = a.attributes.ai_assisted === 'true';
+                this.license = a.attributes.license || '';
+                this.img = shas.length ? composeUrl(shas) : '';
+            } catch (e) { this.error = errText(e); }
+            this.loading = false;
+        },
+    });
+}
+
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('solfubHome', solfubHome);
     window.Alpine.data('solfubStudio', solfubStudio);
     window.Alpine.data('solfubShow', solfubShow);
-    window.Alpine.data('solfubAssistant', (boot) => solfubAssistant(boot, {walletFor: walletById, chain: chainOf, mock: MOCK})); // docs/SOLFUB-ASSISTANT.md
+    window.Alpine.data('solfubFubStudio', solfubFubStudio); // /builder/fub[/{draft}]: the testnet FUB v1 studio on Solana
+    window.Alpine.data('solfubBuilder', solfubBuilder);     // /fub/{id|address}: the testnet F.U.N. builder on Solana
+    window.Alpine.data('solfubFun', solfubFun);             // /fub/{id|address}/fun/{serial}
 });
