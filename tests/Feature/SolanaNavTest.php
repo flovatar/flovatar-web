@@ -240,8 +240,10 @@ class SolanaNavTest extends TestCase
         $this->assertStringContainsString('GET SOL AND ĐUST', $gs);
         $this->assertStringContainsString('Flovatar lives on the <span class="highlight-txt">Solana blockchain</span>', $gs);
         $this->assertStringContainsString('Test site: <span class="highlight-txt">devnet SOL</span>', $gs);
+        // the footer's "Works with" lists both chains on purpose (Luca, 7 Dec 2026): the page copy only
+        $gsBody = preg_replace('#<footer id="footer".*?</footer>#s', '', $gs);
         foreach (['Blocto', 'Dapper', 'GET FLOW CURRENCY', 'SET UP A FLOW WALLET', 'Flow Wallet', 'Built on Flow'] as $flowCopy) {
-            $this->assertStringNotContainsString($flowCopy, $gs, "get-started: $flowCopy");
+            $this->assertStringNotContainsString($flowCopy, $gsBody, "get-started: $flowCopy");
         }
         $flowGs = $this->get('http://localhost/get-started')->getContent();
         $this->assertStringContainsString('SET UP A FLOW WALLET', $flowGs);

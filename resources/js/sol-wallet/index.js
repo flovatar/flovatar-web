@@ -208,6 +208,11 @@ function solWallet() {
             window.addEventListener('sol-wallet-open', (e) => this.open((e.detail && e.detail.notice) || ''));
             this.list = choices();
             core.restore().then((s) => { this.snap = s; publish(s); markReady(s); }, () => markReady(core.snapshot()));
+            // ?signup=1 (the Flow site's "Sign up" buttons with SOLANA_POINTERS): open the sign-in panel (email + Face ID)
+            if (QUERY.get('signup') === '1') {
+                try { const u = new URL(window.location.href); u.searchParams.delete('signup'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* keep the URL */ }
+                this.$nextTick(() => { if (!this.snap.address) { this.open('Sign up with your email. Face ID is optional, no wallet needed.'); } });
+            }
         },
         get explorer() { return this.snap.address ? FlovatarWallet.explorerAddress(this.snap.address) : '#'; },
         open(notice = '') {

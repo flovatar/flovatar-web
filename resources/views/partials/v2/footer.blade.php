@@ -1,6 +1,7 @@
 {{--
     Site v2 footer (App\Support\SiteV2): one footer for every page. Replaces the v1 footer + the "powered by" band.
     No app-store / MoonPay / retired tools; ĐUST with Đ.
+    "Works with" + "Powered by" (Luca, 7 Dec 2026): both chains, the host's own chain first (same lists as develop's footer).
 --}}
 <footer id="footer" class="v2-foot">
     <div class="container">
@@ -8,7 +9,7 @@
             <div class="v2-foot__brand">
                 <a class="v2-foot__logo" href="/" aria-label="Flovatar home"><img src="/images/flovatar-logo.svg" alt="Flovatar" width="150" height="48"></a>
 @if(\App\Support\Chain::isSolana())
-                <p class="v2-foot__powered">Powered by <a href="https://solana.com" target="_blank" rel="noopener">Solana</a></p>
+                <p class="v2-foot__powered">Powered by <a href="https://solana.com" target="_blank" rel="noopener">Solana</a> · <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>
 @else
                 <p class="v2-foot__powered">Powered by <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>
 @endif
@@ -65,9 +66,16 @@
                 <h3>Works with</h3>
                 <ul>
 @if(\App\Support\Chain::isSolana())
+                    <li><a href="https://solana.com" target="_blank" rel="noopener">Solana</a></li>
                     <li><a href="https://phantom.com" target="_blank" rel="noopener">Phantom</a></li>
+                    <li><a href="https://www.privy.io" target="_blank" rel="noopener">Privy</a></li>
+                    <li><a href="https://metamask.io" target="_blank" rel="noopener">MetaMask</a></li>
                     <li><a href="https://solflare.com" target="_blank" rel="noopener">Solflare</a></li>
                     <li><a href="https://backpack.app" target="_blank" rel="noopener">Backpack</a></li>
+                    <li><a href="https://wallet.flow.com" target="_blank" rel="noopener">Flow Wallet</a></li>
+                    <li><a href="https://www.meetdapper.com" target="_blank" rel="noopener">Dapper</a></li>
+                    <li><a href="https://www.ecdao.org" target="_blank" rel="noopener">Emerald City</a></li>
+                    <li><a href="https://find.xyz" target="_blank" rel="noopener">.find</a></li>
                     <li><a href="#" data-sol-wallet="footer-email" x-on:click.prevent="window.FlovatarWallet && window.FlovatarWallet.connect().catch(() => null)">Email or wallet sign-in</a></li>
                     <li><a href="{{ \App\Support\Chain::flowUrl() }}" rel="noopener">Flovatar on Flow</a></li>
 @else

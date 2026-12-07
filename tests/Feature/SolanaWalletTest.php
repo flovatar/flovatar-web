@@ -317,9 +317,9 @@ class SolanaWalletTest extends TestCase
             // footer per chain
             preg_match('#<footer id="footer".*?</footer>#s', $html, $foot);
             $foot = $foot[0] ?? '';
-            $this->assertStringContainsString('Powered by <a href="https://solana.com"', $foot);
-            $this->assertStringContainsString('>Phantom</a>', $foot);
-            $this->assertStringNotContainsString('Dapper', $foot);
+            // both chains, Solana first (Luca, 7 Dec 2026)
+            $this->assertStringContainsString('Powered by <a href="https://solana.com" target="_blank" rel="noopener">Solana</a> · <a href="https://flow.com"', $foot);
+            $this->assertMatchesRegularExpression('#>Solana</a>.*>Phantom</a>.*>Privy</a>.*>MetaMask</a>.*>Flow Wallet</a>.*>Dapper</a>.*>Emerald City</a>.*>\.find</a>#s', $foot);
             $this->assertStringNotContainsString('Powered by <a href="https://flow.com"', $foot);
         }
     }
