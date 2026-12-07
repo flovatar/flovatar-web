@@ -8,7 +8,12 @@ use Illuminate\Support\Facades\Route;
  * while SOLANA_ISLANDS=true, on SOLANA_ISLANDS_HOST only, BEFORE the Flow islands routes (so /islands of that host is the
  * Solana version and every other host keeps the Flow pages).
  */
-Route::get('islands', [C::class, 'index'])->name('sol-islands.index');
+// on the Solana site host: the WebGL belt in the site layout (SolanaIslandsBeltController); elsewhere / ?mock=1: C::index
+Route::get('islands', [\App\Http\Controllers\SolanaIslandsBeltController::class, 'index'])->name('sol-islands.index');
+// belt data: manifest + island art without the sky (content-keyed, immutable; no throttle: a big belt loads one per island)
+Route::get('islands/api/belt', [\App\Http\Controllers\SolanaIslandsBeltController::class, 'manifest'])->name('sol-islands.api.belt');
+Route::get('islands/api/belt/art/{serial}-{key}.svg', [\App\Http\Controllers\SolanaIslandsBeltController::class, 'art'])
+    ->where(['serial' => '[0-9]{1,6}', 'key' => '[a-f0-9]{12}'])->name('sol-islands.api.belt.art');
 Route::get('islands/terraform', [C::class, 'terraform'])->name('sol-islands.terraform');
 Route::get('islands/build', fn () => redirect('/islands/terraform'));
 Route::get('islands/meta/{serial}.json', [C::class, 'meta'])->whereNumber('serial')->name('sol-islands.meta');
