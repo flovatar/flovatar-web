@@ -212,10 +212,11 @@ Route::get('flovatars/json/{flovatarId}', [JsonController::class, 'flovatar'])->
 Route::get('flobots/json/{flobotId}', [JsonController::class, 'flobot'])->whereNumber('flobotId');
 Route::get('components/json/{componentId}',  [JsonController::class, 'component'])->whereNumber('componentId');
 Route::get('collectibles/json/{collectibleId}', [JsonController::class, 'collectible'])->whereNumber('collectibleId');
-// EVM-A (Flow EVM): accessory tokenURI + collection-level contractURI, and the read-only EVM wallet gallery
+// EVM-A (Flow EVM): accessory tokenURI + collection-level contractURI. KEPT after the bridge UI was removed (Dec 2026):
+// the mainnet contracts' EVMBridgedMetadata / ERC-721 tokenURI + contractURI point at these JSON documents, and
+// Flovatars, Flobits and Flobots are already bridged to Flow EVM on mainnet (KB notes/evm-recap-2026-12.md).
 Route::get('accessories/json/{accessoryId}', [JsonController::class, 'accessory'])->whereNumber('accessoryId');
 Route::get('evm/collections/{slug}.json', [JsonController::class, 'evmCollection'])->where('slug', '[a-z]+');
-Route::get('evm', [\App\Http\Controllers\EvmController::class, 'gallery'])->name('evm.gallery');
 
 Route::get('flovatars/{flovatarId}', [RedirectController::class, 'flovatar']);
 Route::get('flobots/{flobotId}', [RedirectController::class, 'flobot']);

@@ -81,10 +81,6 @@
     {{-- ĐUST ⇄ FLOW swap config (testnet): "pay with FLOW" for FUB tank refills (resources/js/app/fub-v1.js) --}}
     <script>window.DUST_SWAP = @json(\App\Support\DustSwap::bootstrap());</script>
 @endif
-@if(\App\Support\DustEvm::enabled())
-    {{-- Buy ĐUST with a Flow EVM stablecoin / from another chain (testnet): config for resources/js/evm/dust-evm.js --}}
-    <script>window.DUST_EVM = @json(\App\Support\DustEvm::bootstrap());</script>
-@endif
 @if(\App\Support\PasskeyLogin::enabled())
     {{-- testnet passkey sign-in: static-safe runtime config for resources/js/passkey.js --}}
     <script>window.PASSKEY_LOGIN = @json(\App\Support\PasskeyLogin::bootstrap());</script>

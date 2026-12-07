@@ -77,8 +77,7 @@ it works the same in server-rendered pages and headless shells.
   `executing-transaction`, `loading-completed`, `transaction-error`; a start that never submits a transaction closes
   quietly), and `resources/js/flow/fcl-tx.js` (`mutate()`, used by every transaction file) reports the prompt and the
   real Flow statuses of each transaction when `window.txLoader` exists. Without it (v1) `mutate()` is unchanged. A new
-  flow that calls `fcl.mutate` directly should call `txLoader.status(transaction, txId)` in its subscribe callback
-  (see `runTx` in `resources/js/app/evm.js`). `loading-start` may carry `{kind: 'work', label}` for waits with nothing to sign.
+  flow that calls `fcl.mutate` directly should call `txLoader.status(transaction, txId)` in its subscribe callback. `loading-start` may carry `{kind: 'work', label}` for waits with nothing to sign.
 - **Errors**: `appData.handleTransactionErrorMessage` keeps the v1 error modal closed while `window.txLoader` exists; the
   loader shows the message (short readable reason in the toast, raw text under "Technical details" in the overlay).
   A `transaction-error` with nothing running (e.g. "The swap could not be quoted") is a plain notice.
