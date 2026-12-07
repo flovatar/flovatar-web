@@ -39,8 +39,8 @@ jobs:
         run: |
           # branch -> sites whose Forge deploy runs that branch
           case "$BRANCH" in
-            develop)              sites="testnet" ;;
-            feature/solana-site)  sites="solana" ;;
+            develop)              sites="testnet,solana" ;;  # testnet.flovatar.com + solana.flovatar.com both deploy develop
+            feature/solana-site)  sites="solana" ;;           # until the branch is deleted (merged into develop)
             relaunch/laravel12)   sites="prod" ;;
             *)                    sites="" ;;
           esac

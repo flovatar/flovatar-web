@@ -5,8 +5,8 @@ and took MySQL with it. So production assets are built off the box, on every pus
 
 ## Build (`.github/workflows/assets.yml`)
 
-- Runs on every push to `develop` (sites `testnet` + `solana`), `relaunch/laravel12` (`prod`) and
-  `feature/solana-site` while it exists (`solana`); manual runs: Actions → assets → Run workflow (pick the branch,
+- Runs on every push to `develop` (sites `testnet` + `solana`: both hosts deploy develop) and `relaunch/laravel12`
+  (`prod`); manual runs: Actions → assets → Run workflow (pick the branch,
   optional `sites` = `testnet,solana,prod`, `force`).
 - Per site: `npm ci`, the site's public build env `.github/build-env/<site>.env` (`set -a`), `npm run production`
   (Mix + `bin/fx-assets.mjs`), `npm run portal:privy -- --force` when the env file sets `BUILD_PORTAL_PRIVY=1`, then
