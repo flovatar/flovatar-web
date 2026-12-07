@@ -287,7 +287,7 @@ class SolanaSiteTest extends TestCase
         $this->assertStringContainsString('id="hv"', $html, 'the v2 homepage');
         $this->assertStringNotContainsString('x-data="portal"', $html);
         $this->assertMatchesRegularExpression('/<body class="[^"]*v2-nav-flow site-v2 chain-solana">/', $html);
-        $this->assertStringContainsString('<a class="hv-btn" href="/portal" data-portal-cta="hero">Bring your Flovatars to Solana</a>', $html);
+        $this->assertStringContainsString('<a class="hv-btn" href="/portal" data-portal-cta="hero">Open the Portal</a>', $html);
         $this->assertStringContainsString('id="hv-portal"', $html);
         $this->assertStringContainsString('href="/portal" data-portal-cta="band"', $html);
         $this->assertStringContainsString('href="/portal" data-portal-cta="outro"', $html);
