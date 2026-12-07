@@ -36,9 +36,28 @@ class SolanaIslandsController extends Controller
         return $this->page('sol-islands.index', ['page' => 'home']);
     }
 
-    public function terraform()
+    /**
+     * /builder/asteroid: the Islands builder v2 of the Flow testnet (views islands/partials/builder + sol-islands/builder,
+     * JS resources/js/islands/builder.mjs with the Solana adapter resources/js/sol-asteroid) inside the site layout.
+     */
+    public function builder()
     {
-        return $this->page('sol-islands.terraform', ['page' => 'terraform']);
+        $cluster = (string) config('solana_islands.cluster');
+        $boot = [
+            'api' => '/islands/api',
+            'cluster' => $cluster,
+            'explorer' => 'https://explorer.solana.com',
+            'explorerSuffix' => $cluster === 'mainnet-beta' ? '' : '?cluster='.$cluster,
+            // unopened TerraKit packs open in place where the Solana pack pages are served (same path as /pack)
+            'packs' => \Illuminate\Support\Facades\Route::has('sol.api.packs') && \Illuminate\Support\Facades\Route::has('sol.api.pack-open'),
+            'packsProgram' => (string) config('solana_chain.flovatar_program'),
+            'portalUrl' => \Illuminate\Support\Facades\Route::has('portal') ? '/portal' : '/',
+            // TerraKit art = the voucher's Flow template image (SOLANA_CHAIN_ART_HOST; '' = this site, which shares the DB)
+            'artHost' => \App\Chain\Solana\Art::host(),
+        ];
+
+        return response()->view('sol-islands.builder', ['boot' => $boot])
+            ->header('X-Robots-Tag', $cluster !== 'mainnet-beta' ? 'noindex, nofollow' : 'all');
     }
 
     public function show(int $serial)

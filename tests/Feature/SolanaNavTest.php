@@ -177,7 +177,8 @@ class SolanaNavTest extends TestCase
         $nav = $this->nav($html);
         $this->assertStringContainsString('id="nav-sol-worlds" data-sol-nav="worlds"', $nav);
         $this->assertStringContainsString('<a href="/islands">Islands</a>', $nav);
-        $this->assertStringContainsString('<li><a href="/islands/terraform">Terraform</a></li>', $nav);
+        $this->assertStringContainsString('<li><a href="/builder/asteroid">Terraform</a></li>', $nav, 'terraforming = the Islands builder v2 at /builder/asteroid');
+        $this->assertStringNotContainsString('/islands/terraform', $html);
         $this->assertStringNotContainsString('/fub/studio', $nav);
         $this->assertStringContainsString('data-sol-nav="footer-islands"', $html);
 
@@ -299,6 +300,48 @@ class SolanaNavTest extends TestCase
         $this->assertStringNotContainsString('data-sol-login', $flow);
     }
 
+    public function test_asteroid_builder_is_the_islands_builder_v2_on_the_solana_host(): void
+    {
+        $this->withoutMix();
+        $this->loadRoutes(['solana_islands.enabled' => true, 'solana_islands.host' => self::SOL, 'solana_islands.art_file' => '', 'solana_islands.rpc_url' => 'https://rpc.example.test/?k=x',
+            'islands.show_size_meter' => true]);
+        $r = $this->get(self::SOL_URL.'/builder/asteroid')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $html = $r->getContent();
+        $this->assertStringNotContainsString('This feature lives on Flow', $html, '/builder/asteroid is off the Flow-only list here');
+        // the testnet builder v2 markup (shared partial) with the Solana component, in the site layout
+        foreach (['<section class="isb" x-data="solAsteroidBuilder" data-islands="builder"', 'data-islands="grid"', 'data-islands="burn-badge"', 'data-islands="randomize"',
+            'aria-label="Save a PNG of the preview"', 'data-islands="cta"', 'data-islands="review"', 'data-islands="understood"', 'data-islands="done"', 'Congratulations',
+            ':src="tabIcon(t.key, true)"', 'Reading your account on Solana', 'The islands program accepts this scene', 'about 0.005 SOL', 'id="main-nav"', 'window.SOL_ASTEROID = '] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        $this->assertMatchesRegularExpression('#window\.SOL_WALLET = .*?window\.SOL_ASTEROID = #s', $html, 'site wallet first, then the builder bundle (before app.js)');
+        $this->assertStringContainsString('"api":"\/islands\/api"', $html);
+        // no Flow wallet paths, no size figures (even with the internal meter flag on)
+        foreach (['data-islands="dapper"', '/terrakit/check', 'Flow blockchain', 'island contract', 'x-data="islandsBuilder"', 'fcl.authenticate()'] as $flow) {
+            $this->assertStringNotContainsString($flow, $html, $flow);
+        }
+        $this->assertDoesNotMatchRegularExpression('/\bKB\b|\bkB\b|bytes|isb-meter|data-islands="budget"/i', $html);
+        $this->assertStringContainsString('id="nav-sol-worlds"', $html);
+        $this->assertMatchesRegularExpression('#<li class="active " id="nav-sol-worlds"#', $html, 'Islands is the active entry');
+        $this->assertFalse(\App\Support\Chain::isFlowOnlyPath(\Illuminate\Http\Request::create(self::SOL_URL.'/builder/asteroid')));
+        $this->assertTrue(\App\Support\Chain::isFlowOnlyPath(\Illuminate\Http\Request::create(self::SOL_URL.'/builder')));
+
+        // the old Terraform page is gone: 302 to the builder
+        $this->get(self::SOL_URL.'/islands/terraform')->assertStatus(302)->assertRedirect(self::SOL_URL.'/builder/asteroid');
+        $this->get(self::SOL_URL.'/islands/build')->assertStatus(302)->assertRedirect(self::SOL_URL.'/builder/asteroid');
+        foreach (['/islands', '/islands/7'] as $path) {
+            $page = $this->get(self::SOL_URL.$path)->assertOk()->getContent();
+            $this->assertStringNotContainsString('/islands/terraform', $page, $path);
+            $this->assertStringContainsString('href="/builder/asteroid"', $page, $path);
+        }
+
+        // the Flow host keeps its asteroid builder route; without the Solana islands the Solana host says "lives on Flow"
+        $this->assertSame('builder.asteroid', Route::getRoutes()->match(\Illuminate\Http\Request::create('http://localhost/builder/asteroid'))->getName());
+        $this->loadRoutes(['solana_islands.enabled' => false]);
+        $this->assertStringContainsString('This feature lives on Flow', $this->get(self::SOL_URL.'/builder/asteroid')->getContent());
+        $this->assertTrue(\App\Support\Chain::isFlowOnlyPath(\Illuminate\Http\Request::create(self::SOL_URL.'/builder/asteroid')));
+    }
+
     public function test_islands_pages_use_the_site_wallet_on_the_solana_host(): void
     {
         $this->withoutMix();
@@ -330,11 +373,12 @@ class SolanaNavTest extends TestCase
         $this->assertStringContainsString('<loc>http://solana.example.test/</loc>', $xml);
         $this->assertStringContainsString('<loc>http://solana.example.test/get-started</loc>', $xml);
         $this->assertStringContainsString('<loc>http://solana.example.test/islands</loc>', $xml);
-        $this->assertStringNotContainsString('builder', $xml);
+        $this->assertStringContainsString('<loc>http://solana.example.test/builder/asteroid</loc>', $xml, 'the Solana asteroid builder is served here');
+        $this->assertStringNotContainsString('/builder<', $xml);
 
         // Flow-only paths never listed, whatever the config says
         config(['solana_nav.sitemap' => ['/', 'builder', 'marketplace']]);
-        $this->assertSame(['/', 'islands'], \App\Http\Controllers\SolanaSeoController::paths(\Illuminate\Http\Request::create(self::SOL_URL.'/sitemap.xml')));
+        $this->assertSame(['/', 'islands', 'builder/asteroid'], \App\Http\Controllers\SolanaSeoController::paths(\Illuminate\Http\Request::create(self::SOL_URL.'/sitemap.xml')));
 
         // the Flow host has no such routes (public/robots.txt + the headless sitemap stay)
         $this->get('http://localhost/sitemap.xml')->assertNotFound();

@@ -109,12 +109,25 @@ class Chain
         return self::isSolana($request) || (bool) config('solana_site.flow_pill', false) || (bool) config('solana_site.flow_crosslinks', false);
     }
 
-    /** Is this path a Flow-only feature (SOLANA_SITE_FLOW_ONLY)? */
+    /** Is this path a Flow-only feature (SOLANA_SITE_FLOW_ONLY)? Paths this Solana host serves itself never are. */
     public static function isFlowOnlyPath(Request $request): bool
     {
         $patterns = array_values(array_filter((array) config('solana_site.flow_only', []), static fn ($p) => is_string($p) && $p !== ''));
+        $served = self::servedOnSolana($request);
 
-        return $patterns !== [] && $request->is(...$patterns);
+        return $patterns !== [] && $request->is(...$patterns) && ($served === [] || ! $request->is(...$served));
+    }
+
+    /**
+     * Paths of the Flow-only list that the Solana host serves itself: /builder/asteroid = the Asteroid Islands builder on
+     * Solana while the Solana islands pages are served on this host (routes/solana-islands.php); on the Flow host it
+     * stays the Flow asteroid builder.
+     *
+     * @return list<string>
+     */
+    public static function servedOnSolana(?Request $request = null): array
+    {
+        return CrossChain::islandsHere($request) ? ['builder/asteroid'] : [];
     }
 
     // ------------------------------------------------------------------ cross-chain links

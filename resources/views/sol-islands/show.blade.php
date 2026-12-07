@@ -136,7 +136,7 @@
                         </template>
                     </ul>
                 </div>
-                <p class="si-row si-back"><a class="si-link" href="/islands">← The belt</a> <a class="si-link" href="/islands/terraform">Terraform another island</a></p>
+                <p class="si-row si-back"><a class="si-link" href="/islands">← The belt</a> <a class="si-link" href="/builder/asteroid">Terraform another island</a></p>
             </section>
         </div>
     </template>

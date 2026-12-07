@@ -50,7 +50,7 @@
         <a href="/" class="si-site" data-sol-nav="site">Flovatar</a>
 @endif
         <a href="/islands" @class(['is-on' => ($boot['page'] ?? '') === 'home'])>Islands</a>
-        <a href="/islands/terraform" @class(['is-on' => ($boot['page'] ?? '') === 'terraform'])>Terraform</a>
+        <a href="/builder/asteroid">Terraform</a>
         <a href="{{ $boot['portalUrl'] }}">The Portal</a>
     </nav>
     <div class="si-who">
