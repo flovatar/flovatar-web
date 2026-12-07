@@ -14,6 +14,6 @@
     <div class="v2-chain__menu">
         <p class="v2-chain__now">You are on Flovatar <b>{{ \App\Support\Chain::label($pillChain) }}</b></p>
         <a class="v2-chain__item" href="{{ \App\Support\Chain::samePageOnOtherChain() }}" data-chain-switch="{{ $pillOther }}"><span class="v2-chain__glyph v2-chain__glyph--{{ $pillOther }}" aria-hidden="true">{{ $pillOther === \App\Support\Chain::SOLANA ? '◆' : '●' }}</span>Go to the {{ \App\Support\Chain::label($pillOther) }} side</a>
-        <a class="v2-chain__item" href="{{ \App\Support\Chain::portalUrl() }}" data-chain-portal{!! request()->routeIs('portal', 'portal.home') ? ' aria-current="page"' : '' !!}><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>
+        <a class="v2-chain__item" href="{{ \App\Support\PortalPage::url() }}" data-chain-portal{!! \App\Support\Chain::isSolana() && request()->routeIs('portal', 'portal.home') ? ' aria-current="page"' : '' !!}><span class="v2-chain__glyph v2-chain__glyph--portal" aria-hidden="true"></span>Visit the Portal</a>
     </div>
 </details>

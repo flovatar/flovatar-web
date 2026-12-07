@@ -74,10 +74,12 @@ if (config('portal.enabled')) {
 
 // Solana host robots.txt + sitemap.xml (App\Http\Controllers\SolanaSeoController, docs/SOLANA-SITE.md §SEO): host-bound,
 // so the Flow host keeps public/robots.txt and the headless sitemap.
-foreach (\App\Support\Chain::solanaHosts() as $solSeoHost) {
-    Route::domain($solSeoHost)->group(function () {
+foreach (\App\Support\Chain::solanaHosts() as $solSeoI => $solSeoHost) {
+    Route::domain($solSeoHost)->group(function () use ($solSeoI) {
         Route::get('robots.txt', [\App\Http\Controllers\SolanaSeoController::class, 'robots']);
         Route::get('sitemap.xml', [\App\Http\Controllers\SolanaSeoController::class, 'sitemap']);
+        // /get-started left the Flow site (testnet reveal cleanup, 737c83b); the Solana host keeps its chain-aware page
+        Route::view('get-started', 'getstarted')->name($solSeoI === 0 ? 'getstarted' : 'h'.$solSeoI.'.getstarted');
     });
 }
 
@@ -137,14 +139,16 @@ if (\App\Support\FlowCrosslinks::enabled()) {
 }
 
 Route::get('/', HomeController::class)->name('home');
+// flovatar.com/portal (PORTAL_PAGE_MODE, docs/PORTAL-PAGE.md): always registered, 404 while the mode is off (the flip is
+// env + config:cache, no route cache change). Notify form: per-IP + per-address limits in the controller.
+Route::get('portal', [\App\Http\Controllers\PortalPageController::class, 'show'])->name('portal.page');
+Route::post('portal/notify', [\App\Http\Controllers\PortalPageController::class, 'notify'])->name('portal.notify');
 Route::get('builder', BuilderController::class)->name('builder');
 Route::get('flobot/builder', FlobotBuilderController::class)->name('flobot.builder');
 Route::get('builder/flobot', FlobotBuilderController::class)->name('builder.flobot');
 Route::get('builder/dust', DustBuilderController::class)->name('builder.dust');
 Route::get('builder/asteroid', AsteroidBuilderController::class)->name('builder.asteroid');
 Route::get('builder/dust/{series}', DustSeriesBuilderController::class)->name('builder.dust.series');
-Route::view('fub-sale', 'sales')->name('fub.sale');
-Route::view('land-sale', 'sales')->name('land.sale');
 Route::get('fub', FubController::class)->name('fub');
 Route::get('fub-test', FubTestController::class)->name('fub.test');
 Route::post('builder/search', BuilderSalesController::class)->name('builder.search');
@@ -157,7 +161,6 @@ if(config('services.graffle.enabled')){
 Route::get('search', SearchController::class)->name('search');
 Route::post('search', SearchController::class)->name('searchpost');
 Route::get('marketplace', MarketplaceController::class)->name('marketplace');
-Route::view('get-started', 'getstarted')->name('getstarted');
 Route::get('meme-maker', MemeController::class)->name('mememaker');
 
 Route::get('treasure-hunting', [TreasureHuntingController::class, 'index'])->name('treasurehunting');
@@ -288,10 +291,11 @@ Route::get('flovatars/json/{flovatarId}', [JsonController::class, 'flovatar'])->
 Route::get('flobots/json/{flobotId}', [JsonController::class, 'flobot'])->whereNumber('flobotId');
 Route::get('components/json/{componentId}',  [JsonController::class, 'component'])->whereNumber('componentId');
 Route::get('collectibles/json/{collectibleId}', [JsonController::class, 'collectible'])->whereNumber('collectibleId');
-// EVM-A (Flow EVM): accessory tokenURI + collection-level contractURI, and the read-only EVM wallet gallery
+// EVM-A (Flow EVM): accessory tokenURI + collection-level contractURI. KEPT after the bridge UI was removed (Dec 2026):
+// the mainnet contracts' EVMBridgedMetadata / ERC-721 tokenURI + contractURI point at these JSON documents, and
+// Flovatars, Flobits and Flobots are already bridged to Flow EVM on mainnet (KB notes/evm-recap-2026-12.md).
 Route::get('accessories/json/{accessoryId}', [JsonController::class, 'accessory'])->whereNumber('accessoryId');
 Route::get('evm/collections/{slug}.json', [JsonController::class, 'evmCollection'])->where('slug', '[a-z]+');
-Route::get('evm', [\App\Http\Controllers\EvmController::class, 'gallery'])->name('evm.gallery');
 
 Route::get('flovatars/{flovatarId}', [RedirectController::class, 'flovatar']);
 Route::get('flobots/{flobotId}', [RedirectController::class, 'flobot']);
@@ -397,8 +401,6 @@ Route::view('builder-psyche', 'builder-psyche')->name('builder-psyche');
 Route::view('my-collection', 'my-collection')->name('my-collection');
 Route::view('explore', 'explore')->name('explore');
 Route::view('dust', 'dust')->name('dust');
-// Buy ĐUST (FLOW / Flow EVM stablecoin / another chain; KB notes/flow-evm-program.md EVM-B): only where the ĐUST swap is visible
-Route::get('buy-dust', fn () => \App\Support\DustSwap::enabled() ? view('buy-dust') : abort(404))->name('buy-dust');
 Route::view('story', 'story')->name('story');
 // Not-found page of the static headless site (stored as 404.html by headless:build).
 Route::view('__headless_404', 'headless.404')->name('headless.404');
@@ -421,15 +423,10 @@ if (\App\Support\Stealth::active('passkey') && \App\Services\Passkey\PasskeyPoc:
     Route::middleware('stealth:passkey')->group(__DIR__.'/passkey.php');
 }
 
-// ĐUST Quests: DUST_QUESTS_MODE (legacy DUST_QUESTS_ENABLED) + passkey sign-in + payouts ready (mainnet: rewards server).
-// The HMAC payout API (quests/payout/*) is exempt from the stealth gate (the worker authenticates itself).
-if (\App\Support\DustQuests::active()) {
-    Route::middleware('stealth:quests')->group(__DIR__.'/quests.php');
-}
-
-// TerraKit wallet check (read-only, chain-first): TERRAKIT_CHECK_MODE (legacy TERRAKIT_CHECK_ENABLED).
-if (\App\Support\TerrakitCheck::active()) {
-    Route::middleware('stealth:terrakit')->group(__DIR__.'/terrakit.php');
+// SOLANA_POINTERS (Flow host): /passkey sends sign-ups to the Solana site's account. Registered AFTER the passkey routes:
+// the last route registered for the same method + URI replaces the earlier one.
+if (config('solana_pointers.enabled')) {
+    Route::get('passkey', \App\Http\Controllers\SolanaSignupController::class)->name('passkey.solana');
 }
 
 // Asteroid Islands (redeem TerraKit land deeds, island pages, residents): ISLANDS_MODE (off|stealth|on), and only where an
@@ -442,7 +439,7 @@ if (\App\Support\Islands::active()) {
 // /fub is re-registered here (overrides the 2022 route above): FubPagesController::index falls back to the old page
 // for requests that can't see the feature.
 if (\App\Support\Fub::active()) {
-    Route::get('fub', [\App\Http\Controllers\Fub\FubPagesController::class, 'index'])->name('fub');
+    Route::get('fub', [\App\Http\Controllers\Fub\FubPagesController::class, 'index'])->name('fub')->middleware('solana.pointer:fub');
     require __DIR__.'/fub.php';
 }
 

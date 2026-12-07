@@ -36,9 +36,7 @@
     .content-box .box,
     .btns-container .btns-row,
     .info-box,
-    .airdrop-panel,
-    .evm-bridge,
-    .evm-profile {
+    .airdrop-panel {
         @include v2-surface;
     }
 

@@ -77,10 +77,9 @@ canvas with the overlay image (or a clearly marked placeholder while the config 
 ## Hidden code page + code quest
 
 The page exists only at the exact code path while `PUZZLE_MODE` is visible (`StaticSiteBuilder::configuredShells()`
-builds/removes the object; never in the sitemap). Its claim button posts the code to the normal ĐUST Quests endpoint.
-The quest is created in `/quests/admin` → "New code quest" (verify type `code`, only the sha256 of the normalised code is
-stored, `hidden` = listed to a player only after they claimed it, optional `max_claims_total`). All normal quest rules
-apply: passkey account with verified email, once per account, per-account cap, season budget, per-IP review.
+builds/removes the object; never in the sitemap). No claim box since 2026-12-07: the ĐUST Quests pages and endpoints
+were removed from the Flow site (they needed Flow passkey accounts, which are on hold). The `quests:create-code` CLI and
+the quest tables stay.
 
 ## Checks
 

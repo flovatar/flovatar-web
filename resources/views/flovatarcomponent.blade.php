@@ -8,6 +8,7 @@
     @if(\App\Support\Blocklist::isBlocked($address ?? null) || \App\Support\Blocklist::isFlagged('App\Models\FlovatarComponent', $componentId ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xc = \App\Support\PortalLocks::crossed('flobit', $componentId))
 
     <script>
         @if(isset($templates))
@@ -25,7 +26,7 @@
     </script>
 
     <section class="flovatar-detail"
-             x-data="componentData('{{$address}}', window.templates, window.componentSaleOffer)"
+             x-data="{{ \App\Support\PortalLocks::xdataOpen($xc) }}componentData('{{$address}}', window.templates, window.componentSaleOffer){{ \App\Support\PortalLocks::xdataClose($xc) }}"
              x-init="initComponent($dispatch, '{{$address}}', {{$componentId}})"
              @fcomponent-loaded.window="component = $event.detail.component; fromIndex = !!$event.detail.fromIndex; isLoading = false;"
              @fcomponent-sale-loaded.window="sale = $event.detail.sale; isLoading = false; if($event.detail.sale) {currentPrice = parseFloat($event.detail.sale.price); currentPriceChange = currentPrice;}"
@@ -79,7 +80,7 @@
                                     <li class="grow">
                                         <a x-bind:href="getMarketplaceUrl()" class="btn btn-sm btn-lilac"><span class="inner">View in Marketplace</span></a>
                                     </li>
-                                    <li x-show="!isSale() && isOwned() && !showSale{{ \App\Support\DustMarket::enabled() ? ' && !$store.dust.live' : '' }}">
+                                    <li x-show="!isSale() && isOwned() && !showSale">
                                         <button @click.prevent.stop="showSale = true" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-green"><span class="inner">Sell</span></button>
                                     </li>
                                     <li x-show="showSaleBtn()">
@@ -91,7 +92,7 @@
                                     <li x-show="showGift">
                                         <button @click.prevent.stop="showGift = false" x-bind:disabled="!loggedIn()" class="btn btn-icon btn-gray"><span class="inner"><i class="icon-close"></i></span></button>
                                     </li>
-                                    <li x-show="!isSale() && isOwned() && !showGift{{ \App\Support\DustMarket::enabled() ? ' && !$store.dust.live' : '' }}">
+                                    <li x-show="!isSale() && isOwned() && !showGift">
                                         <button @click.prevent.stop="showGift = true" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-lilac"><span class="inner">Gift</span></button>
                                     </li>
                                 </ul>
@@ -107,6 +108,9 @@
                     </div>
                 </div>
                 <div class="col-r" x-show="mint()">
+@if($xc)
+                    @include('partials.crossed-item')
+@endif
                     <div class="content-box">
                         <div class="title-row">
                             <h2>Stats</h2>
@@ -139,11 +143,15 @@
                                     <strong>Burned</strong>
                                     <span x-text="burned()"></span>
                                 </li>
+@if($xc)
+                                <li>
+                                    <strong>Owner Address</strong>
+                                    @include('partials.crossed-owner')
+                                </li>
+@endif
                             </ul>
                         </div>
                     </div>
-                    @include('partials.evm-bridge', ['evmSlug' => 'flobits', 'evmId' => $componentId])
-                    @include('partials.dust-market', ['dustKind' => 'flobit', 'dustId' => $componentId])
                     <div class="content-box" x-show="isSale() || (isOwned() && showSale)">
                         <div class="title-row">
                             <h2>Marketplace</h2>
@@ -185,7 +193,6 @@
                                         </div>
                                     </div>
                                 </li>
-@include('partials.dust-swap-pay-dust', ['swapKind' => 'flobit'])
                                 <li x-show="!isSale() && isOwned() && showSale">
                                     <strong>Sale Price</strong>
                                     <div class="col-r" x-show="isOwned() && !isDapperSale()">
@@ -345,7 +352,7 @@
                                 <a x-bind:href="getMarketplaceUrl()" class="btn btn-sm btn-lilac"><span class="inner">View in Marketplace</span></a>
                             </div>
                             <div class="btns-right">
-                                <div x-show="!isSale() && isOwned() && !showGift{{ \App\Support\DustMarket::enabled() ? ' && !$store.dust.live' : '' }}" class="btn-wrp">
+                                <div x-show="!isSale() && isOwned() && !showGift" class="btn-wrp">
                                     <button @click.prevent.stop="showGift = true" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-lilac"><span class="inner">Gift</span></button>
                                 </div>
                                 <div x-show="!isSale() && isOwned() && !showSale" class="btn-wrp">

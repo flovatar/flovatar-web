@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {{-- No CSRF token here: pages are edge-cached. JS fetches one from /csrf-token (resources/js/bootstrap.js). --}}
 
-    <title>{{ config('app.name', 'Flovatar') }}</title>
+    <title>{{ $title ?? config('app.name', 'Flovatar') }}</title>
 
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -15,7 +15,7 @@
     <meta name="msapplication-TileColor" content="#5f3faf">
     <meta name="theme-color" content="#5f3faf">
 
-    <meta name="description" content="Flovatar is a next generation NFT creativity platform where people can become creator and make their characters with any combination they like." />
+    <meta name="description" content="{{ $description ?? 'Flovatar is a next generation NFT creativity platform where people can become creator and make their characters with any combination they like.' }}" />
 @if(\App\Support\Chain::noindex())
     {{-- Solana host while it is reserved (SOLANA_SITE_NOINDEX, App\Support\Chain) --}}
     <meta name="robots" content="noindex, nofollow">
@@ -57,7 +57,7 @@
     <meta name="twitter:site" content="@flovatar" />
 
     <!-- Styles -->
-    <link rel="stylesheet" href="{{ mix('css/app.css') }}">
+    <link rel="stylesheet" href="{{ mix('css/app.css') }}">{{ $head ?? '' }}
 @if(\App\Support\SiteV2::active())
     {{-- Site v2 (SITE_V2_MODE): refreshed look, every rule scoped under body.site-v2 (resources/scss/v2.scss) --}}
     <link rel="stylesheet" href="{{ \App\Support\SiteV2::cssUrl() }}">
@@ -86,25 +86,13 @@
     {{-- static page on R2 (headless:build): runtime config for resources/js/headless.js --}}
     <script>window.HEADLESS = @json(\App\Support\Headless::bootstrap());</script>
     @endif
-@if(\App\Support\DustMarket::enabled())
-    {{-- ĐUST marketplace (testnet): static-safe runtime config for resources/js/app/dust-market.js --}}
-    <script>window.DUST_MARKET = @json(\App\Support\DustMarket::bootstrap());</script>
-@endif
 @if(\App\Support\DustSwap::enabled())
-    {{-- ĐUST ⇄ FLOW swap (testnet): static-safe runtime config for resources/js/app/dust-swap.js --}}
+    {{-- ĐUST ⇄ FLOW swap config (testnet): "pay with FLOW" for FUB tank refills (resources/js/app/fub-v1.js) --}}
     <script>window.DUST_SWAP = @json(\App\Support\DustSwap::bootstrap());</script>
-@endif
-@if(\App\Support\DustEvm::enabled())
-    {{-- Buy ĐUST with a Flow EVM stablecoin / from another chain (testnet): config for resources/js/evm/dust-evm.js --}}
-    <script>window.DUST_EVM = @json(\App\Support\DustEvm::bootstrap());</script>
 @endif
 @if(\App\Support\PasskeyLogin::enabled())
     {{-- testnet passkey sign-in: static-safe runtime config for resources/js/passkey.js --}}
     <script>window.PASSKEY_LOGIN = @json(\App\Support\PasskeyLogin::bootstrap());</script>
-@endif
-@if(\App\Support\DustQuests::enabled())
-    {{-- ĐUST Quests (testnet): static-safe runtime config for resources/js/quests.js --}}
-    <script>window.DUST_QUESTS = @json(\App\Support\DustQuests::bootstrap());</script>
 @endif
 @if(\App\Support\Islands::enabled())
     {{-- Asteroid Islands (ISLANDS_MODE): static-safe runtime config for resources/js/app/islands.js --}}
@@ -143,7 +131,7 @@
     <script src="/fx/a.js?id={{ \App\Support\Stealth::assetVersion('a.js') }}" defer></script>
 @endif
 </head>
-<body class="{{request()->routeIs('home', 'builder', 'builder-psyche', 'flobot.builder', 'builder.flobot', 'pack', 'pack.buy', 'pack.login', 'fub', 'fub.sale', 'fub.test', 'land.sale', 'islands.index', 'sol-islands.index', 'fub.studio.draft', 'fub.show') ? 'header-transparent' : ''}} {{request()->routeIs('fub.test') ? 'blueprint' : ''}}{{ \App\Support\SiteV2::bodyClass() }}">
+<body class="{{request()->routeIs('home', 'builder', 'builder-psyche', 'flobot.builder', 'builder.flobot', 'pack', 'pack.buy', 'pack.login', 'fub', 'fub.test', 'islands.index', 'sol-islands.index', 'fub.studio.draft', 'fub.show') ? 'header-transparent' : ''}} {{request()->routeIs('fub.test') ? 'blueprint' : ''}}{{ \App\Support\SiteV2::bodyClass() }}">
 @include('partials.env-banner')
 <div id="wrapper"
      x-bind:class="currentSkinClass()"
@@ -169,6 +157,9 @@
      @user-blacklisted.window="showBlacklistModal = true"
 >
     <div class="w1">
+@if(\App\Support\SolanaPointers::builderNotice())
+    @include('partials.solana-builder-notice')
+@endif
 
 @if(\App\Support\SiteV2::active())
     @include('partials/v2/navigation')
@@ -213,9 +204,6 @@
     @include('partials/modals')
 @if(\App\Support\PasskeyLogin::enabled())
         @include('partials/passkey-auth')
-@endif
-@if(\App\Support\DustSwap::enabled())
-    @include('partials.buy-dust-modal')
 @endif
 
 

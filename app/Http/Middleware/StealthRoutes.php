@@ -16,6 +16,9 @@ class StealthRoutes
 {
     public function handle(Request $request, Closure $next)
     {
+        if (\App\Support\SolanaPointers::passkeyRedirect($request)) {
+            return $next($request); // /passkey -> the Solana account (SolanaSignupController)
+        }
         foreach (Stealth::paths() as $feature => $patterns) {
             if (! $request->is(...$patterns) || ! Stealth::isStealth($feature)) {
                 continue;

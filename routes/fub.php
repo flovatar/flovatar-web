@@ -12,14 +12,14 @@ use Illuminate\Support\Facades\Route;
  * Wallet transactions (commit, publish, mint, ...) are signed in the browser; the server links/verifies them.
  */
 Route::middleware('stealth:fub')->group(function () {
-    Route::get('fub/studio', [FubPagesController::class, 'studio'])->name('fub.studio');
-    Route::get('fub/studio/{draft}', [FubPagesController::class, 'studio'])->whereNumber('draft')->name('fub.studio.draft');
+    Route::get('fub/studio', [FubPagesController::class, 'studio'])->name('fub.studio')->middleware('solana.pointer:fub');
+    Route::get('fub/studio/{draft}', [FubPagesController::class, 'studio'])->whereNumber('draft')->name('fub.studio.draft')->middleware('solana.pointer:fub');
     Route::get('fub/fun/{id}.png', [FubPagesController::class, 'funPng'])->whereNumber('id')->name('fub.fun.png');
-    Route::get('fub/fun/{id}', [FubPagesController::class, 'fun'])->whereNumber('id')->name('fub.fun');
+    Route::get('fub/fun/{id}', [FubPagesController::class, 'fun'])->whereNumber('id')->name('fub.fun')->middleware('solana.pointer:fub');
     Route::get('fub/admin', [FubAdminController::class, 'index'])->name('fub.admin');
     Route::post('fub/admin/{id}/hide', [FubAdminController::class, 'hide'])->whereNumber('id')->name('fub.admin.hide');
     Route::post('fub/admin/reports/{id}', [FubAdminController::class, 'report'])->whereNumber('id')->name('fub.admin.report');
-    Route::get('fub/{id}', [FubPagesController::class, 'show'])->whereNumber('id')->name('fub.show');
+    Route::get('fub/{id}', [FubPagesController::class, 'show'])->whereNumber('id')->name('fub.show')->middleware('solana.pointer:fub');
 
     // user SVG: image/svg+xml + sandbox CSP, referenced only via <img>
     Route::get('fub-content/item/{id}.svg', [FubPagesController::class, 'itemSvg'])->whereNumber('id');

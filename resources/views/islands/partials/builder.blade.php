@@ -108,7 +108,6 @@
 @if($isbSol)
                                     <p class="muted">No TerraKit on Solana yet? Bring yours over through <a href="{{ $isbPortal ?? '/portal' }}">the Portal</a>.</p>
 @else
-                                    <p class="muted">Not sure your wallet still works? <a href="/terrakit/check">Check your TerraKit</a>.</p>
 @endif
                                 </div>
                             </template>

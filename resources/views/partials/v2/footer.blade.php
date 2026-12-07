@@ -1,18 +1,36 @@
 {{--
     Site v2 footer (App\Support\SiteV2): one footer for every page. Replaces the v1 footer + the "powered by" band.
     No app-store / MoonPay / retired tools; ĐUST with Đ.
-    "Works with" + "Powered by" (Luca, 7 Dec 2026): both chains, the host's own chain first (same lists as develop's footer).
+    "Works with" + "Powered by": the Flow group, then the Solana group (Solana, Phantom, Privy, MetaMask); on the Solana host
+    (App\Support\Chain) the Solana group comes first (+ Solflare, Backpack, the email/wallet sign-in and a link to the Flow
+    site). On the Flow host the Solana group shows only with SOLANA_POINTERS.
 --}}
+@php
+    $footFlow = [
+        ['Flow Wallet', 'https://wallet.flow.com'], ['Dapper', 'https://www.meetdapper.com'],
+        ['Emerald City', 'https://www.ecdao.org'], ['.find', 'https://find.xyz'],
+    ];
+    $footSol = [
+        ['Solana', 'https://solana.com'], ['Phantom', 'https://phantom.com'],
+        ['Privy', 'https://www.privy.io'], ['MetaMask', 'https://metamask.io'],
+    ];
+    $footOnSolana = \App\Support\Chain::isSolana();
+    if ($footOnSolana) {
+        $footSol = array_merge($footSol, [['Solflare', 'https://solflare.com'], ['Backpack', 'https://backpack.app']]);
+    }
+    $footShowSol = $footOnSolana || \App\Support\SolanaPointers::enabled();
+    $footWorks = ! $footShowSol ? $footFlow : ($footOnSolana ? array_merge($footSol, $footFlow) : array_merge($footFlow, $footSol));
+    $footPowered = [['Flow', 'https://flow.com']];
+    if ($footShowSol) {
+        $footPowered = $footOnSolana ? [['Solana', 'https://solana.com'], ['Flow', 'https://flow.com']] : [['Flow', 'https://flow.com'], ['Solana', 'https://solana.com']];
+    }
+@endphp
 <footer id="footer" class="v2-foot">
     <div class="container">
         <div class="v2-foot__cols">
             <div class="v2-foot__brand">
                 <a class="v2-foot__logo" href="/" aria-label="Flovatar home"><img src="/images/flovatar-logo.svg" alt="Flovatar" width="150" height="48"></a>
-@if(\App\Support\Chain::isSolana())
-                <p class="v2-foot__powered">Powered by <a href="https://solana.com" target="_blank" rel="noopener">Solana</a> · <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>
-@else
-                <p class="v2-foot__powered">Powered by <a href="https://flow.com" target="_blank" rel="noopener">Flow</a></p>
-@endif
+                <p class="v2-foot__powered">Powered by @foreach($footPowered as $i => [$label, $href]){!! $i ? ' · ' : '' !!}<a href="{{ $href }}" target="_blank" rel="noopener">{{ $label }}</a>@endforeach</p>
             </div>
             <div>
                 <h3>Explore</h3>
@@ -43,7 +61,6 @@
             <div>
                 <h3>Info</h3>
                 <ul>
-                    <li><a href="{{ route('getstarted') }}">Get started</a></li>
                     <li><a href="{{ route('explore') }}">Explore</a></li>
                     <li><a href="https://blog.flovatar.com" target="_blank" rel="noopener">Blog</a></li>
                     <li><a href="https://wiki.flovatar.com" target="_blank" rel="noopener">Wiki</a></li>
@@ -65,24 +82,12 @@
             <div>
                 <h3>Works with</h3>
                 <ul>
-@if(\App\Support\Chain::isSolana())
-                    <li><a href="https://solana.com" target="_blank" rel="noopener">Solana</a></li>
-                    <li><a href="https://phantom.com" target="_blank" rel="noopener">Phantom</a></li>
-                    <li><a href="https://www.privy.io" target="_blank" rel="noopener">Privy</a></li>
-                    <li><a href="https://metamask.io" target="_blank" rel="noopener">MetaMask</a></li>
-                    <li><a href="https://solflare.com" target="_blank" rel="noopener">Solflare</a></li>
-                    <li><a href="https://backpack.app" target="_blank" rel="noopener">Backpack</a></li>
-                    <li><a href="https://wallet.flow.com" target="_blank" rel="noopener">Flow Wallet</a></li>
-                    <li><a href="https://www.meetdapper.com" target="_blank" rel="noopener">Dapper</a></li>
-                    <li><a href="https://www.ecdao.org" target="_blank" rel="noopener">Emerald City</a></li>
-                    <li><a href="https://find.xyz" target="_blank" rel="noopener">.find</a></li>
+@foreach($footWorks as [$label, $href])
+                    <li><a href="{{ $href }}" target="_blank" rel="noopener">{{ $label }}</a></li>
+@endforeach
+@if($footOnSolana)
                     <li><a href="#" data-sol-wallet="footer-email" x-on:click.prevent="window.FlovatarWallet && window.FlovatarWallet.connect().catch(() => null)">Email or wallet sign-in</a></li>
                     <li><a href="{{ \App\Support\Chain::flowUrl() }}" rel="noopener">Flovatar on Flow</a></li>
-@else
-                    <li><a href="https://wallet.flow.com" target="_blank" rel="noopener">Flow Wallet</a></li>
-                    <li><a href="https://www.meetdapper.com" target="_blank" rel="noopener">Dapper</a></li>
-                    <li><a href="https://www.ecdao.org" target="_blank" rel="noopener">Emerald City</a></li>
-                    <li><a href="https://find.xyz" target="_blank" rel="noopener">.find</a></li>
 @endif
                 </ul>
             </div>

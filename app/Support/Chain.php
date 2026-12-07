@@ -140,7 +140,8 @@ class Chain
         }
         $hosts = self::solanaHosts();
 
-        return $hosts ? 'https://'.$hosts[0] : '';
+        // No Solana host on this server (develop / SOLANA_POINTERS, config/solana_pointers.php): the public Solana site
+        return $hosts ? 'https://'.$hosts[0] : rtrim(trim((string) config('solana_pointers.url', '')), '/');
     }
 
     public static function flowUrl(): string
@@ -185,6 +186,13 @@ class Chain
     /** Where "Visit the Portal" goes: the Portal on the Solana host (/portal is always registered with PORTAL_ENABLED). */
     public static function portalUrl(?Request $request = null): string
     {
+        // SOLANA_PORTAL_URL (config/solana_pointers.php): the Flow host's link to the Portal while it is the root page of
+        // the deployed Solana site (default https://solana.flovatar.com/); empty = <Solana site>/portal
+        $override = trim((string) config('solana_pointers.portal_url', ''));
+        if ($override !== '' && ! self::isSolana($request)) {
+            return $override;
+        }
+
         return (self::isSolana($request) ? '' : self::solanaUrl()).'/portal';
     }
 

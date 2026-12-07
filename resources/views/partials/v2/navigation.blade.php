@@ -14,7 +14,10 @@
             <ul class="nav">
 @if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden show-mobile v2-nav-auth">
-@if(\App\Support\PasskeyLogin::enabled())
+@if(\App\Support\SolanaPointers::enabled())
+                    <a href="{{ \App\Support\SolanaPointers::signupUrl() }}" class="btn btn-sm" data-signup="solana" title="Sign up on the Solana side: email + Face ID, no wallet needed."><span class="inner">Sign up</span></a>
+                    <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
+@elseif(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
@@ -29,7 +32,9 @@
                             <li><a href="{{ route('builder') }}">Flovatars</a></li>
                             <li><a href="{{ route('builder.flobot') }}">Flobots</a></li>
                             <li><a href="{{ route('builder.dust') }}">Psyche Likee</a></li>
+@if(\App\Support\Chain::isSolana())
                             <li><a href="{{ route('builder.asteroid') }}">Asteroid</a></li>
+@endif
 @if(\App\Support\Chain::isSolana() && \App\Support\CrossChain::fubHere())
                             <li><a href="/builder/fub" data-sol-nav="builder-fub">FUB</a></li>
 @endif
@@ -53,7 +58,7 @@
                         </ul>
                     </div>
                 </li>
-                <li class="{{request()->routeIs('dust', 'buy-dust', 'quests.*') ? 'active ' : ''}}" id="nav-dust">
+                <li class="{{request()->routeIs('dust') ? 'active ' : ''}}" id="nav-dust">
                     <a href="{{ route('dust') }}">ĐUST</a>
                     <div class="sub-menu menu-drop" id="sub-nav-dust">
                         <ul class="sub-nav">
@@ -64,12 +69,6 @@
 @if(\App\Support\SolanaData::enabled())
                             <li><a href="/rankings" data-sol-nav="rankings">Rankings</a></li>
                             <li><a href="/transactions" data-sol-nav="activity">Activity</a></li>
-@endif
-@if(\App\Support\DustSwap::enabled())
-                            <li><a href="/dust#swap">Swap ĐUST</a></li>
-@endif
-@if(\App\Support\DustQuests::enabled())
-                            <li><a href="/quests">ĐUST Quests</a></li>
 @endif
                         </ul>
                     </div>
@@ -103,26 +102,29 @@
                     </div>
                 </li>
 @endif
+@if(\App\Support\PortalPage::enabled())
+                <li class="{{ request()->routeIs('portal.page') ? 'active ' : '' }}" id="nav-portal" data-portal-page="nav"><a href="{{ route('portal.page') }}">The Portal</a></li>
+@endif
                 <li class="{{request()->routeIs('story', 'explore', 'getstarted') ? 'active ' : ''}}" id="nav-explore">
                     <a href="{{ route('story') }}">Story</a>
                     <div class="sub-menu menu-drop" id="sub-nav-explore">
                         <ul class="sub-nav">
                             <li><a href="{{ route('story') }}">A Dust Odyssey</a></li>
                             <li><a href="{{ route('explore') }}">Explore</a></li>
+@if(\App\Support\Chain::isSolana())
                             <li><a href="{{ route('getstarted') }}">Get started</a></li>
+@endif
                             <li><a href="https://toucans.ecdao.org/p/FlovatarDAO/" target="_blank" rel="noopener">DAO</a></li>
                         </ul>
                     </div>
                 </li>
 
-@if(\App\Support\DustSwap::enabled())
-                <li class="dust-rate-chip-li" x-data="dustRateChip()" x-show="chipVisible()" x-cloak>
-                    <a href="/dust#swap" class="dust-rate-chip" x-bind:class="{'is-low': chipLow()}" x-bind:title="chipTitle()"><span x-text="chipLabel()"></span><em x-show="chipLow()">low liquidity</em></a>
-                </li>
-@endif
 @if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">
-@if(\App\Support\PasskeyLogin::enabled())
+@if(\App\Support\SolanaPointers::enabled())
+                    <a href="{{ \App\Support\SolanaPointers::signupUrl() }}" class="btn btn-sm" data-signup="solana" title="Sign up on the Solana side: email + Face ID, no wallet needed."><span class="inner">Sign up</span></a>
+                    <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
+@elseif(\App\Support\PasskeyLogin::enabled())
                     <button @click.prevent.stop="$dispatch('open-signin', { step: 'passkey' })" class="btn btn-sm" data-signup="passkey"><span class="inner">Sign up</span></button>
                     <button @click.prevent.stop="fcl.authenticate()" class="btn btn-sm btn-gray"><span class="inner">Connect wallet</span></button>
 @else
@@ -131,7 +133,7 @@
                 </li>
 @endif
             </ul>
-@if(\App\Support\Chain::showPill())
+@if(\App\Support\SolanaPointers::showPill())
             @include('partials.v2.chain-pill')
 @endif
 @if(\App\Support\Chain::isSolana())
@@ -163,14 +165,6 @@
                         <li class="{{request()->routeIs('transactions') ? 'active ' : ''}}"><a x-bind:href="'/transactions/'+address()">My Transactions</a></li>
 @if(\App\Support\PasskeyLogin::enabled())
                         <li x-show="user && user.authType == 'passkey'"><a href="#" @click.prevent.stop="$dispatch('open-passkey-account')">Passkey account &amp; devices</a></li>
-@endif
-@if(\App\Support\DustQuests::enabled())
-                        <li x-show="user && user.authType == 'passkey'" class="{{ request()->routeIs('quests.page') ? 'active ' : '' }}"><a href="/quests" data-quests="nav">ĐUST Quests</a></li>
-@endif
-@if(\App\Support\DustSwap::enabled())
-                        <li x-show="!isDapperWallet()"><a href="/dust#swap">Swap ĐUST</a></li>
-@else
-                        <li x-show="!isDapperWallet()"><a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank">Buy ĐUST</a></li>
 @endif
                         @if(config('flovatar.isTest'))
                             <li><a href="https://testnet-faucet.onflow.org/fund-account" target="_blank" data-modal >Top up wallet</a></li>

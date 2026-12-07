@@ -1,6 +1,6 @@
 {{--
     Site v2 ĐUST page (App\Support\SiteV2): same sections and markup as dust.blade.php. ĐUST is spelled with Đ (U+0110),
-    only shipped utilities are listed (no "coming soon" roadmap rows). The swap widget partial is unchanged.
+    only shipped utilities are listed (no "coming soon" roadmap rows).
 --}}
     <section class="hero-explore">
         <div class="container">
@@ -25,7 +25,6 @@
 @if(\App\Support\SolanaData::enabled())
 @include('sol-w1.dust-panel')
 @endif
-@include('partials.dust-swap-widget')
     <section class="explore-features dust-features">
         <div class="first-division">
             <div class="container">
@@ -199,13 +198,39 @@
                         <h2>Fully Tradable</h2>
 @if(\App\Support\Chain::isSolana())
                         <p>On Solana, ĐUST is a standard Solana token that sits in your wallet{!! \App\Support\CrossChain::marketHere() ? ': swap it with SOL on the <a href="/get-dust">Get ĐUST</a> page' : '' !!}. On Flow it trades against FLOW on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>.</p>
+@elseif(\App\Support\SolanaPointers::enabled())
+                        <p>Today ĐUST trades against FLOW on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>. When the Portal opens, ĐUST crosses to Solana with the rest of the ecosystem.</p>
 @else
                         <p>ĐUST is tradable against FLOW through a liquidity pool on <a href="https://app.increment.fi/swap?in=A.1654653399040a61.FlowToken&out=A.921ea449dffec68a.FlovatarDustToken" target="_blank" rel="noopener">Increment.fi</a>.</p>
 @endif
                     </div>
                 </div>
+@if(\App\Support\SolanaPointers::enabled())
+                <div class="row" id="dust-solana" data-portal="dust">
+                    <div class="img-col">
+                        <div class="img">
+                            <div class="bg">
+                                <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
+                            </div>
+                            <div class="wrap">
+                                <div class="tokens">
+                                    <div class="token dust">
+                                        <img src="/images/token-dust.png" width="220" alt="">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="txt-col">
+                        <strong class="block-title">Next stop</strong>
+                        <h2>ĐUST moves to Solana</h2>
+                        <p>ĐUST will be migrated to Solana. Once the Portal is live, the Flovatar ecosystem lives there: your Flovatars, your Flobits and your ĐUST.</p>
+                        <a href="{{ \App\Support\SolanaPointers::portalHref() }}" class="btn-pink">Visit the Portal</a>
+                    </div>
+                </div>
+@endif
 @if(\App\Support\DustPage::solanaMarket())
-@include('partials.v2.dust-spend-market', ['rowClass' => 'row'])
+@include('partials.v2.dust-spend-market', ['rowClass' => \App\Support\SolanaPointers::enabled() ? 'row alt' : 'row'])
 @endif
 
                 <div class="illustration planet">

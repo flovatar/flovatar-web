@@ -80,6 +80,7 @@ class Kernel extends HttpKernel
         'queueit' => \App\Http\Middleware\QueueIt::class,
         'packsales' => \App\Http\Middleware\EnsurePackSalesEnabled::class,
         'stealth' => \App\Http\Middleware\EnsureStealthVisible::class,
+        'solana.pointer' => \App\Http\Middleware\SolanaPointerPage::class,
     ];
 
 }

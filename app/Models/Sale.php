@@ -37,9 +37,7 @@ class Sale extends Model
         return $this->morphTo();
     }
 
-    /**
-     * ĐUST marketplace: hide ĐUST rows from legacy (FLOW/DUC) views and, while DUST_MARKET_ENABLED is off, from everything.
-     */
+    /** ĐUST rows (testnet, from the removed Flow ĐUST market) never show in the FLOW/Dapper lists. */
     public function scopeNotDust($query){
         $table = $this->getTable();
         return $query->where(function ($q) use ($table) {
@@ -47,27 +45,14 @@ class Sale extends Model
         });
     }
 
-    /** Public lists: currency=all|flow|dust (non-Dapper tab). DUST only when the ĐUST market is enabled. */
-    public function scopeCurrencyFilter($query, $currency, $dapper = false){
-        if(!\App\Support\DustMarket::enabled()){
-            return $this->scopeNotDust($query);
-        }
-        $currency = strtolower((string) $currency);
-        if($dapper){
-            return $this->scopeNotDust($query);
-        }
-        if($currency === 'flow'){
-            return $this->scopeNotDust($query);
-        }
-        if($currency === 'dust'){
-            return $query->where($this->getTable().'.currency', \App\Support\DustMarket::CURRENCY);
-        }
-        return $query;
+    /** Public lists (legacy callers): FLOW/Dapper rows only, whatever currency was asked for. */
+    public function scopeCurrencyFilter($query, $currency = null, $dapper = false){
+        return $this->scopeNotDust($query);
     }
 
-    /** Public lists that show every currency: ĐUST rows only while DUST_MARKET_ENABLED is on. */
+    /** Public lists that show every currency: FLOW/Dapper rows only. */
     public function scopeMarketVisible($query){
-        return \App\Support\DustMarket::enabled() ? $query : $this->scopeNotDust($query);
+        return $this->scopeNotDust($query);
     }
 
     /** Currency code for the API/UI (legacy rows without the column: is_dapper → DUC, else FLOW). */

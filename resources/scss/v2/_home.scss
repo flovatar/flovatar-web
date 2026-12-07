@@ -1,7 +1,7 @@
 // Site v2 homepage (resources/views/home-v2.blade.php + partials/v2/home-*): the stage hero and the sections below it.
 // Ported 1:1 from the approved mockup "Stage Transmitter" (values unchanged; classes prefixed hv-, custom properties
 // --hv-*, ids hv-*). Self-contained: every rule sits under `.site-v2 .hv`, nothing here styles the nav, the footer or
-// the swap widget (partials/dust-swap-widget keeps its own styles; this file only lays out the band around it).
+// any embedded widget.
 .site-v2 .hv {
     // Tokens: the site-wide v2 tokens (resources/scss/v2/_tokens.scss) are the source; the literals are the same brand
     // values, kept as fallbacks. The homepage keeps the approved mockup's own scale (hero, section titles, cards), so
@@ -210,33 +210,26 @@
       background:linear-gradient(90deg,transparent,#fff 70%);offset-rotate:auto;offset-anchor:92% 50%;box-shadow:0 0 18px 5px rgba(255,238,80,.85)}
     .hv-hero.is-teleporting .hv-fvwrap,.hv-hero.is-teleporting .hv-hero__type{will-change:transform}
 
-    /* ───────────── What's live now ───────────── */
-    .hv-live{background:var(--hv-night-2);border-top:1.5px solid var(--hv-line)}
-    .hv-live__grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(18px,2.4vw,36px);align-items:stretch}
-    .hv-passkey{background:var(--hv-indigo);border-color:var(--hv-indigo);display:flex;flex-direction:column;gap:18px;overflow:hidden;min-height:520px;padding-bottom:0}
-    .hv-passkey .hv-card__title{font:700 clamp(64px,7.6vw,124px)/.82 var(--hv-f-giant);color:var(--hv-paper)}
-    .hv-passkey .hv-card__title em{font-style:normal;color:var(--hv-yellow)}
-    .hv-passkey .hv-card__body{color:#d9d2f3}
-    .hv-passkey__row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;position:relative;z-index:1}
-    .hv-passkey__row .hv-lnk{color:var(--hv-paper)}
-    .hv-passkey__art{margin:auto -8% -19% auto;width:min(74%,380px);aspect-ratio:1;pointer-events:none}
-    .hv-passkey__art img{width:100%;height:100%}
-    .hv-rows{border-top:1.5px solid var(--hv-line);display:flex;flex-direction:column}
-    .hv-row{position:relative;display:grid;grid-template-columns:104px minmax(0,1fr) 44px;gap:8px 20px;align-items:center;flex:1;
-      padding:24px 14px 22px 0;border-bottom:1.5px solid var(--hv-line);transition:background .15s,padding .15s var(--hv-snap)}
-    .hv-row:hover{background:var(--hv-deep);padding-left:14px;padding-right:0}
-    .hv-row>.hv-tag{justify-self:start}
-    .hv-row__title{font:700 clamp(28px,3vw,44px)/.95 var(--hv-f-head);text-transform:uppercase}
-    .hv-row__title span{white-space:nowrap}
-    .hv-row__body{color:var(--hv-muted);margin-top:6px;max-width:48ch}
-    .hv-row__go{width:44px;height:44px;display:grid;place-items:center;border:2px solid var(--hv-paper);transition:background .12s,color .12s}
-    .hv-row__go .hv-ico{width:20px;height:20px}
-    .hv-row:hover .hv-row__go{background:var(--hv-yellow);border-color:var(--hv-yellow);color:var(--hv-ink)}
-    .hv-row--lead{flex:1.5}
-    .hv-row--lead .hv-row__title{font:700 clamp(40px,4vw,58px)/.88 var(--hv-f-giant)}
-    .hv-row__chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-    .hv-row__chips a{position:relative;z-index:1;color:var(--hv-paper);display:inline-flex;align-items:center;min-height:44px;padding:2px 14px 0;font-size:16px} .hv-row__chips a:hover{background:var(--hv-paper);color:var(--hv-night);border-color:var(--hv-paper)}
-    .hv-row__link::after{content:"";position:absolute;inset:0}
+    /* ───────────── The Portal story (Flow host, SOLANA_POINTERS; partials/v2/home-portal-story) ───────────── */
+    .hv-pstory{background:var(--hv-night-2);border-top:1.5px solid var(--hv-line);overflow:hidden;@include chain-porthole(28px)}
+    .hv-pstory__grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:center}
+    .hv-pstory__art{display:grid;place-items:center;min-height:clamp(280px,36vw,520px)}
+    .hv-pstory__ph{width:min(100%,clamp(260px,32vw,460px))!important;height:auto!important;aspect-ratio:1}
+    .hv-pstory .hv-pstory__ph .v2-chain__field{box-shadow:0 0 28px 4px var(--ph-halo-mid),0 0 90px 22px var(--ph-halo-far)}
+    .hv-pstory .hv-pstory__ph .v2-chain__core{box-shadow:inset 4px 10px 4px 0 var(--ph-rim),0 0 24px 0 rgba(243,155,255,.6)}
+    .hv-pstory .hv-pstory__ph::before,.hv-pstory .hv-pstory__ph::after{background:
+        radial-gradient(circle at 38% 2%,#fff 0,#fff 3px,transparent 6px),radial-gradient(circle at 91% 74%,var(--ph-rim) 0,var(--ph-rim) 3px,transparent 6px),
+        radial-gradient(circle at 8% 68%,var(--ph-a) 0,var(--ph-a) 3px,transparent 6px),radial-gradient(circle at 80% 12%,#fff 0,#fff 2px,transparent 5px)}
+    .hv-pstory .hv-pstory__ph::after{visibility:visible}
+    .hv-pstory .hv-sh{margin-bottom:22px}
+    .hv-pstory .hv-sh__title{font-size:clamp(64px,8.4vw,140px)}
+    .hv-pstory__lede{font-size:clamp(18px,1.5vw,22px);line-height:1.45;color:var(--hv-paper);max-width:52ch}
+    .hv-pstory__points{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:12px;max-width:56ch}
+    .hv-pstory__points li{position:relative;padding-left:28px;color:var(--hv-muted)}
+    .hv-pstory__points li::before{content:"";position:absolute;left:0;top:.45em;width:12px;height:12px;border-radius:50%;
+        background:radial-gradient(closest-side,#000 0,#000 30%,#3FF2E4 36%,#3FF2E4 56%,#2A0A3F 62%,#2A0A3F 68%,#C92BD6 74%,#C92BD6 100%)}
+    .hv-pstory__points b{color:var(--hv-paper)}
+    .hv-pstory__ctas{display:flex;flex-wrap:wrap;gap:16px 22px;margin-top:34px}
 
     /* ───────────── Community wall ───────────── */
     .hv-wall{background:var(--hv-night);border-top:1.5px solid var(--hv-line)}
@@ -324,9 +317,10 @@
       .hv-rail::-webkit-scrollbar{display:none}
       .hv-hero__pitch{padding:26px 0 0;max-width:none}
       .hv-hero__ctas .hv-btn{flex:1 1 auto}
-      .hv-live__grid,.hv-series__grid{grid-template-columns:minmax(0,1fr)}
-      .hv-passkey{min-height:0}
-      .hv-passkey__art{width:min(62%,300px);margin-top:-6%}
+      .hv-pstory__grid,.hv-series__grid{grid-template-columns:minmax(0,1fr)}
+      .hv-pstory__art{min-height:0;order:2}
+      .hv-pstory__ph{width:min(72%,300px)!important}
+      .hv-pstory__ctas .hv-btn{flex:1 1 auto}
       .hv-wall__top{grid-template-columns:minmax(0,1fr)} .hv-wall__act{align-items:flex-start}
       .hv-mosaic{grid-template-columns:none;grid-template-rows:repeat(2,minmax(0,132px));grid-auto-flow:column dense;grid-auto-columns:132px;overflow-x:auto;
         margin-inline:calc(var(--hv-pad)*-1);padding:6px var(--hv-pad) 12px;scrollbar-width:none}
@@ -335,8 +329,6 @@
       .hv-strip{grid-template-columns:minmax(0,1fr)} .hv-strip>.hv-tag{justify-self:start}
     }
     @media (max-width:560px){
-      .hv-row{grid-template-columns:minmax(0,1fr) 44px;padding-block:18px}
-      .hv-row>.hv-tag{grid-column:1/-1;justify-self:start}
       .hv-btn{font-size:19px;padding-inline:16px}
       .hv-sh__title em,.hv-hero__h1 .hv-o{-webkit-text-stroke-width:1.5px}
       .hv-frame{box-shadow:6px 6px 0 0 var(--hv-indigo)}
@@ -382,21 +374,6 @@
     .hv-series__act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
     a.hv-frame:hover .hv-frame__play { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 0 var(--hv-pink); }
     .hv-frame__play { transition: transform .12s var(--hv-snap), box-shadow .12s var(--hv-snap); }
-
-    // ĐUST ⇄ FLOW swap band inside "What's live now": intro on the left, the site's real widget on the right.
-    // Only layout here; the widget's own (v2) styles come with the widget.
-    .hv-swap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(18px, 2.4vw, 36px); align-items: start;
-        margin-top: clamp(28px, 4vw, 56px); padding-top: clamp(28px, 4vw, 56px); border-top: 1.5px solid var(--hv-line); }
-    .hv-swap__intro { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-    .hv-swap__intro .hv-card__title { font: 700 clamp(48px, 5.6vw, 92px)/.84 var(--hv-f-giant); text-transform: uppercase; }
-    .hv-swap__intro .hv-card__title em { font-style: normal; color: var(--hv-yellow); }
-    .hv-swap__widget { min-width: 0; }
-    .hv-swap__widget > .dust-swap-section { margin: 0; padding: 0; width: min(100%, 460px); scroll-margin-top: 96px; }
-    .hv-swap__widget > .dust-swap-section > .container { max-width: none; width: auto; margin: 0; padding: 0; }
-    // the widget hides itself (Dapper sessions, before Alpine starts): the band goes with it
-    &:has(.hv-swap__widget > .dust-swap-section[x-cloak]) .hv-swap,
-    &:has(.hv-swap__widget > .dust-swap-section[style*="display: none"]) .hv-swap { display: none; }
-    @media (max-width: 980px) { .hv-swap { grid-template-columns: minmax(0, 1fr); } }
 }
 
 // Testnet / staging: the fixed environment banner (#env-banner, bottom) would cover the line-up captions of the

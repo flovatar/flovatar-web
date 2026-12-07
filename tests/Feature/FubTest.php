@@ -112,7 +112,7 @@ class FubTest extends TestCase
     {
         $this->mode('on');
         Route::middleware('web')->group(function () {
-            Route::get('fub', [FubPagesController::class, 'index']);
+            Route::get('fub', [FubPagesController::class, 'index'])->middleware('solana.pointer:fub'); // as routes/web.php
             require base_path('routes/fub.php');
         });
         Route::getRoutes()->refreshNameLookups();
@@ -186,6 +186,32 @@ class FubTest extends TestCase
         $this->mode('stealth');
         Route::middleware('web')->group(fn () => Route::get('fub', [FubPagesController::class, 'index']));
         Route::getRoutes()->refreshNameLookups();
+        $this->get('/fub')->assertNotFound();
+    }
+
+    public function test_solana_pointers_replace_the_fub_pages_with_the_other_side_panel(): void
+    {
+        $this->on();
+        $d = $this->draftFor('0x27407eda8e2bb47c');
+        // flag off: the FUB pages as before
+        $this->get('/fub')->assertOk()->assertDontSee('data-solana-pointer', false);
+        config(['solana_pointers.enabled' => true, 'solana_pointers.url' => 'https://solana.flovatar.com',
+            'solana_pointers.portal_url' => 'https://solana.flovatar.com/', 'solana_site.hosts' => [], 'solana_site.url' => '']);
+        foreach (['/fub', '/fub/studio', '/fub/studio/'.$d->id, '/fub/1', '/fub/fun/1'] as $p) {
+            $r = $this->get($p)->assertOk();
+            $html = $r->getContent();
+            $this->assertStringContainsString('data-solana-pointer="fub"', $html, $p);
+            $this->assertStringContainsString('The Flovatar Universe Builder now lives on the other side.', $html);
+            $this->assertStringContainsString('href="https://solana.flovatar.com/fub" data-solana-pointer-cta', $html);
+            $this->assertStringContainsString('href="https://solana.flovatar.com/" data-chain-portal>Visit the Portal', $html);
+            $this->assertStringNotContainsString('data-fub="studio"', $html, $p);
+            $this->assertStringContainsString('noindex', (string) $r->headers->get('X-Robots-Tag'));
+        }
+        // APIs and SVGs untouched
+        $this->get('/api/fub/config')->assertOk();
+        // stealth gating unchanged: invisible requests still 404
+        $this->mode('stealth');
+        $this->get('/fub/studio')->assertNotFound();
         $this->get('/fub')->assertNotFound();
     }
 

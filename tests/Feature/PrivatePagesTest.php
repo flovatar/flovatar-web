@@ -51,7 +51,7 @@ class PrivatePagesTest extends TestCase
             'session.driver' => 'array', 'cache.default' => 'array', 'headless.enabled' => false,
             'services.flow.network' => 'testnet',
             'stealth.secret' => self::SECRET, 'stealth.admin_addresses' => [self::ADMIN],
-            'stealth.features' => ['passkey' => null, 'dust_market' => null, 'quests' => null, 'swap' => null, 'terrakit' => null, 'pages' => null],
+            'stealth.features' => ['passkey' => null, 'swap' => null, 'pages' => null],
             'flovatar.dustSwap.enabled' => false, 'terrakit.check_enabled' => false,
             'private_pages.root' => $this->root, 'private_pages.path' => 'hq', 'private_pages.range_chunk_bytes' => 100000,
         ]);

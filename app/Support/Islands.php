@@ -222,10 +222,22 @@ class Islands
         return (bool) preg_match('/^P\d+$/', $logical);
     }
 
-    /** "13-15,20" -> [[13,15],[20,20]] (same grammar as TERRAKIT_PACK_ID_RANGES). */
+    /** "13-15,20" -> [[13,15],[20,20]] (invalid parts ignored). */
     public static function packRanges(): array
     {
-        return TerrakitCheck::packRanges((string) config('islands.pack_ranges'));
+        $out = [];
+        foreach (explode(',', (string) config('islands.pack_ranges')) as $part) {
+            $part = trim($part);
+            if (preg_match('/^(\d+)\s*-\s*(\d+)$/', $part, $m)) {
+                if ((int) $m[1] <= (int) $m[2]) {
+                    $out[] = [(int) $m[1], (int) $m[2]];
+                }
+            } elseif (ctype_digit($part)) {
+                $out[] = [(int) $part, (int) $part];
+            }
+        }
+
+        return $out;
     }
 
     /**

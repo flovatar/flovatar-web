@@ -38,7 +38,6 @@ class PublicCache
         'admin', 'admin/*', 'sanctum/*',
         'api/v2/auth/*',
         'passkey', 'passkey/*',
-        'quests', 'quests/*',
     ];
 
     /** GET paths that never need a session, even for logged-in users (images, JSON). */
@@ -56,8 +55,8 @@ class PublicCache
         'flovatars/*', 'flobots/*', 'collectibles/*', 'components/*', 'flobits/*', 'dust/accessories/*',
         'collection/*',
         'transactions', 'transactions/*',
-        'get-started', 'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
-        'fub-sale', 'land-sale',
+        'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
+        'portal', // flovatar.com/portal (PORTAL_PAGE_MODE): same page for every visitor; 404 while off
         'api/image/*', 'templates/svg/*', 'templates/data/*',
         'accessories/json/*', 'evm/collections/*',
     ];

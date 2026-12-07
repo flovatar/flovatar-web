@@ -15,9 +15,15 @@
                         </div>
                     </div>
                     <div class="txt-col">
+@if(\App\Support\Chain::isSolana())
                         <strong class="block-title">On the market</strong>
                         <h2>The ĐUST marketplace</h2>
                         <p>Buy and sell Flovatars, Flobits and more for ĐUST or SOL, right here on Solana. Our marketplace is built on Tensor's open marketplace program.</p>
+@else
+                        <strong class="block-title">On Solana</strong>
+                        <h2>The ĐUST marketplace</h2>
+                        <p>Buy and sell Flovatars, Flobits and more for ĐUST or SOL on our marketplace on Solana, built on Tensor's open marketplace program.</p>
+@endif
                         <a href="{{ \App\Support\DustPage::solanaMarketUrl() }}" class="btn-pink">Open the marketplace</a>
                     </div>
                 </div>

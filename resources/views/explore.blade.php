@@ -28,9 +28,7 @@
          <div class="explore-links">
             <div>
                 <ul class="explore-list">
-                    <li><a href="/get-started">Get Started</a></li>
                     <li><a href="/dust">Dust</a></li>
-                    <li><a href="/land-sale">Land Sale</a></li>
                     <li><a href="https://blog.flovatar.com/" target="_blank">Blog</a></li>
                     <li><a href="https://fudnews.com/" target="_blank">FUD News</a></li>
                     <li><a href="https://flovalabs.com/" target="_blank">Flova Labs</a></li>
@@ -57,23 +55,6 @@
                                 <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
                             </div>
                             <div class="wrap">
-                                <a href="/get-started"><img src="/images/explore/explore-img1.png" width="454" alt=""></a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="txt-col">
-                        <h2>Get Started</h2>
-                        <p>To learn more about Flovatar and how to setup compatible wallets and mint your first Flovatar, this is the place to do it.</p>
-                        <a href="/get-started" class="btn-pink">Open Get Started</a>
-                    </div>
-                </div>
-                <div class="row alt">
-                    <div class="img-col">
-                        <div class="img">
-                            <div class="bg">
-                                <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
-                            </div>
-                            <div class="wrap">
                                 <a href="/story"><img class="episode-cover" src="/images/story/story-poster.png" width="500" alt=""></a>
                             </div>
                         </div>
@@ -82,23 +63,6 @@
                         <h2>Story</h2>
                         <p>Put on some headphones and harness the power of your imagination with our illustrated podcast story.</p>
                         <a href="/story" class="btn-pink">Open Podcast</a>
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="img-col">
-                        <div class="img">
-                            <div class="bg">
-                                <img src="/images/feature-bg-swirl-dark.svg" width="504" alt="" class="rotating">
-                            </div>
-                            <div class="wrap">
-                                <a href="/land-sale"><img src="/images/explore/explore-img2.png" width="612" alt=""></a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="txt-col">
-                        <h2>LAND SALE</h2>
-                        <p>Find out more about the TerraKit land sale and when the next public sale will take place.</p>
-                        <a href="/land-sale" class="btn-pink">Read More</a>
                     </div>
                 </div>
                 <div class="row alt">
@@ -229,7 +193,7 @@
         </div>
         <div class="third-division top-slant">
             <div class="container">
-                <div class="row alt">
+                <div class="row">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">
@@ -247,7 +211,7 @@
                         <a href="/showroom/flobot" class="btn-pink">Flobots</a>
                     </div>
                 </div>
-                <div class="row">
+                <div class="row alt">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">
@@ -264,7 +228,7 @@
                         <a href="https://wiki.flovatar.com/" target="_blank" class="btn-pink">Open wiki</a>
                     </div>
                 </div>
-                <div class="row alt">
+                <div class="row">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">
@@ -291,7 +255,7 @@
                         </ul>
                     </div>
                 </div>
-                <div class="row">
+                <div class="row alt">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">
@@ -308,7 +272,7 @@
                         <a href="/treasure-hunting" class="btn-pink">Start Hunt</a>
                     </div>
                 </div>
-                <div class="row alt">
+                <div class="row">
                     <div class="img-col">
                         <div class="img">
                             <div class="bg">

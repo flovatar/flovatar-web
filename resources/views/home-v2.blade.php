@@ -5,15 +5,13 @@
 @php
     $hvOn = [
         'passkey' => \App\Support\PasskeyLogin::enabled(),
-        'market' => \App\Support\DustMarket::enabled(),
-        'quests' => \App\Support\DustQuests::enabled(),
-        'swap' => \App\Support\DustSwap::enabled(),
+        'solana' => \App\Support\SolanaPointers::enabled(),
         'rewind' => \App\Support\PackRewind::enabled(),
         'islands' => \App\Support\Islands::enabled(),
         'fub' => \App\Support\Fub::enabled(),
-        'terrakit' => \App\Support\TerrakitCheck::enabled(),
     ];
-    $hvTestnet = (string) config('services.flow.network') === 'testnet';
+    // section numbers in page order, no gaps: the Portal section is there only with SOLANA_POINTERS
+    $hvNum = $hvOn['solana'] ? ['portal' => '01', 'wall' => '02', 'series' => '03'] : ['wall' => '01', 'series' => '02'];
     $hvSubmit = (string) config('site_v2.fotw_submit_url');
     $hvFirst = $lineup ? $picks[$lineup[0]] : null;
     // Solana host (App\Support\Chain, SOLANA_HOME_V2): the page leads with the Portal (Flow -> Solana) instead of the builder
@@ -35,15 +33,11 @@
 @if($hvSolana && \App\Support\SolanaData::enabled())
         @include('partials.v2.home-solana')
 @endif
-@unless($hvSolana)
-        @include('partials.v2.home-live')
-@endunless
-        {{-- Solana host: no "What's live now" section (Luca, 7 Dec), so the numbered sections start at 01 --}}
-        @include('partials.v2.home-wall', ['hvIdx' => $hvSolana ? '01' : '02'])
-        @include('partials.v2.home-series', ['hvIdx' => $hvSolana ? '02' : '03'])
-        @if($hvOn['terrakit'])
-            @include('partials.v2.home-terrakit')
+        @if($hvOn['solana'])
+            @include('partials.v2.home-portal-story')
         @endif
+        @include('partials.v2.home-wall')
+        @include('partials.v2.home-series')
         @include('partials.v2.home-outro')
         <script type="application/json" id="hv-data">@json(['items' => $picks, 'rail' => $lineup])</script>
     </div>

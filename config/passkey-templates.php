@@ -16,7 +16,7 @@ return [
     'claim-dust' => ['sha256' => '831e85993e756c8f3d451670329e180f592a246495b9538b2ce9ee0da8f10c0f', 'label' => 'Claim your ĐUST'],
     'claim-dust-by-id' => ['sha256' => '7f6e657f9f442ea327f3e20a2fef60318dba76e4d125ff93e077dbe08456dfc7', 'label' => 'Claim ĐUST'],
     'claim-flobits' => ['sha256' => '487bf6dc0c6ad1adceb8222e7e66405402f61a27656ee00d6c09ddf595327e5d', 'label' => 'Claim Flobits'],
-    'claim-flobits-by-ids' => ['sha256' => 'bec2fb0b4125b0785d88ce79a1cf1729f4e49b67357d6100806d9b83d515c403', 'label' => 'Claim Flobits'],
+    'claim-flobits-by-ids' => ['sha256' => '3aeb409a9b91b8a5767a8d82610fa8cfd26a133e3d0c8a727e539cb997f49ac0', 'label' => 'Claim Flobits'],
     'claim-flovatar-airdrop' => ['sha256' => '9a8ba1268de16b9f8b17e6f77b947e99e4326d7098d73163f561ef3108520ab2', 'label' => 'Claim the Flovatar airdrop'],
     'claim-flovatar-dust' => ['sha256' => '7658269fb28c952e6c44720ab01b79294af36d225f2e4678aa567dea73accdaa', 'label' => 'Claim the Flovatar ĐUST'],
     'collectible-add-story' => ['sha256' => '27ffcccf43a6938b94fb7ad934971ac559d374623f426d9dc60f8603628ce2f2', 'label' => 'Add a story (ĐUST)'],
@@ -32,8 +32,6 @@ return [
     'component-sale-create' => ['sha256' => '3c95c3e31dcecb5b5561d9ff35be0e09f4bd8875a9fbd28447c94bcc6144a3e1', 'label' => 'List the Flobit for sale'],
     'component-sale-update' => ['sha256' => 'c417b6749c0a2b9e2883139e72409d24ccacbe650a7ba1b9102be7b0c98be09f', 'label' => 'Change the Flobit price'],
     'component-send-gift' => ['sha256' => '6dcffa8a8508326045bf1423a15256849f97cc5f989e95d34c6811966048ba06', 'label' => 'Send the Flobit as a gift'],
-    'evm-bridge-from' => ['sha256' => '13eaf7e3fde7bf3ebdfbf7b352747a5d0e79b517ffd48553825b2d45adfdfd87', 'label' => 'Bring back from Flow EVM'],
-    'evm-bridge-to' => ['sha256' => 'c9d3949533058cbfa2b5c4d6af1eb336195e46f8d060c7a8fbcc907d1bc4308e', 'label' => 'Bridge to Flow EVM'],
     'flobot-add-background' => ['sha256' => 'e2fd482361870c932baad43d685d53a20a652f9acb2246d3d4c0233287e85a87', 'label' => 'Add a background'],
     'flobot-create' => ['sha256' => 'c49aeadd476177a88b0527f78968f2ab2eff801e6298ceb3afcdc1dab1c0572f', 'label' => 'Create a Flobot'],
     'flobot-remove-background' => ['sha256' => '8a1e8113ecee5388f94d012d713ad8814b7837d2c2c57ef87d1cd9feb00be5f9', 'label' => 'Remove the background'],
@@ -73,9 +71,4 @@ return [
     'pack-open' => ['sha256' => 'a7c7e3706eb0f745d259e9e45f36e4ab90c83863e276e12d47a088fd660e456e', 'label' => 'Open a pack'],
     'send-dust-to-address' => ['sha256' => 'd2498de89eff48d6dc23746dceb8ea30c1d4babf4c78aea9d1b56bb2d6ef8ecd', 'label' => 'Send ĐUST'],
     'upgrade-flobits' => ['sha256' => 'f1ec9554a2f654cc0f316b1e8252a6c91ed813d695083ab8d7210b7caea532c4', 'label' => 'Upgrade Flobits (ĐUST)'],
-    // ĐUST marketplace (NFTStorefrontV2, KB notes/dust-marketplace.md): sponsor-paid for passkey users
-    'dust-sale-create' => ['sha256' => '20c5abf0797c909d7a0f86e17d5314dde8260ce36585081dca6916ceed4fd9c1', 'label' => 'List for ĐUST'],
-    'dust-sale-buy' => ['sha256' => '340f3ec7e942ef07b508d45f7b1e9d91c6b907e7d765b93891199bde7e77bb6f', 'label' => 'Buy with ĐUST'],
-    'dust-sale-cancel' => ['sha256' => 'dbfd2ce3ea2c22a3579ac392758b581ba98e37a8dd3da8bb2e6e03605c91c6df', 'label' => 'Cancel the ĐUST listing'],
-    'dust-sale-cleanup' => ['sha256' => 'c86c1c3121ae14bc3e44053bde306f9e0cba64c1369fea499fce5c46d80051c2', 'label' => 'Clean up an old ĐUST listing'],
 ];

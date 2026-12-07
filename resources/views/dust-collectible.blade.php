@@ -5,6 +5,7 @@
     @if(\App\Support\Blocklist::isBlocked($address ?? null) || \App\Support\Blocklist::isFlagged('App\Models\DustCollectible', $collectibleId ?? null))
         <div class="container">@include('partials.incident-notice')</div>
     @endif
+@php($xc = \App\Support\PortalLocks::crossed('collectible', $collectibleId))
 
     <script>
         @if(isset($templates))
@@ -20,7 +21,7 @@
 
 
     <section class="flovatar-detail"
-             x-data="collectibleData('{{$address}}', {{$collectibleId}}, window.templates, window.collectibleSaleOffer)"
+             x-data="{{ \App\Support\PortalLocks::xdataOpen($xc) }}collectibleData('{{$address}}', {{$collectibleId}}, window.templates, window.collectibleSaleOffer){{ \App\Support\PortalLocks::xdataClose($xc) }}"
              x-init="initCollectible($dispatch, '{{$address}}', {{$collectibleId}})"
              @item-owner-resolved.window="address = $event.detail.address"
              @fcollectible-loaded.window="loadCollectible($event.detail.collectible, $event.detail.fromIndex)"
@@ -82,13 +83,13 @@
                                     <li x-show="false">
                                         <a x-bind:href="combinationUrl()" class="btn btn-sm btn-lilac"><span class="inner"><span class="long-label">View in Builder</span> <span class="short-label">View in Builder</span></span></a>
                                     </li>
-                                    <li x-show="!isSale() && isOwned() && !showSale{{ \App\Support\DustMarket::enabled() ? ' && !$store.dust.live' : '' }}">
+                                    <li x-show="!isSale() && isOwned() && !showSale">
                                         <button @click.prevent.stop="showSale = true" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-green"><span class="inner">Sell</span></button>
                                     </li>
                                     <li x-show="isSale() && isOwned() && !showSale">
                                         <button @click.prevent.stop="cancelSale" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-green"><span class="inner">Cancel Sale</span></button>
                                     </li>
-                                    <li x-show="!isSale() && isOwned() && !showGift{{ \App\Support\DustMarket::enabled() ? ' && !$store.dust.live' : '' }}">
+                                    <li x-show="!isSale() && isOwned() && !showGift">
                                         <button @click.prevent.stop="showGift = true" x-bind:disabled="!loggedIn()" class="btn btn-sm btn-lilac"><span class="inner">Gift</span></button>
                                     </li>
                                     <li x-show="showGift">
@@ -106,8 +107,6 @@
                         </div>
                     </div>
 
-                    @include('partials.evm-bridge', ['evmSlug' => 'collectibles', 'evmId' => $collectibleId])
-                    @include('partials.dust-market', ['dustKind' => 'collectible', 'dustId' => $collectibleId])
                     <div class="content-box" x-show="isSale() || (isOwned() && showSale)">
                         <div class="title-row">
                             <h2>Marketplace</h2>
@@ -287,6 +286,9 @@
                     @endif
                 </div>
                 <div class="col-r">
+@if($xc)
+                    @include('partials.crossed-item')
+@endif
                     <div class="content-box">
                         <div class="title-row">
                             <h2>Stats</h2>
@@ -307,7 +309,11 @@
                                 </li>
                                 <li>
                                     <strong>Owner Address</strong>
+@if($xc)
+                                    @include('partials.crossed-owner')
+@else
                                     <a x-bind:href="'/collection/'+ownerAddress()" x-text="ownerAddressName()" class="text-pink"></a>
+@endif
                                 </li>
                             </ul>
                             <div class="foot">

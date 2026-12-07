@@ -32,10 +32,9 @@ class SiteV2HomeTest extends TestCase
             'render.legacy_fallback' => false,
             'services.flow.network' => 'testnet',
             'flovatar.dustSwap.enabled' => false,
-            'terrakit.check_enabled' => false,
             'stealth.secret' => self::SECRET,
             'stealth.admin_addresses' => ['0x989eaeed9ce94cd2'],
-            'stealth.features' => ['passkey' => null, 'dust_market' => null, 'quests' => null, 'swap' => null, 'terrakit' => null,
+            'stealth.features' => ['passkey' => null, 'swap' => null,
                 'islands' => null, 'fub' => null, 'rewind' => null, 'site_v2' => null],
             'site_v2.fotw' => [3980, 629, 4927],
             'site_v2.community' => [1100, 629, 91],
@@ -180,51 +179,58 @@ class SiteV2HomeTest extends TestCase
         $this->assertStringContainsString('id="hv-hero"', $html);
     }
 
-    public function test_feature_links_follow_their_flags(): void
+    public function test_portal_section_replaces_the_feature_list_only_with_the_solana_pointers(): void
     {
         $this->seedMainnetLike();
         $this->v2();
-        $flagged = [
-            'aria-label="Open Pack Rewind"', 'href="/pack-rewind"', 'aria-label="Open Asteroid Islands"', 'href="/islands"',
-            'href="/quests"', 'href="/terrakit/check"', 'dust-swap-section', 'hv-swap', 'Sign up with a passkey', 'href="#swap"',
-        ];
+        config(['stealth.features.swap' => 'on', 'stealth.features.islands' => 'on', 'stealth.features.fub' => 'on', 'stealth.features.rewind' => 'on',
+            'solana_pointers.enabled' => false]);
         $block = $this->block($this->get('/')->assertOk()->getContent());
-        foreach ($flagged as $needle) {
-            $this->assertStringNotContainsString($needle, $block, "$needle while its feature is off");
+        // the old "What's live now" list is gone in every state (Luca, 7 Dec 2026)
+        foreach (['What’s <em>live</em> now', 'No roadmap talk', 'hv-live', 'Sign up with', 'Bring your <em>wallet.</em>', 'aria-label="Open Pack Rewind"',
+            'aria-label="Open Asteroid Islands"', 'href="/quests"', 'href="/terrakit/check"', '/get-started', 'dust-swap-section', 'hv-swap', 'href="#swap"'] as $needle) {
+            $this->assertStringNotContainsString($needle, $block, "$needle (feature list removed)");
         }
-        // always there: real routes of public pages
-        foreach (['href="'.route('builder').'"', 'href="'.route('showroom').'"', 'href="'.route('dust').'"', 'href="'.route('story').'"', 'href="'.route('getstarted').'"', 'href="'.route('marketplace').'"'] as $needle) {
-            $this->assertStringContainsString($needle, $block);
+        // pointers off (prod until the reveal): no Portal section, no Solana word, sections numbered from 01
+        foreach (['hv-pstory', 'Visit the Portal', 'Solana', 'solana.flovatar.com'] as $needle) {
+            $this->assertStringNotContainsString($needle, $block, "$needle while SOLANA_POINTERS is off");
         }
-        $this->assertStringContainsString('Bring your <em>wallet.</em>', $block, 'no passkey: the wallet card');
+        $this->assertMatchesRegularExpression('#hv-sh__idx">01</span><p class="hv-sh__kicker">The Showroom#', $block);
+        $this->assertMatchesRegularExpression('#hv-sh__idx">02</span><p class="hv-sh__kicker">The animated series#', $block);
 
-        config(['stealth.features.swap' => 'on', 'stealth.features.dust_market' => 'on', 'stealth.features.terrakit' => 'on',
-            'stealth.features.islands' => 'on', 'stealth.features.fub' => 'on', 'stealth.features.rewind' => 'on']);
+        // pointers on: the Portal is section 01, hero CTA + section CTAs, no gap in the numbering
+        config(['solana_pointers.enabled' => true, 'solana_pointers.url' => 'https://solana.example.test', 'solana_pointers.portal_url' => 'https://solana.example.test/portal']);
         $block = $this->block($this->get('/')->assertOk()->getContent());
-        foreach (['aria-label="Open Pack Rewind"', 'href="/pack-rewind"', 'href="/islands"', 'Asteroid Islands + FUB', 'href="/terrakit/check"', 'href="#swap"'] as $needle) {
-            $this->assertStringContainsString($needle, $block, "$needle while its feature is on");
-        }
-        $this->assertSame(1, substr_count($block, 'class="dust-swap-section" id="swap"'), 'the real swap widget partial, once');
-        $this->assertStringContainsString('x-data="dustSwapWidget()"', $block);
-        $this->assertStringNotContainsString('href="/quests"', $block, 'quests need the passkey sign-in');
+        $this->assertStringContainsString('id="hv-pstory"', $block);
+        $this->assertMatchesRegularExpression('#hv-sh__idx">01</span><p class="hv-sh__kicker">Contact restored</p>\s*<h2 class="hv-sh__title">The <em>Portal</em></h2>#', $block);
+        $this->assertMatchesRegularExpression('#hv-sh__idx">02</span><p class="hv-sh__kicker">The Showroom#', $block);
+        $this->assertMatchesRegularExpression('#hv-sh__idx">03</span><p class="hv-sh__kicker">The animated series#', $block);
+        $this->assertSame(2, substr_count($block, 'href="https://solana.example.test/portal"'), 'hero CTA + the section\'s Visit the Portal');
+        $this->assertStringContainsString('href="https://solana.example.test/" data-portal="test-run">Try the test run</a>', $block);
+        $this->assertStringContainsString('data-portal="hero">The Portal</a>', $block);
+        $this->assertStringNotContainsString('href="#hv-community">Explore</a>', $block, 'two hero buttons only (one row)');
+        $this->assertStringContainsString('class="hv-pstory__ph v2-chain__porthole"', $block, 'the CSS porthole');
 
-        // Pack Rewind never off testnet; the Islands tag says what it is
-        config(['services.flow.network' => 'mainnet']);
-        $block = $this->block($this->get('/')->assertOk()->getContent());
-        $this->assertStringNotContainsString('pack-rewind', $block);
-        $this->assertStringNotContainsString('Testnet', $block);
+        // later: the Flow host's own /portal page (portal_page.mode) takes over the links through one helper
+        \Illuminate\Support\Facades\Route::get('portal', fn () => 'p')->name('portal.page');
+        app('router')->getRoutes()->refreshNameLookups();
+        config(['portal_page.mode' => 'tease']);
+        $this->assertSame(url('/portal'), \App\Support\SolanaPointers::portalHref());
+        config(['portal_page.mode' => 'off']);
+        $this->assertSame('https://solana.example.test/portal', \App\Support\SolanaPointers::portalHref());
     }
 
     public function test_copy_uses_the_brand_spelling_and_names_no_retired_partner(): void
     {
         $this->seedMainnetLike();
         $this->v2();
-        config(['stealth.features.swap' => 'on', 'stealth.features.dust_market' => 'on']);
+        config(['solana_pointers.enabled' => true]);
         $block = $this->block($this->get('/')->assertOk()->getContent());
         $text = html_entity_decode(strip_tags(preg_replace('#<(script|style)\b.*?</\1>#s', '', $block)));
-        $this->assertStringContainsString('ĐUST', $text);
+        $this->assertStringContainsString('Your Flovatars, Flobits and TerraKits can follow', $text);
         $this->assertDoesNotMatchRegularExpression('/\bDUST\b|ÐUST/u', $text, 'ĐUST with U+0110 in prose');
         $this->assertDoesNotMatchRegularExpression('/moonpay|blocto/i', $block);
+        $this->assertDoesNotMatchRegularExpression('/leaving|evacuat|last chance|shut ?down|\$\d|\d+ SOL\b/i', $text, 'Portal copy guardrails');
         $this->assertStringNotContainsString('Placeholder', $block);
     }
 

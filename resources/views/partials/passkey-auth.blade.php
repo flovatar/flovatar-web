@@ -20,6 +20,16 @@
                     <div x-show="step === 'choice'">
                         <div class="heading"><h2>Sign in</h2></div>
                         <ul class="btn-list">
+@if(\App\Support\SolanaPointers::enabled())
+                            <li>
+                                <a href="{{ \App\Support\SolanaPointers::signupUrl() }}" class="btn-grad btn-grad-orange" data-signin="solana">
+                                    <span class="ico-wrap passkey-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 9.5-4.9"/><circle cx="18" cy="13" r="2.5"/><path d="M18 15.5V22l1.5-1.2L18 19.5l1.5-1.2"/></svg>
+                                    </span>
+                                    <span class="lbl">Sign up on the Solana side<small>Email + Face ID · no wallet needed</small></span>
+                                </a>
+                            </li>
+@else
                             <li>
                                 <button type="button" @click.prevent.stop="step = 'passkey'; error = ''" class="btn-grad btn-grad-orange" data-signin="passkey">
                                     <span class="ico-wrap passkey-ico" aria-hidden="true">
@@ -28,6 +38,7 @@
                                     <span class="lbl">Email + passkey<small>No wallet needed · Face ID / fingerprint</small></span>
                                 </button>
                             </li>
+@endif
                             <li>
                                 <button type="button" @click.prevent.stop="useWallet()" class="btn-grad btn-grad-blue" data-signin="wallet">
                                     <span class="ico-wrap"><img src="/images/icon-flow.svg" width="56" alt=""></span>
@@ -35,7 +46,11 @@
                                 </button>
                             </li>
                         </ul>
+@if(\App\Support\SolanaPointers::enabled())
+                        <p class="passkey-note">New here? Sign up on the Solana side: email + Face ID, no wallet needed.</p>
+@else
                         <p class="passkey-note">New to Flow? Pick <b>Email + passkey</b>: we create a Flow account secured by your device, and we pay the network fees.</p>
+@endif
                     </div>
 
                     <div x-show="step === 'passkey'">
@@ -117,13 +132,10 @@
                                 <dd><span x-text="fmt(account.flow_balance, 4)"></span> FLOW · <span x-text="fmt(dust)"></span> ĐUST</dd>
                             </dl>
 
-@if(\App\Support\DustQuests::enabled())
-                            @include('partials.quests-widget')
-@endif
                             <template x-if="!account.email_verified">
                                 <div class="passkey-verify" data-passkey="verify-email">
                                     <h3>Verify your email</h3>
-                                    <p class="passkey-note" x-text="account.recovered ? 'We restored your account from the blockchain. Confirm your email so we can reach you and you can join ĐUST quests.' : 'Confirm your email with a 6-digit code: it keeps your account recoverable and is needed for ĐUST quests.'"></p>
+                                    <p class="passkey-note" x-text="account.recovered ? 'We restored your account from the blockchain. Confirm your email so we can reach you.' : 'Confirm your email with a 6-digit code: it keeps your account recoverable.'"></p>
                                     <form class="passkey-form" novalidate @submit.prevent.stop="verifySentTo ? confirmVerifyCode() : sendVerifyCode()">
                                         <input type="email" inputmode="email" maxlength="190" autocomplete="email" x-model.trim="verifyEmail" placeholder="you@example.com" :disabled="busy || !!verifySentTo" aria-label="Your email" data-passkey="verify-email-input">
                                         <template x-if="verifySentTo">
