@@ -30,7 +30,7 @@ embeds these values in the browser JS, so they are public by design. **Never put
 private keys, API tokens). When a `MIX_*` value changes on the server, copy the line here too and push; the next
 deploy picks the new build up.
 
-## Deploy (Forge deploy script of testnet 3515588, solana 3538172, staging 3540937; prod 3514579 once `relaunch/laravel12` has this pipeline)
+## Deploy (Forge deploy script of testnet 3515588, solana 3538172, staging 3540939; prod 3514579 once `relaunch/laravel12` has this pipeline)
 
 1. `git fetch origin $FORGE_SITE_BRANCH` → `TARGET` (the checkout is not touched yet).
 2. Every 20 s for up to 9 min: `git fetch --depth=1` of `refs/assets/<site>` into `~/.deploy-assets/<site>.git`
