@@ -30,8 +30,12 @@ Nav: `FUB` → `/builder/fub` in the v2 **Builder** submenu, only when `Chain::i
 
 ## Program notes found in QA
 
-- `fun_mint` refuses a buyer who is the FUB's payout wallet (`payout_ata` = buyer ATA → Anchor 2040,
-  ConstraintDuplicateMutableAccount). The builder now says so instead of failing in simulation.
+- Creator self-mint (8 Dec 2026, program tag `devnet-rehearsal-2`): the FUB's payout wallet may mint from its own FUB, as
+  on Flow. The program used to refuse it (`payout_ata` = buyer ATA → Anchor 2040, ConstraintDuplicateMutableAccount);
+  now `payout_ata`/`treasury_ata` carry Anchor `dup` and the creator-share transfer is skipped, so the creator pays only
+  the 5% fee (2.5% treasury + 2.5% burned). The client sends the same accounts (its ATA twice); the builder shows
+  "You are the creator: you pay only the 5% fee…" (`selfMint`, `payNow`, `C.mintSplit`) and checks the balance against
+  the fee. An older program would answer 2040, mapped in `ANCHOR_ERRORS`.
 - Chain item ids start at 0: the builder's "pick an item" check must not treat item 0 as empty.
 - After Commit, items reach the chain through the operator sync (`bin/solfub-operator.mjs <draft> --apply`, `docs/FUB-OPERATOR.md`);
   Publish is enabled once the manifest rebuilt from the program's events matches the draft.

@@ -66,7 +66,7 @@
                                         </div>
                                     </template>
                                     <div class="fub-pad">
-                                        <p class="muted" x-show="chosen.length" x-text="'Creator gets ' + fmtDust(split.creator) + ' · ' + fmtDust(split.burned) + ' burned'" data-fub="quote"></p>
+                                        <p class="muted" x-show="chosen.length" x-text="quoteLine" data-fub="quote"></p>
                                         <p class="muted" x-show="wallet" x-text="'Your ĐUST: ' + (dust === null ? '…' : fmtDust(dust))" data-fub="balance"></p>
                                         <p class="isl-error" x-show="balanceProblem" x-text="balanceProblem"></p>
                                         <p class="muted sf-small" x-show="!wallet"><button class="isl-link" @click="openWallets()" data-fub="connect">Connect your Solana wallet</button> to mint.</p>

@@ -133,6 +133,25 @@ test('program errors map to plain text', () => {
     assert.match(C.programError({err: {InstructionError: [0, {Custom: 6057}]}}).text, /price went up/);
     assert.equal(C.programError('Blockhash not found'), null);
     assert.equal(C.ERRORS.length, 66);
+    assert.equal(C.programError('Program x failed: custom program error: 0x7f8').name, 'ConstraintDuplicateMutableAccount');
+    assert.equal(C.programError({err: {InstructionError: [1, {Custom: 2015}]}}).name, 'ConstraintTokenOwner');
+});
+
+test('creator self-mint: same ĐUST account as buyer and payout, pays only the 5% fee', () => {
+    const cfg = {program: P, flobitCollection: Keypair.generate().publicKey, dustMint: Keypair.generate().publicKey, treasury: Keypair.generate().publicKey};
+    const self = C.funMintIx(cfg, CREATOR, FUB, {minted: 4, payout: CREATOR, unique: false}, [0, 2], 40n);
+    assert.equal(self.keys[9].pubkey.toBase58(), self.keys[10].pubkey.toBase58(), 'buyer_token = payout_ata');
+    assert.ok(self.keys[9].isWritable && self.keys[10].isWritable && !self.keys[10].isSigner);
+    const tx = C.buildV0NoAlt(CREATOR, Keypair.generate().publicKey.toBase58(), [self], C.CU.mint(2));
+    assert.ok(C.assertFits(tx) < 700);
+    const other = Keypair.generate().publicKey;
+    const normal = C.funMintIx(cfg, other, FUB, {minted: 4, payout: CREATOR, unique: false}, [0, 2], 40n);
+    assert.notEqual(normal.keys[9].pubkey.toBase58(), normal.keys[10].pubkey.toBase58());
+    // program rounding: treasury and burn round down, the creator gets the remainder
+    assert.deepEqual(C.mintSplit(4000000000n), {price: 4000000000n, treasury: 100000000n, burned: 100000000n, fee: 200000000n, creator: 3800000000n});
+    const odd = C.mintSplit(100000037n);
+    assert.equal(odd.treasury, 2500000n);
+    assert.equal(odd.creator, 100000037n - 5000000n);
 });
 
 test('program data lines are taken only from the FUB program frame', () => {

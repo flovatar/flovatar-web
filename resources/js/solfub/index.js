@@ -753,14 +753,18 @@ function solfubShow(ref) {
             if (this.f.minted >= this.f.maxSupply && this.f.status !== 'building') { out.push('Sold out.'); }
             if (this.config && (this.config.paused & C.PAUSE.MINT)) { out.push('Minting is paused on chain right now.'); }
             if (!this.payoutReady) { out.push('The creator’s payout wallet has no ĐUST account yet, so mints are not possible right now.'); }
-            // the program refuses a mint whose buyer is the payout wallet (same ĐUST account twice: Anchor 2040)
-            if (this.wallet && this.wallet.address && this.wallet.address === this.f.payout) { out.push('This wallet receives this FUB’s mint payouts, so it can’t mint here: switch to another wallet.'); }
             for (const l of this.layers) { if (l.required && (this.picks[l.key] === null || this.picks[l.key] === undefined)) { out.push('Pick an item for “' + l.name + '”.'); } } // chain item ids start at 0
             return out;
         },
+        /** the connected wallet is this FUB's payout wallet (its creator): the program keeps the creator share in place */
+        get selfMint() { return !!(this.f && this.wallet && this.wallet.address && this.wallet.address === this.f.payout); },
+        /** program split of the current quote (fun_mint: 2.5% treasury + 2.5% burn, rounded down; the creator gets the rest) */
+        get split() { return C.mintSplit(this.quote); },
+        /** ĐUST that actually leaves the wallet: the full price, or only the 5% fee on a creator self-mint */
+        get payNow() { return this.selfMint ? this.split.fee : this.quote; },
         get balanceProblem() {
             if (!this.wallet || this.dust === null) { return ''; }
-            if (this.dust < this.quote) { return 'You have ' + fmtDust(this.dust) + ': not enough ĐUST for ' + fmtDust(this.quote) + '.'; }
+            if (this.dust < this.payNow) { return 'You have ' + fmtDust(this.dust) + ': not enough ĐUST for ' + fmtDust(this.payNow) + (this.selfMint ? ' (the 5% fee of your self-mint)' : '') + '.'; }
             if (this.lamports !== null && this.lamports < 6000000) { return 'You need about 0.006 SOL for the network fee and the new F.U.N.’s storage.'; }
             return '';
         },
@@ -946,12 +950,16 @@ function solfubBuilder(ref) {
         },
         layerOf(key) { return this.layers.find((l) => l.key === key) || null; },
         dice() { this.shuffle(); },
-        get total() { return this.quote; },
+        get total() { return this.payNow; },
         get pubRef() { return this.f ? String(this.f.id) : this.ref; },
         funUrl(serial) { return '/fub/' + this.pubRef + '/fun/' + Number(serial) + (MOCK ? '?mock=1' : ''); },
-        get split() {
-            const q = this.quote;
-            return {creator: (q * 9500n) / 10000n, burned: (q * 250n) / 10000n};
+        /** price line under the picker: normal split, or the creator self-mint breakdown */
+        get quoteLine() {
+            const sp = this.split;
+            if (this.selfMint) {
+                return 'You are the creator: you pay only the 5% fee, ' + fmtDust(sp.fee) + ' (' + fmtDust(sp.treasury) + ' treasury + ' + fmtDust(sp.burned) + ' burned). The creator share of ' + fmtDust(sp.creator) + ' stays in your wallet.';
+            }
+            return 'Creator gets ' + fmtDust(sp.creator) + ' · ' + fmtDust(sp.burned) + ' burned';
         },
     });
 }

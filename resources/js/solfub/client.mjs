@@ -378,13 +378,26 @@ export function assertFits(tx) {
     if (tx.message.addressTableLookups && tx.message.addressTableLookups.length) { throw new Error('Address lookup tables are not allowed for wallet transactions'); }
     return n;
 }
+/** fun_mint settlement of `price` (base units, BigInt), exactly as the program: treasury 2.5% and burn 2.5% rounded down,
+ *  the creator (payout wallet) gets the rest. On a creator self-mint (buyer = payout wallet) the creator share never
+ *  leaves the wallet, so the buyer pays only `fee`. */
+export function mintSplit(price) {
+    const q = BigInt(price);
+    const treasury = (q * 250n) / 10000n;
+    const burned = (q * 250n) / 10000n;
+    return {price: q, treasury, burned, fee: treasury + burned, creator: q - treasury - burned};
+}
+
 /** Compute-unit limits (1.2 x the program's measurements, rounded up). */
 // Headroom ×1.5: the rehearsal (mainnet-equivalent) build measured 119,866 CU for a 1-voucher commit with the island
 // link on devnet (8 Dec), only 7 % under the old ×1.2 limit. The CU limit is free (no priority fee).
 export const CU = {
     commit: (n) => Math.ceil((120000 + 12000 * Math.max(0, n - 1)) * 1.5 / 1000) * 1000,
     absorb: (n) => Math.ceil((40000 + 11000 * n) * 1.5 / 1000) * 1000,
-    publish: 70000, mint: (picks) => Math.ceil((80000 + 2400 * picks) * 1.5 / 1000) * 1000,
+    // mint: devnet rehearsal build (8 Dec, after the creator self-mint upgrade), Luca's unique FUB, 1 pick: normal
+    // 95,495 CU, creator self-mint 90,428 CU (one transfer fewer); LiteSVM worst case 16 picks unique + curves ≈ 124k.
+    // Old limit (80k + 2.4k/pick) × 1.5 = 124k left only 30 % over the 1-pick mint; now ≥ 1.6× at 1 pick, ≈ 1.8× at 16.
+    publish: 70000, mint: (picks) => Math.ceil((100000 + 3000 * picks) * 1.5 / 1000) * 1000,
 };
 
 // ---------------------------------------------------------------- errors
@@ -424,12 +437,20 @@ const ERROR_TEXT = {
     PayoutAtaMissing: 'The creator’s payout wallet has no ĐUST account yet, so mints are not possible right now.',
     Suspended: 'This FUB is suspended.',
 };
+/** Anchor framework errors the FUB pages can meet (account checks), by code. */
+export const ANCHOR_ERRORS = {
+    2009: ['ConstraintAssociated', 'A ĐUST account in this transaction is not the expected one. Reload the page and try again.'],
+    2015: ['ConstraintTokenOwner', 'A ĐUST account in this transaction belongs to another wallet. Reload the page and try again.'],
+    2040: ['ConstraintDuplicateMutableAccount', 'The same ĐUST account was passed twice. The FUB program on this network is older than this page: reload, and if it persists mint from another wallet.'],
+    3012: ['AccountNotInitialized', 'A ĐUST account this mint needs does not exist yet.'],
+};
 /** Anchor custom error -> {code, name, text}. Accepts an error object, a logs array or a message string. */
 export function programError(e) {
     const s = typeof e === 'string' ? e : JSON.stringify(e && (e.logs || e.message || e.err || e)) || '';
     let m = /custom program error: 0x([0-9a-f]+)/i.exec(s) || /"Custom":(\d+)/.exec(s) || /Error Number: (\d+)/.exec(s);
     if (!m) { return null; }
     const code = m[0].includes('0x') ? parseInt(m[1], 16) : Number(m[1]);
+    if (ANCHOR_ERRORS[code]) { return {code, name: ANCHOR_ERRORS[code][0], text: ANCHOR_ERRORS[code][1]}; }
     const name = ERRORS[code - 6000];
     if (!name) { return {code, name: null, text: 'The program refused the transaction (error ' + code + ').'}; }
     return {code, name, text: ERROR_TEXT[name] || name.replace(/([a-z])([A-Z])/g, '$1 $2') + '.'};
