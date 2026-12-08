@@ -129,7 +129,7 @@ class ItemController extends Controller
         try {
             $cols = $kind === 'flobit' ? ['flow_id', 'flow_address', 'flovatar_template_id as template_id'] : ['flow_id', 'flow_address', 'name'];
 
-            return DB::table($table)->where('flow_id', $id)->first($cols);
+            return DB::table(\App\Chain\FlowCatalog::table($table))->where('flow_id', $id)->first($cols);
         } catch (Throwable) {
             return null;
         }

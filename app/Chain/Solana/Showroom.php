@@ -2,6 +2,7 @@
 
 namespace App\Chain\Solana;
 
+use App\Chain\FlowCatalog;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -33,7 +34,7 @@ class Showroom
         $table = $def['table'];
         $hasRarity = $kind !== 'flobot';
 
-        $flowRows = DB::table($table.' as f')
+        $flowRows = DB::table(FlowCatalog::table($table).' as f')
             ->leftJoin('sol_assets as s', function ($j) use ($kind) {
                 $j->on('s.flow_id', '=', 'f.flow_id')->where('s.kind', '=', $kind)->where('s.burnt', '=', false);
                 if ($extra = array_keys(Addresses::extraCollections())) {
@@ -52,7 +53,7 @@ class Showroom
         $solOnly = DB::table('sol_assets as s2')
             ->where('s2.kind', $kind)->where('s2.burnt', false)
             ->where(function ($w) use ($table) {
-                $w->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from($table.' as f2')->whereColumn('f2.flow_id', 's2.flow_id'));
+                $w->whereNotExists(fn ($x) => $x->select(DB::raw(1))->from(FlowCatalog::table($table).' as f2')->whereColumn('f2.flow_id', 's2.flow_id'));
                 if ($extra = array_keys(Addresses::extraCollections())) {
                     $w->orWhereIn('s2.collection', $extra);
                 }

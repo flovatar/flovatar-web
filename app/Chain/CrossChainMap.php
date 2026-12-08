@@ -55,7 +55,7 @@ class CrossChainMap
                 }
             }
             try {
-                $onFlow = DB::table(self::FLOW_TABLES[$kind])->where('flow_id', $flowId)->exists();
+                $onFlow = DB::table(FlowCatalog::table(self::FLOW_TABLES[$kind]))->where('flow_id', $flowId)->exists();
             } catch (Throwable) {
                 $onFlow = false;
             }

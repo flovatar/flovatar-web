@@ -184,7 +184,7 @@ class Reader
         return Cache::remember('sol-chain:flow-holdings:'.$flowAddress, 60, function () use ($flowAddress) {
             $count = function (string $table, ?callable $extra = null) use ($flowAddress) {
                 try {
-                    $q = DB::table($table)->where('flow_address', $flowAddress);
+                    $q = DB::table(\App\Chain\FlowCatalog::table($table))->where('flow_address', $flowAddress);
                     if ($extra) {
                         $extra($q);
                     }

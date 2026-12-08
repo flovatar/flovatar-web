@@ -191,6 +191,35 @@ class SolanaDataTest extends TestCase
 
     // ------------------------------------------------------------------------------------------ pages
 
+    public function test_flow_side_can_come_from_another_schema(): void
+    {
+        // the site's own (testnet) rows: must NOT show once SOLANA_CHAIN_FLOW_SCHEMA points elsewhere
+        $this->seedFlow();
+        // "mainnet" schema on the same server (SQLite ATTACH = MySQL schema.table)
+        DB::statement("ATTACH DATABASE ':memory:' AS mainnet");
+        DB::statement('CREATE TABLE mainnet.flovatars (id integer primary key, name varchar, svg text, flow_id integer, flow_address varchar, rare_count integer default 0, epic_count integer default 0, legendary_count integer default 0)');
+        foreach ([1 => 'One', 5838 => 'Claimed', 6720 => 'Last on Flow'] as $id => $name) {
+            DB::table('mainnet.flovatars')->insert(['flow_id' => $id, 'name' => $name, 'flow_address' => '0x2a0eccae942667be', 'svg' => '<g id="m'.$id.'"/>']);
+        }
+        foreach ([[5838, 'HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6'], [6721, 'HgwX4Ks996QPs1qozqy1D2Yyt3EeQpkdUqaPnjuB2trg']] as [$id, $addr]) {
+            DB::table('sol_assets')->insert(['address' => $addr, 'kind' => 'flovatar', 'flow_id' => $id, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false, 'name' => 'Flovatar #'.$id]);
+        }
+        config(['solana_chain.flow_schema' => 'mainnet', 'solana_chain.art_host' => 'https://flovatar.com']);
+        $this->assertSame('mainnet.flovatars as f', \App\Chain\FlowCatalog::table('flovatars as f'));
+
+        $all = Showroom::query('flovatar');
+        $this->assertSame(['all' => 4, 'solana' => 2, 'flow' => 2], $all['counts'], 'mainnet rows + the Solana-only mint, no testnet rows');
+        $this->assertSame(['6721', '6720', '5838', '1'], array_column($all['items'], 'flow_id'));
+        $this->assertSame(['solana', 'flow', 'solana', 'flow'], array_column($all['items'], 'chain'));
+        $this->assertSame('https://flovatar.com/api/image/6720', $all['items'][1]['image'], 'Flow-side art from the art host');
+        $this->assertSame('/sol/image/flovatar/5838.svg', $all['items'][2]['image'], 'claimed copy = its Flow face + Solana slots');
+        $this->assertStringContainsString('<g id="m5838"/>', (string) \App\Chain\Solana\Art::flovatarSvg('5838', []));
+
+        // bad schema names are ignored (never interpolated)
+        config(['solana_chain.flow_schema' => 'x; drop']);
+        $this->assertSame('flovatars', \App\Chain\FlowCatalog::table('flovatars'));
+    }
+
     public function test_showroom_lists_the_whole_collection_with_chain_badges_and_filter(): void
     {
         $this->seedFlow();

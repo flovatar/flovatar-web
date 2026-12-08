@@ -506,7 +506,7 @@ class SolanaData
             return [];
         }
         try {
-            return array_fill_keys(array_map('strval', DB::table($table)->whereIn('flow_id', $ids)->pluck('flow_id')->all()), true);
+            return array_fill_keys(array_map('strval', DB::table(\App\Chain\FlowCatalog::table($table))->whereIn('flow_id', $ids)->pluck('flow_id')->all()), true);
         } catch (Throwable) {
             return [];
         }

@@ -2,7 +2,6 @@
 
 namespace App\Chain\Solana;
 
-use App\Models\Flovatar;
 use App\Support\TemplateSvgs;
 
 /**
@@ -61,7 +60,7 @@ class Art
         }
 
         return match ($kind) {
-            'flovatar' => $onSolana ? ($hasFlowRow ? '/sol/image/flovatar/'.$flowId.'.svg' : ($solImage ?: '/images/sol-placeholder.svg')) : '/api/image/'.$flowId,
+            'flovatar' => $onSolana ? ($hasFlowRow ? '/sol/image/flovatar/'.$flowId.'.svg' : ($solImage ?: '/images/sol-placeholder.svg')) : self::host().'/api/image/'.$flowId,
             'flobot' => self::hostFor($program).'/api/image/flobot/'.$flowId,
             'collectible' => self::hostFor($program).'/api/image/collectible/'.$flowId,
             default => $solImage ?: '/images/sol-placeholder.svg',
@@ -75,7 +74,7 @@ class Art
      */
     public static function flovatarSvg(string $flowId, array $slots, bool $background = true): ?string
     {
-        $f = Flovatar::where('flow_id', $flowId)->first(['svg']);
+        $f = \Illuminate\Support\Facades\DB::table(\App\Chain\FlowCatalog::table('flovatars'))->where('flow_id', $flowId)->first(['svg']);
         if (! $f || ! $f->svg) {
             return null;
         }

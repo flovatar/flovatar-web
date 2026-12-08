@@ -60,6 +60,10 @@ return [
     'host_slots' => ['flovatar' => [8, 9, 10, 11], 'flobot' => [11]],
 
     'art_host' => rtrim((string) env('SOLANA_CHAIN_ART_HOST', ''), '/'),
+    // SOLANA_CHAIN_FLOW_SCHEMA: MySQL schema (same server, read-only grant) holding the Flow side of the collection
+    // (flovatars, flobots, dust_collectibles, flovatar_components) shown by the Solana pages; '' = this site's DB.
+    // Devnet rehearsal: the mainnet site's schema, so the showroom/items show the real Flow collection (App\Chain\FlowCatalog).
+    'flow_schema' => (string) env('SOLANA_CHAIN_FLOW_SCHEMA', ''),
     'webhook_secret' => (string) env('SOLANA_CHAIN_WEBHOOK_SECRET', ''),
     'flow_item_links' => (bool) env('SOLANA_CHAIN_FLOW_URL_ITEMS', true),
 
