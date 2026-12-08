@@ -5,7 +5,11 @@ import {pathToFileURL} from 'node:url';
 import {Keypair,PublicKey} from '@solana/web3.js';
 import {createChain} from '../resources/js/solfub/chain.mjs';
 import {keypairSigner,runOperator} from '../resources/js/solfub/operator.mjs';
-export const PROGRAM='83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz';
+// The FUB program follows the site's config (SOLANA_FUB_PROGRAM_ID, same default as config/solfub.php), so a program
+// redeploy (devnet rehearsal 8 Dec: 83hJ… closed → HbqH…) can't leave the operator pinned to a dead instance.
+const siteEnv=(k)=>{try{const l=readFileSync(new URL('../.env',import.meta.url),'utf8').split('\n').find(x=>x.startsWith(k+'='));return l?l.slice(k.length+1).trim().replace(/^(['"])(.*)\1$/,'$2'):'';}catch{return '';}};
+export const PROGRAM=process.env.SOLANA_FUB_PROGRAM_ID||siteEnv('SOLANA_FUB_PROGRAM_ID')||'HbqHtr3PByc2PhFfT4GHpwQZc521RghtwKFCvPS9iaEW';
+new PublicKey(PROGRAM);
 export function settings(argv,env){
     const apply=argv.includes('--apply');const ids=argv.filter(x=>x!=='--apply');
     if(argv.filter(x=>x==='--apply').length>1||ids.length>1||(ids.length&&!/^[1-9]\d{0,8}$/.test(ids[0]))||(!ids.length&&apply))throw Error('Use [draft-id] [--apply]; applying requires one exact draft ID');
