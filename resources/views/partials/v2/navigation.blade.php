@@ -1,7 +1,8 @@
 {{--
     Site v2 navigation (App\Support\SiteV2). Same skeleton, ids and Alpine/JS hooks as partials/navigation.blade.php
     (#main-nav, .nav-opener, .nav, .sub-menu, .user-menu, data-islands, data-quests, data-admin-entry); only the entries
-    change: Builder · Marketplace · Showroom · ĐUST · Islands · Story + Sign up / Connect wallet.
+    change: Builder · Marketplace · Showroom · ĐUST · Islands · Story + Sign up / Connect wallet. Solana host: its own
+    entries in partials/v2/navigation-solana.
     Every v1 destination stays reachable from a drop-down or the footer.
 --}}
 <nav id="main-nav" class="v2-nav">
@@ -25,6 +26,9 @@
 @endif
                 </li>
 @endif
+@if(\App\Support\Chain::isSolana())
+                @include('partials.v2.navigation-solana')
+@else
                 <li class="{{request()->routeIs('builder', 'builder.*', 'flobot.builder') ? 'active ' : ''}}" id="nav-builder">
                     <a href="{{ route('builder') }}">Builder</a>
                     <div class="sub-menu menu-drop" id="sub-nav-builder">
@@ -118,6 +122,7 @@
                         </ul>
                     </div>
                 </li>
+@endif
 
 @if(! \App\Support\Chain::isSolana())
                 <li x-show="!loggedIn() && !userCheckLoading" class="jshidden hide-mobile v2-nav-auth">

@@ -91,6 +91,11 @@
             display: block;
         }
 
+        // "More" (Solana host): a menu opener, not a page
+        > li > a.v2-nav-more {
+            cursor: pointer;
+        }
+
         .btn {
             height: 44px;
             margin: 0;

@@ -28,5 +28,10 @@ return [
     // Solana host /sitemap.xml (App\Http\Controllers\SolanaSeoController): public pages of the Solana site, only once
     // SOLANA_SITE_NOINDEX is off (404 until then). Flow-only paths (solana_site.flow_only) are dropped; /islands, /fub and
     // /market are added when they are served on this host. Item pages: W2's data pages (later).
+    // "More" menu of the Solana host's v2 navigation (partials/v2/navigation-solana): brand styleguide + DAO = the Squads
+    // multisig (notes: 5m1B… multisig, vault B8Gz…). Squads app link = /squads/<multisig address>/home.
+    'brand_url' => env('SOLANA_NAV_BRAND_URL', 'https://brand.flovatar.com/'),
+    'dao_url' => env('SOLANA_NAV_DAO_URL', 'https://app.squads.so/squads/5m1BzEbH6WPhwh8jfkP6J6pbbFErd6eJQiwun2RkWx4a/home'),
+
     'sitemap' => ['/', 'showroom', 'get-started', 'dust', 'story', 'privacy'],
 ];

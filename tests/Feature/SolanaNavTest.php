@@ -177,15 +177,18 @@ class SolanaNavTest extends TestCase
         $nav = $this->nav($html);
         $this->assertStringContainsString('id="nav-sol-worlds" data-sol-nav="worlds"', $nav);
         $this->assertStringContainsString('<a href="/islands">Islands</a>', $nav);
-        $this->assertStringContainsString('<li><a href="/builder/asteroid">Terraform</a></li>', $nav, 'terraforming = the Islands builder v2 at /builder/asteroid');
+        $this->assertStringContainsString('<li><a href="/islands">Asteroid Belt</a></li>', $nav);
+        $this->assertStringContainsString('/builder/asteroid">Asteroid</a></li>', $nav, 'terraforming = the Islands builder v2, under Builder');
+        $this->assertStringNotContainsString('Terraform', $nav);
         $this->assertStringNotContainsString('/islands/terraform', $html);
-        $this->assertStringNotContainsString('/fub/studio', $nav);
+        $this->assertStringNotContainsString('<li><a href="/fub">FUB</a></li>', $nav);
         $this->assertStringContainsString('data-sol-nav="footer-islands"', $html);
 
         config(['solfub.enabled' => true, 'solfub.host' => self::SOL, 'solfub.cluster' => 'devnet', 'solfub.program_id' => '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz']);
         $html = $this->get(self::SOL_URL.'/privacy')->getContent();
         $nav = $this->nav($html);
-        $this->assertStringContainsString('<li><a href="/fub/studio">FUB studio</a></li>', $nav);
+        $this->assertStringContainsString('<li><a href="/fub">FUB</a></li>', $nav);
+        $this->assertStringNotContainsString('/fub/studio', $nav, 'Islands = only Asteroid Belt + FUB (Luca, 8 Dec 2026)');
         $this->assertStringContainsString('data-sol-nav="footer-fub"', $html);
 
         // the Flow host never gets the Solana entries, even sharing the config
@@ -196,7 +199,33 @@ class SolanaNavTest extends TestCase
         // FUB only
         config(['solana_islands.enabled' => false]);
         $nav = $this->nav($this->get(self::SOL_URL.'/privacy')->getContent());
-        $this->assertStringContainsString('<a href="/fub">FUB</a>', $nav);
+        $this->assertStringContainsString('<a href="/fub">Islands</a>', $nav);
+        $this->assertStringNotContainsString('Asteroid Belt', $nav);
+    }
+
+    public function test_solana_main_nav_order_and_more_menu(): void
+    {
+        config(['solana_islands.enabled' => true, 'solana_islands.host' => self::SOL,
+            'solfub.enabled' => true, 'solfub.host' => self::SOL, 'solfub.cluster' => 'devnet', 'solfub.program_id' => '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz']);
+        $nav = $this->nav($this->get(self::SOL_URL.'/privacy')->getContent());
+        // top level, in order (Luca, 8 Dec 2026): Builder · Marketplace · Islands · Showroom · ĐUST · More
+        preg_match_all('#<li class="[^"]*"(?: id="[^"]*")?(?: data-sol-nav="[^"]*")?>\s*<a [^>]*>([^<]+)</a>#', $nav, $m);
+        $this->assertSame(['Builder', 'Marketplace', 'Islands', 'Showroom', 'ĐUST', 'More'], array_slice($m[1], 0, 6), 'then the wallet/account menu');
+        // ĐUST: one page, no sub-menu
+        $this->assertStringNotContainsString('sub-nav-dust', $nav);
+        $this->assertStringNotContainsString('/rankings', $nav);
+        $this->assertStringNotContainsString('/get-dust', $nav);
+        // More: Story, Explore, Brand Styleguide, DAO (Squads), nothing else
+        preg_match('#<div class="sub-menu menu-drop" id="sub-nav-more">.*?</div>#s', $nav, $more);
+        preg_match_all('#<a href="([^"]+)"[^>]*>([^<]+)</a>#', $more[0], $links, PREG_SET_ORDER);
+        $this->assertSame(['Story', 'Explore', 'Brand Styleguide', 'DAO'], array_column($links, 2));
+        $this->assertSame('https://brand.flovatar.com/', $links[2][1]);
+        $this->assertSame('https://app.squads.so/squads/5m1BzEbH6WPhwh8jfkP6J6pbbFErd6eJQiwun2RkWx4a/home', $links[3][1]);
+        $this->assertStringNotContainsString('toucans', $nav);
+        $this->assertStringNotContainsString('get-started', $nav);
+        // Flow host keeps its nav (Toucans DAO, ĐUST sub-menu)
+        $flow = $this->nav($this->get('http://localhost/privacy')->getContent());
+        $this->assertStringNotContainsString('nav-more', $flow);
     }
 
     public function test_solana_islands_pages_get_the_site_around_them(): void
@@ -322,7 +351,8 @@ class SolanaNavTest extends TestCase
         }
         $this->assertDoesNotMatchRegularExpression('/\bKB\b|\bkB\b|bytes|isb-meter|data-islands="budget"/i', $html);
         $this->assertStringContainsString('id="nav-sol-worlds"', $html);
-        $this->assertMatchesRegularExpression('#<li class="active " id="nav-sol-worlds"#', $html, 'Islands is the active entry');
+        $this->assertMatchesRegularExpression('#<li class="active " id="nav-builder"#', $html, 'Builder is the active entry (Asteroid sits under Builder)');
+        $this->assertDoesNotMatchRegularExpression('#<li class="active " id="nav-sol-worlds"#', $html);
         $this->assertFalse(\App\Support\Chain::isFlowOnlyPath(\Illuminate\Http\Request::create(self::SOL_URL.'/builder/asteroid')));
         $this->assertTrue(\App\Support\Chain::isFlowOnlyPath(\Illuminate\Http\Request::create(self::SOL_URL.'/builder')));
 
