@@ -204,16 +204,21 @@ class SolanaDataTest extends TestCase
         foreach ([[5838, 'HLwLpd6mSEveNP4mg1WoDHH3spVTQLfqqDNdsKTNpPd6'], [6721, 'HgwX4Ks996QPs1qozqy1D2Yyt3EeQpkdUqaPnjuB2trg']] as [$id, $addr]) {
             DB::table('sol_assets')->insert(['address' => $addr, 'kind' => 'flovatar', 'flow_id' => $id, 'owner' => 'F2XD8qRCD7eEwqU5du6184hPdCCycuE4BD9dSrbwt3Ht', 'holder' => 'wallet', 'burnt' => false, 'name' => 'Flovatar #'.$id]);
         }
-        config(['solana_chain.flow_schema' => 'mainnet', 'solana_chain.art_host' => 'https://flovatar.com']);
+        config(['solana_chain.flow_schema' => 'mainnet', 'solana_chain.art_host' => 'https://flovatar.com', 'solana_builders.templates_origin' => 'https://flovatar.com']);
         $this->assertSame('mainnet.flovatars as f', \App\Chain\FlowCatalog::table('flovatars as f'));
 
         $all = Showroom::query('flovatar');
         $this->assertSame(['all' => 4, 'solana' => 2, 'flow' => 2], $all['counts'], 'mainnet rows + the Solana-only mint, no testnet rows');
         $this->assertSame(['6721', '6720', '5838', '1'], array_column($all['items'], 'flow_id'));
         $this->assertSame(['solana', 'flow', 'solana', 'flow'], array_column($all['items'], 'chain'));
+        $this->assertSame('/sol/image/flovatar/6721.svg', $all['items'][0]['image'], 'Solana mint composed from its (mainnet) templates');
         $this->assertSame('https://flovatar.com/api/image/6720', $all['items'][1]['image'], 'Flow-side art from the art host');
         $this->assertSame('/sol/image/flovatar/5838.svg', $all['items'][2]['image'], 'claimed copy = its Flow face + Solana slots');
         $this->assertStringContainsString('<g id="m5838"/>', (string) \App\Chain\Solana\Art::flovatarSvg('5838', []));
+        // template ids are mainnet's: composed from the templates origin, not this DB
+        \Illuminate\Support\Facades\Http::fake(['flovatar.com/api/image/template/*' => \Illuminate\Support\Facades\Http::response('<svg viewBox="0 0 1 1"><g id="tpl-main"/></svg>')]);
+        $this->assertStringContainsString('<g id="tpl-main"/>', (string) \App\Chain\Solana\Art::composedSvg('flovatar', ['body' => '7']));
+        $this->assertStringContainsString('<g id="tpl-main"/>', (string) \App\Chain\Solana\Art::flovatarSvg('5838', ['hat' => ['template_id' => 9]]));
 
         // bad schema names are ignored (never interpolated)
         config(['solana_chain.flow_schema' => 'x; drop']);

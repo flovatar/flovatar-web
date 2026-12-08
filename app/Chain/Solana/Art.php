@@ -41,6 +41,20 @@ class Art
      * Host of an item's template art: an extra instance = its templates origin ('' = this site's DB: a testnet-native
      * builders instance on a testnet-DB server); the default instance = SOLANA_CHAIN_ART_HOST ('' = this site).
      */
+    /**
+     * Template SVGs of this item's instance come from the templates origin (RemoteTemplates): an extra instance, or the
+     * default instance when the Flow side is another schema (SOLANA_CHAIN_FLOW_SCHEMA = mainnet: template ids are
+     * mainnet's, not this DB's).
+     */
+    public static function remoteTemplates(?string $program = null): bool
+    {
+        if (self::isExtra($program)) {
+            return RemoteTemplates::origin() !== '';
+        }
+
+        return \App\Chain\FlowCatalog::schema() !== '' && RemoteTemplates::origin() !== '';
+    }
+
     public static function hostFor(?string $program): string
     {
         return self::isExtra($program) ? self::originFor($program) : self::host();
@@ -55,7 +69,7 @@ class Art
     {
         // minted on Solana (builders: no Flow row) or a Flobot on Solana: composed from its template attributes (an
         // extra instance composes from its templates origin even when SOLANA_CHAIN_ART_HOST is set)
-        if ($onSolana && (self::host() === '' || self::isExtra($program)) && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
+        if ($onSolana && (self::host() === '' || self::isExtra($program) || self::remoteTemplates($program)) && (($kind !== 'flobit' && ! $hasFlowRow) || $kind === 'flobot')) {
             return '/sol/image/'.$kind.'/'.$flowId.'.svg';
         }
 
@@ -78,7 +92,8 @@ class Art
         if (! $f || ! $f->svg) {
             return null;
         }
-        $t = fn (string $slot) => isset($slots[$slot]) ? (string) TemplateSvgs::get((int) $slots[$slot]['template_id']) : '';
+        $remote = self::remoteTemplates();
+        $t = fn (string $slot) => isset($slots[$slot]) ? (string) ($remote ? RemoteTemplates::templateSvg((int) $slots[$slot]['template_id']) : TemplateSvgs::get((int) $slots[$slot]['template_id'])) : '';
 
         return config('flovatar.svgOpen').($background ? $t('background') : '').$f->svg.$t('accessory').$t('eyeglasses').$t('hat').config('flovatar.svgClose');
     }
@@ -94,7 +109,7 @@ class Art
      */
     public static function composedSvg(string $kind, array $attrs, array $slots = [], ?string $program = null): ?string
     {
-        $remote = self::originFor($program) !== '';
+        $remote = self::remoteTemplates($program);
         $tpl = fn ($id) => (int) $id > 0 ? ($remote ? RemoteTemplates::templateSvg((int) $id) : (string) TemplateSvgs::get((int) $id)) : '';
         $slot = fn (string $s) => isset($slots[$s]) ? $tpl($slots[$s]['template_id']) : '';
         if ($kind === 'flovatar') {
