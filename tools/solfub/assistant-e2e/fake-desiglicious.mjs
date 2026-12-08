@@ -9,6 +9,12 @@ import crypto from 'node:crypto';
 import {PublicKey, VersionedTransaction} from '@solana/web3.js';
 import {DEVNET, siwsMessage, refillTankData} from '../../../resources/js/solfub/assistant/core.mjs';
 
+/** The devnet FUB deployment the fakes play (= the rehearsal instance); OLD_PIN = the first devnet instance (closed). */
+export const PIN = Object.freeze({program: 'HbqHtr3PByc2PhFfT4GHpwQZc521RghtwKFCvPS9iaEW', config: '64HiWVTQo1jG4aZHmYda5KhKhFW3ziYQXVq9zKvubZu5',
+    mint: '5Q2GN8CkjpZQo2nQJ56LRToSiwbogqhYiCf1ND7ibsiR'});
+export const OLD_PIN = Object.freeze({program: '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz', config: 'AmpEcdeZ3Rm183J431EJykFJq14kTgjdSxQks6mNsuc4',
+    mint: 'GoviB1iy2QY5kq9wxw7raKGoAdFc9FHHFsnZaWUpY5C5'});
+
 const ED25519_SPKI = Buffer.from('302a300506032b6570032100', 'hex');
 export function ed25519Verify(address, message, signature) {
     try {
@@ -44,7 +50,7 @@ export function createFakeDesiglicious(opts) {
     async function handle(method, path, headers = {}, body = {}) {
         log.push(method + ' ' + path);
         if (method === 'GET' && path === '/meta') {
-            return [200, {name: 'Desiglicious (fake)', login: {chains: ['flow', 'solana'], default: 'flow', solana: {cluster: 'devnet', program: DEVNET.program, config: DEVNET.config, mint: DEVNET.mint,
+            return [200, {name: 'Desiglicious (fake)', login: {chains: ['flow', 'solana'], default: 'flow', solana: {cluster: 'devnet', program: PIN.program, config: PIN.config, mint: PIN.mint,
                 tokenProgram: DEVNET.tokenProgram, decimals: 8, siwsDomain: opts.siwsDomain}}, levels: [{key: 'sip', name: 'Sip'}, {key: 'gulp', name: 'Gulp'}], refill: {min: 100, max: 10000000, chips: [500, 2000]}}];
         }
         if (method === 'POST' && path === '/auth/nonce') {
@@ -82,7 +88,7 @@ export function createFakeDesiglicious(opts) {
             const amount = body.amount;
             if (!Number.isSafeInteger(amount) || amount < 100 || amount > 10000000) { return err(422, 'bad amount', {amount: ['bad amount']}); }
             const ref = 'dg-' + crypto.randomBytes(12).toString('hex').slice(0, 24);
-            const out = {ref, amount, expiresAt: new Date(now() + 1800000).toISOString(), solana: {cluster: 'devnet', program: DEVNET.program, config: DEVNET.config, mint: DEVNET.mint,
+            const out = {ref, amount, expiresAt: new Date(now() + 1800000).toISOString(), solana: {cluster: 'devnet', program: PIN.program, config: PIN.config, mint: PIN.mint,
                 tokenProgram: DEVNET.tokenProgram, decimals: 8, baseUnits: (BigInt(amount) * 100000000n).toString(), reference: ref}};
             if (tamper.intent) { tamper.intent(out); }
             intents.set(ref, {address: u.address, amount, used: false});
@@ -98,7 +104,7 @@ export function createFakeDesiglicious(opts) {
             const keys = vt.message.staticAccountKeys.map((k) => k.toBase58());
             if (keys[0] !== u.address) { return err(422, 'The refill was not signed by your wallet', {tx: ['wrong owner']}); }
             for (const ix of vt.message.compiledInstructions) {
-                if (keys[ix.programIdIndex] !== DEVNET.program) { continue; }
+                if (keys[ix.programIdIndex] !== PIN.program) { continue; }
                 const data = Buffer.from(ix.data);
                 for (const [ref, i] of intents) {
                     if (i.used || i.address !== u.address) { continue; }

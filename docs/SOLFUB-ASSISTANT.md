@@ -20,13 +20,19 @@ The panel is rendered only when **all** of these hold (`App\Support\SolFubAssist
 | Condition | Where |
 |---|---|
 | `SOLANA_FUB=true`, request on `SOLANA_FUB_HOST` | `SolFub::onHost()` |
-| `SOLANA_FUB_CLUSTER=devnet` **and** program = devnet FUB `83hJbmm6…EXHz` | localnet/mainnet/other programs: refused |
+| `SOLANA_FUB_CLUSTER=devnet` **and** program in `SOLFUB_ASSISTANT_PROGRAMS` (comma list; empty = the configured `SOLANA_FUB_PROGRAM_ID`) | localnet/mainnet: refused whatever the list says; other programs: refused when the list is set |
+| the FUB tank ĐUST mint is a valid address: `SOLFUB_ASSISTANT_DUST_MINT`, empty = `SOLANA_MARKET_DUST_MINT` | `SolFubAssistant::dustMint()` |
 | grant routes enabled (`FUB_TOOL_TOKEN` ≥ 32 chars, ≠ operator token) | `SolFubTools::enabled()` |
 | `SOLFUB_DESIGLICIOUS_API_URL` = public **https** base of a Desiglicious **devnet** API, e.g. `https://desig-test.example/api/v1` | `config/solfub_assistant.php` |
 
 The API URL is rejected when it carries userinfo, a query or a fragment, is relative, is not https, or points at this site's
 `/api/solfub*`. `http://127.0.0.1|localhost` is accepted **only** while `APP_ENV` is `local`/`testing` (the hermetic e2e).
 The URL is public: it is sent to the browser. There is **no** Desiglicious credential in this app's config or page.
+
+The boot (`window.SOLFUB_ASSISTANT`) carries `program` + `dustMint`; the browser derives the `fub_config` PDA from the
+program (`core.mjs` `pinned()`) and refuses a Desiglicious `/meta` or refill plan naming any other program/config/mint,
+and a FubConfig on chain holding another mint. Until 8 Dec 2026 these were constants (`83hJ…EXHz` / `AmpE…suc4` /
+`GoviB1…C5`, the first devnet instance, now closed); the devnet rehearsal runs `HbqH…iaEW` / `64Hi…bZu5` / `5Q2G…bsiR`.
 
 **On the Desiglicious side** (their env, not this repo): `DESIGLICIOUS_LOGIN_CHAINS=flow,solana`,
 `DESIGLICIOUS_SIWS_DOMAIN=<SOLANA_FUB_HOST>`, `DESIGLICIOUS_SIWS_URI=https://<SOLANA_FUB_HOST>`, the studio origin in

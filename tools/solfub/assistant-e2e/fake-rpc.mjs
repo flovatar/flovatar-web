@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import {PublicKey, VersionedTransaction} from '@solana/web3.js';
 import * as C from '../../../resources/js/solfub/client.mjs';
 import {DEVNET, REFILL_TANK_DISCRIMINATOR} from '../../../resources/js/solfub/assistant/core.mjs';
-import {ed25519Verify} from './fake-desiglicious.mjs';
+import {ed25519Verify, PIN} from './fake-desiglicious.mjs';
 
-export function encodeFubConfig({dustMint = DEVNET.mint, paused = 0, tankMin = 10000000000n, tankMax = 1000000000000000n} = {}) {
+export function encodeFubConfig({dustMint = PIN.mint, paused = 0, tankMin = 10000000000n, tankMax = 1000000000000000n} = {}) {
     const k = (s) => new PublicKey(s).toBuffer();
     const q = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
     const zero = Buffer.alloc(32);
@@ -20,7 +20,7 @@ export function encodeFubConfig({dustMint = DEVNET.mint, paused = 0, tankMin = 1
 
 function tokenAccount(owner, amount) {
     const d = Buffer.alloc(170);
-    new PublicKey(DEVNET.mint).toBuffer().copy(d, 0);
+    new PublicKey(PIN.mint).toBuffer().copy(d, 0);
     new PublicKey(owner).toBuffer().copy(d, 32);
     d.writeBigUInt64LE(BigInt(amount), 64);
     return d;
@@ -31,17 +31,17 @@ export function createFakeChain({config = {}} = {}) {
     const txs = new Map();      // signature -> {wire, status, polls}
     const calls = [];
     let slot = 1000;
-    accounts.set(C.configPda(DEVNET.program).toBase58(), {owner: DEVNET.program, data: encodeFubConfig(config), lamports: 5e6});
+    accounts.set(C.configPda(PIN.program).toBase58(), {owner: PIN.program, data: encodeFubConfig(config), lamports: 5e6});
 
-    const fund = (owner, baseUnits) => { accounts.set(C.ata(owner, DEVNET.mint).toBase58(), {owner: DEVNET.tokenProgram, data: tokenAccount(owner, baseUnits), lamports: 2e6}); };
-    const balanceOf = (owner) => { const a = accounts.get(C.ata(owner, DEVNET.mint).toBase58()); return a ? a.data.readBigUInt64LE(64) : null; };
+    const fund = (owner, baseUnits) => { accounts.set(C.ata(owner, PIN.mint).toBase58(), {owner: DEVNET.tokenProgram, data: tokenAccount(owner, baseUnits), lamports: 2e6}); };
+    const balanceOf = (owner) => { const a = accounts.get(C.ata(owner, PIN.mint).toBase58()); return a ? a.data.readBigUInt64LE(64) : null; };
     const ctx = () => ({slot: ++slot});
     const info = (a) => (a ? {data: [a.data.toString('base64'), 'base64'], executable: false, lamports: a.lamports, owner: a.owner, rentEpoch: 0, space: a.data.length} : null);
 
     function refillOf(vt) {
         const keys = vt.message.staticAccountKeys.map((x) => x.toBase58());
         for (const ix of vt.message.compiledInstructions) {
-            if (keys[ix.programIdIndex] !== DEVNET.program) { continue; }
+            if (keys[ix.programIdIndex] !== PIN.program) { continue; }
             const d = Buffer.from(ix.data);
             if (!d.subarray(0, 8).equals(Buffer.from(REFILL_TANK_DISCRIMINATOR))) { continue; }
             const a = ix.accountKeyIndexes.map((i) => keys[i]);
@@ -53,13 +53,13 @@ export function createFakeChain({config = {}} = {}) {
         const r = refillOf(vt);
         if (!r) { return {err: {InstructionError: [0, 'InvalidInstructionData']}, logs: ['no refill_tank']}; }
         const acct = accounts.get(r.tokenAccount);
-        if (r.config !== C.configPda(DEVNET.program).toBase58() || r.mint !== DEVNET.mint || r.tokenProgram !== DEVNET.tokenProgram || !acct || acct.owner !== DEVNET.tokenProgram) {
+        if (r.config !== C.configPda(PIN.program).toBase58() || r.mint !== PIN.mint || r.tokenProgram !== DEVNET.tokenProgram || !acct || acct.owner !== DEVNET.tokenProgram) {
             return {err: {InstructionError: [0, {Custom: 3012}]}, logs: ['bad accounts']};
         }
         const have = acct.data.readBigUInt64LE(64);
         if (have < r.amount) { return {err: {InstructionError: [0, {Custom: 1}]}, logs: ['Program log: insufficient funds']}; }
         if (apply) { acct.data.writeBigUInt64LE(have - r.amount, 64); }
-        return {err: null, logs: ['Program ' + DEVNET.program + ' invoke [1]', 'Program log: Instruction: RefillTank', 'Program ' + DEVNET.program + ' success']};
+        return {err: null, logs: ['Program ' + PIN.program + ' invoke [1]', 'Program log: Instruction: RefillTank', 'Program ' + PIN.program + ' success']};
     }
 
     async function handle(method, params = []) {

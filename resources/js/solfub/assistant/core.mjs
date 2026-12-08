@@ -7,13 +7,15 @@ import {Buffer} from 'buffer';
 import * as C from '../client.mjs';
 import {PRIORITY_FEE_MICROLAMPORTS} from '../../sol-wallet/send.mjs';
 
-/** The only deployment this panel talks about (Desiglicious SOLANA-DEVNET.md §1). Server values must equal these. */
+/**
+ * The devnet constants this panel accepts. The FUB program and its ĐUST mint are NOT constants: the server pins them
+ * per deployment (SolFubAssistant::bootstrap() program/dustMint, devnet only) — see pinned(). Every value the
+ * Desiglicious API or a refill plan names must equal the pinned ones, and the program's on-chain FubConfig must hold
+ * the pinned mint.
+ */
 export const DEVNET = Object.freeze({
     cluster: 'devnet',
     genesis: C.DEVNET_GENESIS,
-    program: '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz',
-    config: 'AmpEcdeZ3Rm183J431EJykFJq14kTgjdSxQks6mNsuc4',
-    mint: 'GoviB1iy2QY5kq9wxw7raKGoAdFc9FHHFsnZaWUpY5C5',
     tokenProgram: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
     decimals: 8,
     minDust: 100,
@@ -38,6 +40,16 @@ export function isAddress(s) {
 const isLoopback = (host) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
 
 /**
+ * The deployment pinned by the server boot: {cluster, program, config (= program's fub_config PDA), mint, tokenProgram,
+ * decimals}, or null unless boot.cluster is devnet and program/dustMint are canonical addresses.
+ */
+export function pinned(boot) {
+    if (!boot || boot.cluster !== 'devnet' || !isAddress(boot.program) || !isAddress(boot.dustMint)) { return null; }
+    return Object.freeze({cluster: 'devnet', program: boot.program, config: C.configPda(boot.program).toBase58(), mint: boot.dustMint,
+        tokenProgram: DEVNET.tokenProgram, decimals: DEVNET.decimals});
+}
+
+/**
  * The approved Desiglicious API base from the server boot (config SOLFUB_DESIGLICIOUS_API_URL). https only, except a
  * loopback http URL when the server says this is a local/testing build. No credentials, query or fragment.
  * @returns {{ok: boolean, base?: string, origin?: string, reason?: string}}
@@ -53,23 +65,25 @@ export function approvedApi(boot) {
     return {ok: true, base: u.origin + u.pathname.replace(/\/+$/, ''), origin: u.origin};
 }
 
-/** Everything that must hold before the panel does anything: devnet site, this host, approved API. */
+/** Everything that must hold before the panel does anything: devnet site, the pinned program/mint, this host, approved API. */
 export function checkBoot(boot, page) {
     const api = approvedApi(boot || {});
+    const pin = pinned(boot);
     return [
         check('studio cluster is devnet', boot && boot.cluster === 'devnet' && page.cluster === 'devnet', String(page.cluster)),
-        check('studio program is the devnet FUB program', page.programId === DEVNET.program, String(page.programId)),
+        check('studio program is the pinned devnet FUB program', pin !== null && page.programId === pin.program, String(page.programId) + ' vs ' + String(boot && boot.program)),
+        check('ĐUST mint is pinned', boot && isAddress(boot.dustMint), String(boot && boot.dustMint)),
         check('page is the Solana FUB host', boot && typeof boot.siteHost === 'string' && boot.siteHost !== '' && page.host === boot.siteHost, page.host + ' vs ' + (boot && boot.siteHost)),
         check('Desiglicious API origin is approved', api.ok, api.reason || api.origin),
     ];
 }
 
 /** GET /meta: Solana login on, devnet, the pinned ids, SIWS domain = this host. */
-export function checkMeta(meta, page) {
+export function checkMeta(meta, page, pin) {
     const s = (meta && meta.login && meta.login.solana) || {};
     const chains = (meta && meta.login && meta.login.chains) || [];
     const out = [check('Solana login is enabled', Array.isArray(chains) && chains.includes('solana'), JSON.stringify(chains)), check('API cluster is devnet', s.cluster === 'devnet', s.cluster)];
-    for (const k of ['program', 'config', 'mint', 'tokenProgram', 'decimals']) { out.push(check('API ' + k + ' is the devnet one', s[k] === DEVNET[k], s[k])); }
+    for (const k of ['program', 'config', 'mint', 'tokenProgram', 'decimals']) { out.push(check('API ' + k + ' is the pinned devnet one', !!pin && s[k] === pin[k], s[k])); }
     out.push(check('SIWS domain is this page', s.siwsDomain === page.host, s.siwsDomain + ' vs ' + page.host));
     return out;
 }
@@ -141,7 +155,7 @@ export function refillBounds(meta) {
  * POST /tank/refills/intent answer, checked before anything is built: the typed amount, exact base units, the pinned
  * devnet accounts, a reference that is this intent's own, unexpired.
  */
-export function checkPlan(intent, amount, {meta, now = Date.now()} = {}) {
+export function checkPlan(intent, amount, {meta, now = Date.now(), pin = null} = {}) {
     const p = (intent && intent.solana) || {};
     const {min, max} = refillBounds(meta);
     const amountOk = Number.isSafeInteger(amount) && amount >= min && amount <= max;
@@ -151,9 +165,9 @@ export function checkPlan(intent, amount, {meta, now = Date.now()} = {}) {
         check('server amount is the typed amount', intent && intent.amount === amount, intent && intent.amount),
         check('cluster is devnet', p.cluster === 'devnet', p.cluster),
     ];
-    for (const k of ['program', 'config', 'mint', 'tokenProgram', 'decimals']) { out.push(check(k + ' is the devnet one', p[k] === DEVNET[k], p[k])); }
+    for (const k of ['program', 'config', 'mint', 'tokenProgram', 'decimals']) { out.push(check(k + ' is the pinned devnet one', !!pin && p[k] === pin[k], p[k])); }
     out.push(
-        check('config is the program’s fub_config PDA', p.program === DEVNET.program && C.configPda(DEVNET.program).toBase58() === p.config, p.config),
+        check('config is the program’s fub_config PDA', !!pin && p.program === pin.program && C.configPda(pin.program).toBase58() === p.config, p.config),
         check('base units = amount × 10^8 exactly', amountOk && p.baseUnits === dustToBaseUnits(amount), p.baseUnits),
         check('reference is this intent (dg-…)', intent && p.reference === intent.ref && REF_PATTERN.test(String(intent.ref)), intent && intent.ref),
         check('intent not expired (≥ 60 s left)', Number.isFinite(expires) && expires - now >= 60000, intent && intent.expiresAt),

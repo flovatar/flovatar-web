@@ -25,7 +25,8 @@ return [
     'enabled' => (bool) env('SOLANA_FUB', false),
     'host' => strtolower(trim((string) env('SOLANA_FUB_HOST', ''))),
     'cluster' => $cluster,
-    'program_id' => trim((string) env('SOLANA_FUB_PROGRAM_ID', $cluster === 'devnet' ? '83hJbmm6erKXeBHMLk6XNDLnzFTfUzJW3KUUPkKAEXHz' : '')),
+    // devnet default = the rehearsal instance (8 Dec 2026); the first devnet instance 83hJbmm6…EXHz is closed
+    'program_id' => trim((string) env('SOLANA_FUB_PROGRAM_ID', $cluster === 'devnet' ? 'HbqHtr3PByc2PhFfT4GHpwQZc521RghtwKFCvPS9iaEW' : '')),
     'rpc' => trim((string) env('SOLANA_FUB_RPC', $cluster === 'devnet' ? '/sol/rpc' : 'http://127.0.0.1:8899')),
     'rpc_proxy' => (bool) env('SOLANA_FUB_RPC_PROXY', true),
     'server_rpc' => trim((string) env('SOLANA_FUB_SERVER_RPC', '')),

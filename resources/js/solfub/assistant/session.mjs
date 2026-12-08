@@ -109,7 +109,7 @@ export function createAssistant(deps) {
             } catch (e) {
                 set({refusal: 'Desiglicious is not reachable: ' + e.message}); return false;
             }
-            const metaChecks = K.checkMeta(meta, deps.page);
+            const metaChecks = K.checkMeta(meta, deps.page, K.pinned(deps.boot));
             const levels = Array.isArray(meta.levels) ? meta.levels.filter((l) => l && typeof l.key === 'string').map((l) => ({key: l.key, name: String(l.name || l.key)})) : [];
             set({metaChecks, levels, refill: K.refillBounds(meta)});
             if (!K.allPass(metaChecks)) { set({refusal: 'Refusing this Desiglicious API: ' + K.failed(metaChecks).join('; ')}); return false; }
@@ -245,7 +245,7 @@ export function createAssistant(deps) {
             guard(e0);
             const intent = (await call('POST', '/tank/refills/intent', {body: {amount}, token})).json;
             guard(e0);
-            const checks = K.checkPlan(intent, amount, {meta, now: now()});
+            const checks = K.checkPlan(intent, amount, {meta, now: now(), pin: K.pinned(deps.boot)});
             set({planChecks: checks});
             refuseUnless(checks, 'Refusing this refill plan');
             const p = K.pinPlan(intent, amount, owner);

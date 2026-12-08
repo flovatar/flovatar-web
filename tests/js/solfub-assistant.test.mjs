@@ -10,12 +10,15 @@ import * as K from '../../resources/js/solfub/assistant/core.mjs';
 import {createAssistant} from '../../resources/js/solfub/assistant/session.mjs';
 import * as C from '../../resources/js/solfub/client.mjs';
 import {createChain} from '../../resources/js/solfub/chain.mjs';
-import {createFakeDesiglicious} from '../../tools/solfub/assistant-e2e/fake-desiglicious.mjs';
+import {createFakeDesiglicious, PIN, OLD_PIN} from '../../tools/solfub/assistant-e2e/fake-desiglicious.mjs';
 import {createFakeChain} from '../../tools/solfub/assistant-e2e/fake-rpc.mjs';
 
 const API = 'https://desig.example.test/api/v1';
-const PAGE = {origin: 'https://sol.example.test', host: 'sol.example.test', cluster: 'devnet', programId: K.DEVNET.program};
-const BOOT = {apiBase: API, apiOrigin: 'https://desig.example.test', allowLoopback: false, siteHost: 'sol.example.test', cluster: 'devnet'};
+const PAGE = {origin: 'https://sol.example.test', host: 'sol.example.test', cluster: 'devnet', programId: PIN.program};
+const BOOT = {apiBase: API, apiOrigin: 'https://desig.example.test', allowLoopback: false, siteHost: 'sol.example.test', cluster: 'devnet',
+    program: PIN.program, dustMint: PIN.mint};
+const PINNED = K.pinned(BOOT);
+const OLD_PINNED = K.pinned({cluster: 'devnet', program: OLD_PIN.program, dustMint: OLD_PIN.mint});
 
 function keyWallet(id = 'phantom', {rewrite = false} = {}) {
     const {publicKey, privateKey} = crypto.generateKeyPairSync('ed25519');
@@ -69,7 +72,7 @@ function world({tamper, chainConfig, signedInAs} = {}) {
         }
         throw new Error('unexpected fetch ' + url);
     };
-    const studioChain = createChain({rpc: 'http://fake.invalid', programId: K.DEVNET.program, cluster: 'devnet', fetch: chain.fetch});
+    const studioChain = createChain({rpc: 'http://fake.invalid', programId: PIN.program, cluster: 'devnet', fetch: chain.fetch});
     return {chain, desig, site, grants, fetchImpl, studioChain};
 }
 
@@ -99,6 +102,26 @@ test('boot checks refuse other clusters, programs and hosts', () => {
     assert.ok(!K.allPass(K.checkBoot({...BOOT, cluster: 'mainnet'}, PAGE)));
     assert.ok(!K.allPass(K.checkBoot(BOOT, {...PAGE, programId: '11111111111111111111111111111111'})));
     assert.ok(!K.allPass(K.checkBoot(BOOT, {...PAGE, host: 'other.example.test'})));
+    assert.ok(!K.allPass(K.checkBoot({...BOOT, program: undefined}, PAGE)), 'server pinned no program');
+    assert.ok(!K.allPass(K.checkBoot({...BOOT, program: OLD_PIN.program}, PAGE)), 'studio program != pinned program');
+    assert.ok(!K.allPass(K.checkBoot({...BOOT, dustMint: 'nope'}, PAGE)), 'bad mint');
+});
+
+test('rehearsal FUB program: pins derive the live fub_config PDA and accept its Desiglicious /meta', () => {
+    // values of https://desiglicious-testnet.flovatar.com/api/v1/meta on 8 Dec 2026 (devnet rehearsal)
+    const boot = {...BOOT, program: 'HbqHtr3PByc2PhFfT4GHpwQZc521RghtwKFCvPS9iaEW', dustMint: '5Q2GN8CkjpZQo2nQJ56LRToSiwbogqhYiCf1ND7ibsiR'};
+    const page = {...PAGE, programId: boot.program};
+    const pin = K.pinned(boot);
+    assert.equal(pin.config, '64HiWVTQo1jG4aZHmYda5KhKhFW3ziYQXVq9zKvubZu5');
+    assert.equal(pin.cluster, 'devnet');
+    assert.ok(K.allPass(K.checkBoot(boot, page)));
+    const meta = {login: {chains: ['flow', 'solana'], solana: {cluster: 'devnet', program: boot.program, config: pin.config, mint: boot.dustMint,
+        tokenProgram: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', decimals: 8, siwsDomain: page.host}}};
+    assert.ok(K.allPass(K.checkMeta(meta, page, pin)));
+    assert.ok(!K.allPass(K.checkMeta(meta, page, OLD_PINNED)), 'old devnet pins refuse the rehearsal API');
+    assert.ok(!K.allPass(K.checkMeta(meta, page, null)), 'no pin -> refused');
+    assert.equal(K.pinned({...boot, program: 'x'}), null);
+    assert.equal(K.pinned({...boot, cluster: 'mainnet-beta'}), null, 'never off devnet');
 });
 
 function nonceFor(address, now, patch = (f) => f) {
@@ -140,19 +163,19 @@ test('refill_tank: discriminator, data layout and accounts match the program', (
     assert.equal(d.subarray(20).toString(), 'dg-abcdefghijklmnopqrstuvwx');
     assert.equal(d.length, 47);
     const owner = keyWallet().address;
-    const plan = {owner, program: K.DEVNET.program, config: K.DEVNET.config, mint: K.DEVNET.mint, tokenProgram: K.DEVNET.tokenProgram, tokenAccount: C.ata(owner, K.DEVNET.mint).toBase58(), baseUnits: '200000000000', ref: 'dg-abcdefghijklmnopqrstuvwx'};
+    const plan = {owner, program: PIN.program, config: PIN.config, mint: PIN.mint, tokenProgram: K.DEVNET.tokenProgram, tokenAccount: C.ata(owner, PIN.mint).toBase58(), baseUnits: '200000000000', ref: 'dg-abcdefghijklmnopqrstuvwx'};
     const ix = K.refillTankIx(plan);
-    assert.deepEqual(ix.keys.map((k) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), [[owner, true, true], [K.DEVNET.config, false, false], [K.DEVNET.mint, false, true], [plan.tokenAccount, false, true], [K.DEVNET.tokenProgram, false, false]]);
+    assert.deepEqual(ix.keys.map((k) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), [[owner, true, true], [PIN.config, false, false], [PIN.mint, false, true], [plan.tokenAccount, false, true], [K.DEVNET.tokenProgram, false, false]]);
     const tx = K.buildRefillTx(plan, '11111111111111111111111111111111');
     assert.equal(tx.version, 0);
     assert.equal(tx.message.addressTableLookups.length, 0);
     const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
-    assert.deepEqual(tx.message.compiledInstructions.map((x) => keys[x.programIdIndex]), [K.DEVNET.program, 'ComputeBudget111111111111111111111111111111'],
+    assert.deepEqual(tx.message.compiledInstructions.map((x) => keys[x.programIdIndex]), [PIN.program, 'ComputeBudget111111111111111111111111111111'],
         'the refill is instruction 0 (Desiglicious matches the FUB ix + its burn by index); our compute-unit price is appended last');
     const price = tx.message.compiledInstructions[1].data;
     assert.equal(price[0], 3, 'SetComputeUnitPrice (Phantom then adds nothing and skips its fee estimate)');
     assert.equal(Buffer.from(price).readBigUInt64LE(1), 10000n);
-    assert.equal(C.configPda(K.DEVNET.program).toBase58(), K.DEVNET.config);
+    assert.equal(C.configPda(PIN.program).toBase58(), PIN.config);
     assert.equal(K.dustToBaseUnits(2000), '200000000000');
     assert.throws(() => K.refillTankData('1', 'bad ref!'));
 });
@@ -160,22 +183,24 @@ test('refill_tank: discriminator, data layout and accounts match the program', (
 test('refill plan: good intent passes, every tampered field is refused', () => {
     const now = Date.now();
     const good = {ref: 'dg-abcdefghijklmnopqrstuvwx', amount: 2000, expiresAt: new Date(now + 1800000).toISOString(),
-        solana: {cluster: 'devnet', program: K.DEVNET.program, config: K.DEVNET.config, mint: K.DEVNET.mint, tokenProgram: K.DEVNET.tokenProgram, decimals: 8, baseUnits: '200000000000', reference: 'dg-abcdefghijklmnopqrstuvwx'}};
-    assert.ok(K.allPass(K.checkPlan(good, 2000, {now})));
+        solana: {cluster: 'devnet', program: PIN.program, config: PIN.config, mint: PIN.mint, tokenProgram: K.DEVNET.tokenProgram, decimals: 8, baseUnits: '200000000000', reference: 'dg-abcdefghijklmnopqrstuvwx'}};
+    assert.ok(K.allPass(K.checkPlan(good, 2000, {now, pin: PINNED})));
     const mut = (f) => { const c = structuredClone(good); f(c); return c; };
     const cases = {
         amount: [mut((c) => { c.amount = 3000; }), 2000],
         typedTooSmall: [mut((c) => { c.amount = 50; c.solana.baseUnits = '5000000000'; }), 50],
         baseUnits: [mut((c) => { c.solana.baseUnits = '200000000001'; }), 2000],
-        mint: [mut((c) => { c.solana.mint = K.DEVNET.program; }), 2000],
-        program: [mut((c) => { c.solana.program = K.DEVNET.mint; }), 2000],
+        mint: [mut((c) => { c.solana.mint = PIN.program; }), 2000],
+        program: [mut((c) => { c.solana.program = PIN.mint; }), 2000],
         cluster: [mut((c) => { c.solana.cluster = 'mainnet-beta'; }), 2000],
         reference: [mut((c) => { c.solana.reference = 'dg-zzzzzzzzzzzzzzzzzzzzzzzz'; }), 2000],
         refShape: [mut((c) => { c.ref = c.solana.reference = 'x'; }), 2000],
         expired: [mut((c) => { c.expiresAt = new Date(now + 10000).toISOString(); }), 2000],
         decimals: [mut((c) => { c.solana.decimals = 9; }), 2000],
     };
-    for (const [k, [intent, amount]] of Object.entries(cases)) { assert.ok(!K.allPass(K.checkPlan(intent, amount, {now})), k); }
+    for (const [k, [intent, amount]] of Object.entries(cases)) { assert.ok(!K.allPass(K.checkPlan(intent, amount, {now, pin: PINNED})), k); }
+    assert.ok(!K.allPass(K.checkPlan(good, 2000, {now})), 'no pin -> refused');
+    assert.ok(!K.allPass(K.checkPlan(good, 2000, {now, pin: OLD_PINNED})), 'other pinned program -> refused');
 });
 
 // ------------------------------------------------------------------ session
@@ -205,7 +230,7 @@ test('session: full flow — SIWS, grant, one run, refill, finalized, credit, id
     await assert.rejects(s.approveRefill(true), /Prepare the refill first/);
     const plan = await s.prepareRefill(2000);
     assert.equal(plan.baseUnits, '200000000000');
-    assert.equal(plan.tokenAccount, C.ata(wallet.address, K.DEVNET.mint).toBase58());
+    assert.equal(plan.tokenAccount, C.ata(wallet.address, PIN.mint).toBase58());
     assert.equal(last().simulated, true);
     assert.equal(wallet.txSigns, 0, 'nothing signed before the confirmation');
     await assert.rejects(s.approveRefill(false), /Tick the confirmation/);
@@ -295,7 +320,7 @@ test('session: an API with other ids / SIWS domain is not used at all', async ()
     const wallet = keyWallet();
     const w = world();
     const orig = w.desig.handle;
-    w.desig.handle = async (...a) => { const [st, b] = await orig(...a); if (a[1] === '/meta') { b.login.solana.mint = K.DEVNET.program; } return [st, b]; };
+    w.desig.handle = async (...a) => { const [st, b] = await orig(...a); if (a[1] === '/meta') { b.login.solana.mint = PIN.program; } return [st, b]; };
     const {s, last} = session(w, {phantom: wallet});
     assert.equal(await s.start(), false);
     assert.match(last().refusal, /mint/);
@@ -350,7 +375,7 @@ test('session: tampered intent or paused tank is refused before signing', async 
         [{intent: (o) => { o.solana.baseUnits = '999'; }}, undefined, /base units/],
         [{intent: (o) => { o.solana.reference = 'dg-000000000000000000000000'; }}, undefined, /reference/],
         [undefined, {paused: C.PAUSE.TANK}, /paused/],
-        [undefined, {dustMint: K.DEVNET.program}, /mint/],
+        [undefined, {dustMint: PIN.program}, /mint/],
     ]) {
         const wallet = keyWallet();
         const w = world({tamper, chainConfig});
