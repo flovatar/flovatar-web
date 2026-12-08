@@ -379,10 +379,12 @@ export function assertFits(tx) {
     return n;
 }
 /** Compute-unit limits (1.2 x the program's measurements, rounded up). */
+// Headroom ×1.5: the rehearsal (mainnet-equivalent) build measured 119,866 CU for a 1-voucher commit with the island
+// link on devnet (8 Dec), only 7 % under the old ×1.2 limit. The CU limit is free (no priority fee).
 export const CU = {
-    commit: (n) => Math.ceil((107046 + 12000 * Math.max(0, n - 1)) * 1.2 / 1000) * 1000,
-    absorb: (n) => Math.ceil((40000 + 11000 * n) * 1.2 / 1000) * 1000,
-    publish: 46000, mint: (picks) => Math.ceil((80000 + 2400 * picks) * 1.3 / 1000) * 1000,
+    commit: (n) => Math.ceil((120000 + 12000 * Math.max(0, n - 1)) * 1.5 / 1000) * 1000,
+    absorb: (n) => Math.ceil((40000 + 11000 * n) * 1.5 / 1000) * 1000,
+    publish: 70000, mint: (picks) => Math.ceil((80000 + 2400 * picks) * 1.5 / 1000) * 1000,
 };
 
 // ---------------------------------------------------------------- errors
