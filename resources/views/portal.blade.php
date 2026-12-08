@@ -28,6 +28,8 @@
         $arms[] = ['d' => $arm($i * (2 * M_PI / count($colors)), (2 * M_PI / count($colors)) * ($c === '#FCEB4F' ? 0.34 : ($c === '#91E3F9' ? 0.5 : 0.72))), 'fill' => $c];
     }
     $testnet = config('services.flow.network') !== 'mainnet';
+    // devnet rehearsal (App\Support\PortalMode): proof of ownership on Flow mainnet, copies on Solana devnet
+    $rehearsal = $rehearsal ?? false;
     // Face ID glyph (the corner brackets + face)
     $faceIcon = '<svg class="pt-faceicon" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a5 5 0 0 1 5-5h5M32 6h5a5 5 0 0 1 5 5v5M42 32v5a5 5 0 0 1-5 5h-5M16 42h-5a5 5 0 0 1-5-5v-5"/><path d="M17 19v4M31 19v4M24.5 19v8.5h-2.5M17 31.5c2 2.3 4.4 3.4 7 3.4s5-1.1 7-3.4"/></svg>';
 @endphp
@@ -36,9 +38,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+@if($rehearsal)
+    <title>The Portal rehearsal · Flovatar: Flow to Solana devnet</title>
+    <meta name="description" content="Rehearse the crossing: prove your Flovatars are yours with your Flow wallet and receive a copy on Solana devnet. Nothing leaves your Flow wallet.">
+@else
     <title>The Portal · Flovatar: Flow to Solana</title>
     <meta name="description" content="Step through the portal: move your Flovatars and Flobits from Flow to Solana. One way, four simple steps.">
-@if($testnet)
+@endif
+@if($testnet || $rehearsal)
     <meta name="robots" content="noindex, nofollow">
 @endif
     <meta name="theme-color" content="#180830">
@@ -111,21 +118,34 @@
         <a x-bind:href="exitDemoUrl()">Exit demo</a>
     </div>
 
+@if($rehearsal)
+    {{-- devnet rehearsal: say it before anything else (App\Support\PortalMode, docs/PORTAL.md § Rehearsal) --}}
+    <div class="pt-rehearsal" role="note" data-portal-rehearsal="banner">
+        <strong class="pt-rehearsal__title"><span lang="it">Prova generale</span> · Rehearsal</strong>
+        <span class="pt-rehearsal__text">Nothing leaves your Flow wallet: you only sign to prove the items are yours, and you receive a copy on Solana devnet (the test network). The copies are not the real migration and are worth nothing.</span>
+    </div>
+@endif
+
     <main class="pt-main">
 
         <div class="pt-hero">
 @if($siteChrome)
             {{-- (the page's own header is gone: its "Your crossings" link sits beside the kicker) --}}
             <div class="pt-hero__top">
-                <p class="pt-kicker">The Meta Highway · Flow to Solana</p>
+                <p class="pt-kicker">{{ $rehearsal ? 'The Meta Highway · Rehearsal on Solana devnet' : 'The Meta Highway · Flow to Solana' }}</p>
                 <a class="pt-top__link" href="#crossings">Your crossings</a>
             </div>
 @else
-            <p class="pt-kicker">The Meta Highway · Flow to Solana</p>
+            <p class="pt-kicker">{{ $rehearsal ? 'The Meta Highway · Rehearsal on Solana devnet' : 'The Meta Highway · Flow to Solana' }}</p>
 @endif
+@if($rehearsal)
+            <h1 class="pt-title">Rehearse the crossing</h1>
+            <p class="pt-lede">Try the portal with your real Flovatars, Flobits, Flobots, Stardust Collectibles, sealed packs and ĐUST. Connect your Flow wallet (Flow Wallet or Dapper), sign once to prove they are yours, and a copy of each one arrives on Solana devnet, with the same art and traits. Your items stay where they are, on Flow.</p>
+@else
             <h1 class="pt-title">Step through the portal</h1>
             <p class="pt-lede">A new porthole has opened on the Meta Highway. Take your Flovatars, Flobits, Flobots, Stardust Collectibles, sealed packs and ĐUST through it, from Flow to their new home on Solana. It is one-way for now.</p>
-            <p class="pt-scam" role="note"><b>Stay safe:</b> this page is the only portal, at solana.flovatar.com. Flovatar will never DM you, ask for your seed phrase or private key, or ask you to send items or SOL to a person.</p>
+@endif
+            <p class="pt-scam" role="note"><b>Stay safe:</b> this page is the only portal, at solana.flovatar.com. Flovatar will never DM you, ask for your seed phrase or private key, or ask you to send items or SOL to a person.@if($rehearsal) In this rehearsal your Flow wallet is only asked to sign in: if it ever shows a transaction that moves items, close it.@endif</p>
         </div>
 
         {{-- ============================================================ the portal (decorative) --}}
@@ -358,10 +378,21 @@
                     <div class="pt-step__body" x-show="step === 2" x-cloak>
 
                         <div x-show="!flow.addr">
+@if($rehearsal)
+                            <p class="pt-p">Connect your Flow wallet (Flow mainnet) and sign in. That signature proves the items are yours: it is not a transaction, nothing moves and nothing is locked.</p>
+                            <button type="button" class="pt-btn pt-btn--wide" x-on:click="connectFlow()" x-bind:disabled="flow.busy" x-text="flow.busy ? 'Opening your wallet…' : 'Connect and sign with Flow Wallet or Dapper'"></button>
+@else
                             <p class="pt-p">Connect your Flow wallet to see who can travel.</p>
                             <button type="button" class="pt-btn pt-btn--wide" x-on:click="connectFlow()" x-bind:disabled="flow.busy" x-text="flow.busy ? 'Opening your wallet…' : 'Connect Flow wallet'"></button>
+@endif
                             <button type="button" class="pt-btn pt-btn--ghost pt-btn--wide" x-show="mock" x-on:click="useDemoWallet()">Use a demo Flow wallet</button>
                             <p class="pt-error" x-show="flow.error" x-cloak x-text="flow.error" role="alert"></p>
+@if($rehearsal)
+                            <div class="pt-note" role="note" data-portal-rehearsal="wallets">
+                                <b>Flow Wallet and Dapper only.</b>
+                                <span><b>Used Blocto?</b> Blocto has shut down and cannot sign any more. If you already moved your account to Flow Wallet, connect Flow Wallet. An account that can only be opened with Blocto cannot take part until it is moved to <a class="pt-link" href="https://wallet.flow.com" target="_blank" rel="noopener">Flow Wallet</a>: the real migration will ask for the same.</span>
+                            </div>
+@endif
                         </div>
 
                         <div x-show="flow.addr">
@@ -374,10 +405,33 @@
                                 <button type="button" class="pt-link" x-on:click="disconnectFlow()">Switch</button>
                             </div>
 
+@if($rehearsal)
+                            {{-- the signed proof of ownership (FCL account-proof, checked by the portal service on Flow mainnet) --}}
+                            <div class="pt-proof" x-bind:class="'is-' + proof.state" data-portal-rehearsal="proof">
+                                <p class="pt-ok" x-show="proved" x-cloak role="status"><b>Ownership proved.</b> <span x-text="proofText"></span> Nothing left your wallet.</p>
+                                <p class="pt-loading" x-show="proof.state === 'checking'" x-cloak><span class="pt-spin"></span> Checking your signature on Flow mainnet…</p>
+                                <p class="pt-loading" x-show="proof.state === 'signing'" x-cloak><span class="pt-spin"></span> Sign in your Flow wallet…</p>
+                                <div x-show="!proved && (proof.state === 'needed' || proof.state === 'error' || proof.state === 'idle')" x-cloak>
+                                    <p class="pt-p">Sign in your Flow wallet to prove these items are yours. It is a signature, not a transaction: nothing moves.</p>
+                                    <button type="button" class="pt-btn pt-btn--wide" x-on:click="signProof()">Sign to prove they're yours</button>
+                                </div>
+                                <p class="pt-error" x-show="proof.error" x-cloak x-text="proof.error" role="alert"></p>
+                                <div class="pt-note pt-note--warn" x-show="gateClosed" x-cloak role="status">
+                                    <b>Not open to everyone yet.</b>
+                                    <span>This rehearsal is open to invited Flow accounts first. Your items are safe in your wallet; come back when it opens.</span>
+                                </div>
+                            </div>
+
+                            <div class="pt-note" x-show="isDapper" x-cloak data-portal-rehearsal="dapper">
+                                <b>Dapper works for this rehearsal.</b>
+                                <span>Here Dapper only signs in, so you can try everything. For the real migration, items leave Flow with a transaction, and Dapper must approve that transaction first: until it does, Dapper accounts may need to move their items to Flow Wallet. We will tell you when that is settled.</span>
+                            </div>
+@else
                             <div class="pt-note pt-note--warn" x-show="isDapper" x-cloak>
                                 <b>This portal works with Flow Wallet.</b>
                                 <span>Dapper Wallet cannot send this kind of transaction. Switch to a Flow Wallet account to travel.</span>
                             </div>
+@endif
 
                             <div class="pt-loading" x-show="items.loading && !items.loaded" x-cloak>
                                 <span class="pt-spin"></span> Looking for your Flovatars and Flobits…
@@ -393,7 +447,7 @@
                                 <span>Items listed for sale stay in the marketplace: remove the listing first. Or switch to another wallet.</span>
                             </div>
 
-                            <div x-show="items.loaded && tabs.some((t) => t.count > 0) && !isDapper" x-cloak>
+                            <div x-show="items.loaded && tabs.some((t) => t.count > 0) && (rehearsal || !isDapper)" x-cloak>
                                 <p class="pt-p">Pick who travels: up to <b x-text="maxItems"></b> items per crossing, plus any amount of ĐUST. Flobits worn by a Flovatar travel with it. TerraKit Island and FUB vouchers cross for free: Flovatar pays their Solana cost.</p>
 
                                 <div class="pt-tabs" role="tablist">
@@ -464,7 +518,12 @@
                                         <span class="pt-dust__unit">ĐUST</span>
                                         <button type="button" class="pt-btn pt-btn--s pt-btn--ghost" x-on:click="setDustMax()" x-bind:disabled="locked || !tabOpen">Max</button>
                                     </div>
+@if($rehearsal)
+                                    <p class="pt-small" x-show="!(items.dustEpoch && items.dustEpoch.claimed)">The rehearsal copies the ĐUST this account held when it started: <b x-text="dustText"></b> ĐUST, once per Flow account. It arrives on Solana devnet as test ĐUST. ĐUST does not count toward the <span x-text="maxItems"></span>-item limit.</p>
+                                    <p class="pt-small" x-show="items.dustEpoch && items.dustEpoch.claimed" x-cloak>The ĐUST of this account was already copied in this rehearsal (once per Flow account).</p>
+@else
                                     <p class="pt-small">This wallet holds <b x-text="dustText"></b> ĐUST. The exact amount arrives on Solana (8 decimals, no rounding), released from the portal's ĐUST reserve. ĐUST does not count toward the <span x-text="maxItems"></span>-item limit.</p>
+@endif
                                     <p class="pt-error" x-show="dustProblem" x-text="dustProblem" role="alert"></p>
                                 </div>
 
@@ -472,8 +531,8 @@
 
                                 <div class="pt-bar">
                                     <span class="pt-bar__count"><b x-text="plan.count"></b> / <span x-text="maxItems"></span> selected<span x-show="plan.dust" x-text="' + ' + dustPickedText + ' ĐUST'"></span></span>
-                                    <button type="button" class="pt-btn" x-on:click="toSummary()" x-bind:disabled="plan.empty"
-                                            x-text="plan.empty ? 'Pick at least one' : 'Continue with ' + planLines.join(', ')"></button>
+                                    <button type="button" class="pt-btn" x-on:click="toSummary()" x-bind:disabled="plan.empty || (rehearsal && (!proved || gateClosed))"
+                                            x-text="plan.empty ? 'Pick at least one' : (rehearsal && !proved ? 'Sign above to continue' : 'Continue with ' + planLines.join(', '))"></button>
                                 </div>
                             </div>
                         </div>
@@ -485,8 +544,8 @@
                     <button type="button" class="pt-step__head" x-on:click="goto(3)" x-bind:disabled="step === 3 || !canGoto(3)" x-bind:aria-expanded="step === 3">
                         <span class="pt-step__num"><span>3</span></span>
                         <span class="pt-step__text">
-                            <span class="pt-step__title">Cross</span>
-                            <span class="pt-step__sum" x-show="step > 3" x-cloak>Sent through the portal</span>
+                            <span class="pt-step__title">{{ $rehearsal ? 'Pay and prove' : 'Cross' }}</span>
+                            <span class="pt-step__sum" x-show="step > 3" x-cloak>{{ $rehearsal ? 'Proved: copies on their way' : 'Sent through the portal' }}</span>
                         </span>
                     </button>
                     <div class="pt-step__body" x-show="step === 3" x-cloak>
@@ -499,8 +558,8 @@
 
                         <dl class="pt-sum">
                             <div><dt>Travelling</dt><dd><b x-text="planLines.join(', ')"></b><span x-show="plan.riders" x-text="' (' + plan.riders + (plan.riders === 1 ? ' worn by a Flovatar)' : ' worn by Flovatars)')"></span></dd></div>
-                            <div><dt>From</dt><dd>Flow wallet <span class="pt-mono" x-text="flow.addr"></span></dd></div>
-                            <div><dt>To</dt><dd>Solana address <span class="pt-mono pt-break" x-text="destination"></span><em x-show="destinationIsOther"> (not your connected wallet)</em></dd></div>
+                            <div><dt>From</dt><dd>{{ $rehearsal ? 'Flow mainnet wallet (they stay there)' : 'Flow wallet' }} <span class="pt-mono" x-text="flow.addr"></span></dd></div>
+                            <div><dt>To</dt><dd>{{ $rehearsal ? 'Solana devnet address (copies)' : 'Solana address' }} <span class="pt-mono pt-break" x-text="destination"></span><em x-show="destinationIsOther"> (not your connected wallet)</em></dd></div>
                             <div>
                                 <dt>Solana cost</dt>
                                 <dd>
@@ -515,6 +574,17 @@
                         <p class="pt-small" x-show="priceText">It pays for creating your items on Solana. Whatever is not used comes back <span x-text="isFace ? 'to your account' : 'to the paying wallet'"></span> automatically.<span x-show="plan.byKind.island || plan.byKind.fub"> TerraKit vouchers are free (Flovatar pays for them).</span></p>
                         <p class="pt-small" x-show="isTestSol && !mock && !paid && !isFace" x-cloak>Test run on Solana <span x-text="cluster"></span>: switch your Solana wallet to <b x-text="cluster"></b> before you pay (Phantom: Settings, Developer settings, Testnet mode, Solana Devnet).</p>
 
+@if($rehearsal)
+                        <div class="pt-oneway" role="note">
+                            <b>A rehearsal: nothing leaves Flow.</b>
+                            <span>Your items stay in your Flow wallet. A copy of each one is created on Solana devnet, the test network: it is not the real migration, it is worth nothing, and it may be reset after the rehearsal. The test SOL you pay is not real money either.</span>
+                        </div>
+
+                        <label class="pt-check" x-bind:class="{'is-locked': locked}">
+                            <input type="checkbox" x-model="agree" x-bind:disabled="locked">
+                            <span>I understand: this is a rehearsal. My items stay on Flow, and the copies on Solana devnet are test items.</span>
+                        </label>
+@else
                         <div class="pt-oneway" role="note">
                             <b>One way, for now.</b>
                             <span>Once they cross, your items live on Solana. There is no way back to Flow today. Check the Solana address above: it cannot be changed afterwards.</span>
@@ -524,6 +594,7 @@
                             <input type="checkbox" x-model="agree" x-bind:disabled="locked">
                             <span>I understand: this is one-way for now, and the Solana address cannot be changed.</span>
                         </label>
+@endif
 
                         {{-- a Solana account is new, so it is empty: one clear "Add SOL" step before paying --}}
                         <div class="pt-addsol" x-show="pay.short && !paid && isFace" x-cloak data-addsol>
@@ -557,7 +628,7 @@
 
                         <div class="pt-note pt-note--warn" x-show="wrongFlowWallet" x-cloak role="alert">
                             <b>Different Flow wallet.</b>
-                            <span>This crossing was paid for the Flow wallet <span class="pt-mono" x-text="crossing ? crossing.flow : ''"></span>. Switch back to it in step 2 to send your travellers.</span>
+                            <span>This crossing was paid for the Flow wallet <span class="pt-mono" x-text="crossing ? crossing.flow : ''"></span>. Switch back to it in step 2 to {{ $rehearsal ? 'prove your items' : 'send your travellers' }}.</span>
                         </div>
 
                         <ol class="pt-acts">
@@ -585,18 +656,33 @@
                             <li class="pt-act" x-bind:class="{'is-now': paid, 'is-wait': !paid}">
                                 <span class="pt-act__n">B</span>
                                 <div class="pt-act__main">
+@if($rehearsal)
+                                    {{-- rehearsal: no Flow transaction. The signed proof (step 2) goes to the service, which re-reads the
+                                         items on Flow mainnet and starts the copies (POST /claim). An expired signature = sign again first. --}}
+                                    <button type="button" class="pt-btn pt-btn--wide pt-btn--go" x-on:click="send()" x-bind:disabled="!canSend || proof.state === 'signing' || proof.state === 'checking'" data-portal-rehearsal="prove">
+                                        <span x-show="tx.status === 'pending'">Checking your items on Flow…</span>
+                                        <span x-show="tx.status !== 'pending' && proofStale" x-text="proof.state === 'signing' ? 'Sign in your Flow wallet…' : (proof.state === 'checking' ? 'Checking your signature…' : 'Sign again in your Flow wallet')"></span>
+                                        <span x-show="tx.status !== 'pending' && !proofStale">Prove they're yours</span>
+                                    </button>
+                                    <p class="pt-small" x-show="paid && tx.status === 'idle' && !proofStale" x-cloak>Uses the signature you gave in step 2: no transaction, nothing leaves your Flow wallet. The portal checks your items on Flow mainnet, then the copies are created on Solana devnet. Prove within <span x-text="expiryHours"></span> hours, or the payment is refunded.</p>
+                                    <p class="pt-small" x-show="paid && proofStale" x-cloak>Your signature from step 2 has expired (it lasts 30 minutes). Sign again: it is only a signature.</p>
+                                    <p class="pt-error" x-show="proof.error && step === 3" x-cloak x-text="proof.error" role="alert"></p>
+@else
                                     <button type="button" class="pt-btn pt-btn--wide pt-btn--go" x-on:click="send()" x-bind:disabled="!canSend">
                                         <span x-show="tx.status === 'wallet'">Approve in your Flow wallet…</span>
                                         <span x-show="tx.status === 'pending'">Entering the portal…</span>
                                         <span x-show="tx.status !== 'wallet' && tx.status !== 'pending'">Send through the portal</span>
                                     </button>
+@endif
                                     <p class="pt-small" x-show="!paid">Opens once the Solana cost is paid.</p>
                                     <p class="pt-small" x-show="pay.sponsored && !agree" x-cloak>Tick the box above first.</p>
+@if(! $rehearsal)
                                     <p class="pt-small" x-show="paid && tx.status === 'idle'" x-cloak>One approval in your Flow wallet. Then your travellers are on their way. Send within <span x-text="expiryHours"></span> hours, or the payment is refunded.</p>
                                     <p class="pt-small" x-show="tx.status === 'pending'" x-cloak>Keep this page open. <a class="pt-link" x-show="!mock && tx.id" x-bind:href="flowTxUrl(tx.id)" target="_blank" rel="noopener">Follow the Flow transaction</a></p>
+@endif
                                     <p class="pt-error" x-show="tx.status === 'error'" x-cloak role="alert">
                                         <span x-text="tx.error"></span>
-                                        <span x-show="paid"> Your payment is kept: you can send again.</span>
+                                        <span x-show="paid && !rehearsal"> Your payment is kept: you can send again.</span>
                                     </p>
                                     <p class="pt-small" x-show="lowFlow && paid" x-cloak>Your Flow wallet holds <span x-text="flowBalanceText"></span> FLOW. The Flow transaction needs a tiny amount of FLOW for the network.</p>
                                 </div>
@@ -607,9 +693,13 @@
                             <button type="button" class="pt-link" x-on:click="showCode = !showCode" x-bind:aria-expanded="showCode" x-text="showCode ? 'Hide the details' : (isFace ? 'What exactly will I approve?' : 'What exactly will my wallets approve?')"></button>
                             <div x-show="showCode" x-cloak>
                                 <p class="pt-small"><b x-text="isFace ? 'A. Your Solana account:' : 'A. Solana wallet:'"></b> one plain transfer of the amount above to the portal service <span class="pt-mono" x-show="pay.relayer" x-text="pay.relayer"></span>. It pays the Solana network for creating your items; the rest is refunded.</p>
+@if($rehearsal)
+                                <p class="pt-small"><b>B. Flow wallet:</b> a sign-in to solana.flovatar.com with a proof of your account (FCL account-proof). It is not a transaction: no item, ĐUST or FLOW moves, nothing is locked, and it costs nothing. The portal checks the signature with Flow mainnet and reads which items the account holds.</p>
+@else
                                 <p class="pt-small"><b>B. Flow wallet:</b> one transaction that moves the selected items<span x-show="plan.dust"> and ĐUST</span> into the portal's locked Flow account<span x-show="config"> (<span class="pt-mono" x-text="config ? (v2 ? config.flow.lockAccountV2 : config.flow.lockAccount) : ''"></span>)</span>, with your Solana address. Nobody holds a key to that account, so nothing can come back out.</p>
                                 <pre class="pt-pre" x-text="config ? (v2 ? config.flow.txCodeV2 : config.flow.txCode) : ''"></pre>
                                 <p class="pt-small pt-break" x-show="config">SHA-256: <span class="pt-mono" x-text="config ? (v2 ? config.flow.txCodeV2Sha256 : config.flow.txCodeSha256) : ''"></span></p>
+@endif
                             </div>
                         </div>
                     </div>
@@ -627,12 +717,12 @@
 
                         <div class="pt-arrive" x-bind:class="'is-' + jobState">
                             <div class="pt-arrive__head">
-                                <b x-text="arrived ? 'Welcome to Solana!' : jobStateLabel"></b>
+                                <b x-text="arrived ? (rehearsal ? 'Your copies are on Solana devnet!' : 'Welcome to Solana!') : jobStateLabel"></b>
                                 <span x-show="progress.total" x-text="progress.done + ' of ' + progress.total + ' arrived'"></span>
                             </div>
                             <div class="pt-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" x-bind:aria-valuenow="progress.percent"><i x-bind:style="'width:' + (arrived ? 100 : Math.max(4, progress.percent)) + '%'"></i></div>
                             <p class="pt-small" x-show="jobNote" x-text="jobNote" role="status"></p>
-                            <p class="pt-small" x-show="!jobNote && !arrived && !needsPayment && !notSent && !stuck">Your travellers are being created on Solana one by one. You can leave: they arrive anyway, and this page remembers the crossing.</p>
+                            <p class="pt-small" x-show="!jobNote && !arrived && !needsPayment && !notSent && !stuck">{{ $rehearsal ? 'The copies are being created on Solana devnet one by one. You can leave: they arrive anyway, and this page remembers the crossing.' : 'Your travellers are being created on Solana one by one. You can leave: they arrive anyway, and this page remembers the crossing.' }}</p>
                         </div>
 
                         <div class="pt-note pt-note--warn" x-show="needsPayment" x-cloak>
@@ -661,14 +751,19 @@
                         </div>
 
                         <div class="pt-note" x-show="notSent" x-cloak>
+@if($rehearsal)
+                            <b x-text="jobState === 'funded' ? 'Paid, but not proved yet.' : 'This crossing was never started.'"></b>
+                            <span x-show="jobState === 'funded'">The Solana cost is paid, but the items were not proved yet. If nothing is proved within <span x-text="expiryHours"></span> hours of the payment, it is refunded automatically.</span>
+@else
                             <b x-text="jobState === 'funded' ? 'Paid, but not sent yet.' : 'This crossing was never started.'"></b>
                             <span x-show="jobState === 'funded'">The Solana cost is paid, but the travellers were not sent through the portal. If nothing is sent within <span x-text="expiryHours"></span> hours of the payment, it is refunded automatically.</span>
+@endif
                             <span x-show="jobState !== 'funded'">Nothing was paid and nothing was sent. Start a new crossing.</span>
                         </div>
 
                         <div class="pt-note" x-show="jobState === 'expired'" x-cloak>
                             <b>This crossing expired.</b>
-                            <span>It was paid, but no travellers were sent in time, so the payment went back to the paying wallet. Nothing left Flow. Start a new crossing whenever you like.</span>
+                            <span>It was paid, but {{ $rehearsal ? 'the items were not proved' : 'no travellers were sent' }} in time, so the payment went back to the paying wallet. Nothing left Flow. Start a new crossing whenever you like.</span>
                         </div>
 
                         <div class="pt-note pt-note--warn" x-show="jobState === 'needs_review'" x-cloak>
@@ -678,8 +773,8 @@
                         </div>
 
                         <div class="pt-note pt-note--warn" x-show="jobState === 'failed'" x-cloak>
-                            <b>This transaction did not cross.</b>
-                            <span x-text="(job && job.error) ? job.error : 'The portal could not accept this Flow transaction.'"></span>
+                            <b x-text="rehearsal ? 'These items were not copied.' : 'This transaction did not cross.'">This transaction did not cross.</b>
+                            <span x-text="(job && job.error) ? job.error : (rehearsal ? 'The portal could not confirm these items on Flow mainnet.' : 'The portal could not accept this Flow transaction.')"></span>
                         </div>
 
                         <ul class="pt-list">
@@ -691,6 +786,7 @@
                                         <span x-text="r.error ? r.error : r.sub"></span>
                                     </span>
                                     <span class="pt-row__state">
+                                        <a class="pt-link" x-show="r.flowLink" x-cloak x-bind:href="r.flowLink" target="_blank" rel="noopener">Original on Flow</a>
                                         <a class="pt-link" x-show="r.link" x-bind:href="r.link" target="_blank" rel="noopener">View on Solana</a>
                                         <span class="pt-chip" x-bind:class="'is-' + r.status" x-text="statusText(r.status)"></span>
                                     </span>
@@ -728,7 +824,7 @@
 
                         <div class="pt-bar pt-bar--end">
                             <span class="pt-small pt-break">
-                                <span x-show="crossing && crossing.txId && !mock"><a class="pt-link" x-bind:href="crossing && crossing.txId ? flowTxUrl(crossing.txId) : '#'" target="_blank" rel="noopener">Flow transaction</a> · </span>
+                                <span x-show="crossing && crossing.txId && !mock && !rehearsal"><a class="pt-link" x-bind:href="crossing && crossing.txId ? flowTxUrl(crossing.txId) : '#'" target="_blank" rel="noopener">Flow transaction</a> · </span>
                                 Reference <span class="pt-mono" x-text="crossing ? short(crossing.job || crossing.txId) : ''"></span>
                             </span>
                             <button type="button" class="pt-btn" x-bind:class="{'pt-btn--ghost': !arrived}" x-on:click="again()" x-text="arrived ? 'Start another crossing' : 'New crossing'"></button>
@@ -763,7 +859,11 @@
     </main>
 
     <footer class="pt-foot">
+@if($rehearsal)
+        <span>Flovatar · portal rehearsal: reads Flow mainnet (signatures only, nothing moves) and creates copies on Solana <span x-text="cluster">devnet</span>.</span>
+@else
         <span>Flovatar · the portal runs on Flow {{ $boot['network'] }} and Solana <span x-text="cluster">devnet</span>.</span>
+@endif
 @if(! $siteChrome)
         <a href="https://flovatar.com">flovatar.com</a>
 @endif

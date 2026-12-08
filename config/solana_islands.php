@@ -17,8 +17,12 @@
  *                           without the testnet DB (local work, CI). The server first reads `island_templates`.
  *   SOLANA_ISLANDS_TESTNET_ART  origin for the art of Flovatars that crossed from Flow testnet (/api/image/nobg/{id});
  *                           empty = this site (the solana host shares the testnet DB).
+ *   SOLANA_ISLANDS_MAINNET_FLOVATAR_COLLECTIONS  comma list of Flovatar collections whose items are copies of Flow
+ *                           MAINNET Flovatars (devnet rehearsal): labelled "Flovatar", art from flovatar.com.
  * The Solana account reuses the Portal's Privy settings (PORTAL_PRIVY_APP_ID + the built js/portal-privy script).
  */
+$mainnetCopies = array_values(array_filter(array_map('trim', explode(',', (string) env('SOLANA_ISLANDS_MAINNET_FLOVATAR_COLLECTIONS', '')))));
+
 return [
     'enabled' => (bool) env('SOLANA_ISLANDS', false),
     'host' => strtolower(trim((string) env('SOLANA_ISLANDS_HOST', env('PORTAL_HOST', '')))),
@@ -34,7 +38,7 @@ return [
         'GrrGfMfdi73js8m5xzKymEK78GUp1ndzMmGka4X4SUmg' => ['label' => 'Flovatar', 'art' => 'testnet'],
         // the devnet migration rehearsal (copies of mainnet Flovatars held by test wallets)
         'DdbMS4xS8fE5wyjjn7BtV11n3kA2A7ck4RG9dZR7pWoe' => ['label' => 'Flovatar (rehearsal copy)', 'art' => 'https://flovatar.com/api/image/nobg/{id}'],
-    ],
+    ] + array_fill_keys($mainnetCopies, ['label' => 'Flovatar', 'art' => 'https://flovatar.com/api/image/nobg/{id}']),
     'testnet_art' => rtrim((string) env('SOLANA_ISLANDS_TESTNET_ART', ''), '/'),
 
     // TEST supply bands (flovatar-solana clients/islands/scripts/devnet-test-supply.mjs): never real Flow ids

@@ -28,6 +28,9 @@ class PortalPageController extends Controller
     public function show(Request $request)
     {
         $mode = PortalPage::mode($request);
+        if ($mode === 'off' && ($to = PortalPage::redirect($request)) !== '') {
+            return redirect()->away($to, 302);
+        }
         abort_if($mode === 'off', 404);
 
         $response = response()->view('portal-page', [

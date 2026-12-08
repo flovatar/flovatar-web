@@ -56,6 +56,21 @@ class PortalPage
         return in_array(self::mode($request), ['tease', 'paused'], true);
     }
 
+    /**
+     * PORTAL_PAGE_REDIRECT: where GET /portal sends visitors while the page is off ('' = 404 as before). Flow host only,
+     * absolute http(s) URLs only.
+     */
+    public static function redirect(?Request $request = null): string
+    {
+        $request ??= request();
+        if ($request && Chain::isSolana($request)) {
+            return '';
+        }
+        $url = (string) config('portal_page.redirect', '');
+
+        return preg_match('#^https?://[^\s]+$#i', $url) ? $url : '';
+    }
+
     /** Entry point for site links to the Portal: this page while it is on, else the Portal on the Solana site. */
     public static function url(?Request $request = null): string
     {

@@ -153,4 +153,74 @@ class PortalTest extends TestCase
         $response->assertDontSee('id="env-banner"', false);
         $response->assertSee('"flowscan":"https:\/\/www.flowscan.io"', false);
     }
+
+    /** Devnet rehearsal (PORTAL_MODE=rehearsal + PORTAL_FLOW_NETWORK=mainnet, App\Support\PortalMode). */
+    public function test_rehearsal_mode_flow_mainnet_proof_and_devnet_copies(): void
+    {
+        $this->loadRoutes(['portal.enabled' => true, 'portal.host' => '', 'portal.mode' => 'rehearsal', 'portal.flow_network' => 'mainnet',
+            'portal.image_base' => '', 'portal.api_base' => '/portal-rehearsal-api']);
+        $this->assertTrue(\App\Support\PortalMode::rehearsal());
+        $response = $this->get('/portal');
+        $response->assertOk();
+        $html = $response->getContent();
+        // boot: Flow mainnet for this page only (the site stays on its own network), Flow Wallet + Dapper, Blocto excluded
+        $response->assertSee('"mode":"rehearsal"', false);
+        $response->assertSee('"network":"mainnet"', false);
+        $response->assertSee('"apiBase":"\/portal-rehearsal-api"', false);
+        $response->assertSee('"accessNode":"https:\/\/rest-mainnet.onflow.org"', false);
+        $response->assertSee('"discoveryWallet":"https:\/\/fcl-discovery.onflow.org\/authn"', false);
+        $response->assertSee('"include":["0x33f75ff0b830dcec","0xead892083b3e2c6c"]', false);
+        $response->assertSee('"exclude":["0x55ad22f01ef568a1","0x95b85a9ef4daabb1","0xe5cd26afebe62781"]', false);
+        $response->assertSee('"0xFlovatar":"0x921ea449dffec68a"', false);
+        $response->assertSee('"imageBase":"https:\/\/flovatar.com"', false);
+        $response->assertSee('"flowSite":"https:\/\/flovatar.com"', false);
+        $response->assertSee('"flowscan":"https:\/\/www.flowscan.io"', false);
+        // the banner, the proof step, the notices; no lock transaction
+        foreach (['Prova generale', 'Rehearsal', 'Nothing leaves your Flow wallet', "Prove they're yours", "Sign to prove they're yours",
+            'Used Blocto?', 'Dapper works for this rehearsal', 'A rehearsal: nothing leaves Flow.', 'Connect and sign with Flow Wallet or Dapper'] as $text) {
+            $this->assertStringContainsString($text, $html, $text);
+        }
+        foreach (['Send through the portal', 'One way, for now.', 'Follow the Flow transaction', 'This portal works with Flow Wallet.', 'txCode'] as $absent) {
+            $this->assertStringNotContainsString($absent, $html, "$absent not in the rehearsal");
+        }
+        // no Flow testnet anywhere on the page (Phantom's own setting is called \"Testnet mode\": that one is Solana devnet)
+        $this->assertSame(0, preg_match('/flow testnet|testnet\.flow|testnet\.flovatar|rest-testnet|\/testnet\//i', $html), 'no Flow testnet reference');
+        $response->assertSee('<meta name="robots" content="noindex, nofollow">', false);
+
+        // PORTAL_IMAGE_BASE still wins
+        config(['portal.image_base' => 'https://img.example.test']);
+        $this->get('/portal')->assertSee('"imageBase":"https:\/\/img.example.test"', false);
+    }
+
+    public function test_rehearsal_needs_both_keys_and_flow_mainnet(): void
+    {
+        foreach ([['portal.mode' => 'rehearsal', 'portal.flow_network' => ''], ['portal.mode' => 'rehearsal', 'portal.flow_network' => 'testnet'],
+            ['portal.mode' => 'lock', 'portal.flow_network' => 'mainnet']] as $cfg) {
+            $this->loadRoutes(['portal.enabled' => true, 'portal.host' => ''] + $cfg);
+            $this->assertFalse(\App\Support\PortalMode::rehearsal(), json_encode($cfg));
+            $html = $this->get('/portal')->assertOk()->getContent();
+            $this->assertStringContainsString('"mode":"lock"', $html);
+            $this->assertStringContainsString('Send through the portal', $html);
+            $this->assertStringNotContainsString('Prova generale', $html);
+        }
+        // lock mode on the site's own network: FCL untouched
+        $this->loadRoutes(['portal.enabled' => true, 'portal.host' => '', 'portal.mode' => 'lock', 'portal.flow_network' => '']);
+        $this->get('/portal')->assertSee('"fcl":null', false)->assertSee('"network":"testnet"', false);
+        // PORTAL_ENABLED off: never rehearsal
+        config(['portal.enabled' => false, 'portal.mode' => 'rehearsal', 'portal.flow_network' => 'mainnet']);
+        $this->assertFalse(\App\Support\PortalMode::rehearsal());
+    }
+
+    public function test_solana_host_banner_says_rehearsal_not_testnet(): void
+    {
+        config(['solana_wallet.banner' => '', 'portal.enabled' => true, 'portal.mode' => 'lock', 'portal.flow_network' => '']);
+        $this->assertStringStartsWith('TESTNET - Solana ', \App\Support\SolanaLogin::banner());
+        config(['portal.mode' => 'rehearsal', 'portal.flow_network' => 'mainnet']);
+        $banner = \App\Support\SolanaLogin::banner();
+        $this->assertStringStartsWith('REHEARSAL - Solana ', $banner);
+        $this->assertStringContainsString('copies of Flow mainnet items', $banner);
+        $this->assertStringNotContainsString('TESTNET', $banner);
+        config(['solana_wallet.banner' => 'Custom']);
+        $this->assertSame('Custom', \App\Support\SolanaLogin::banner());
+    }
 }

@@ -6,15 +6,15 @@
  */
 import {b58encode, kindOf, syntheticFlobitId, SOL_TX_MARGIN} from './core.mjs';
 
-// Copy of the portal's testnet transaction (v1.1), shown in the demo. The real page always uses the code the service
-// publishes in /portal-api/config.
-export const MOCK_TX_CODE = `import NonFungibleToken from 0x631e88ae7f1d7c20
-import Flovatar from 0x2c6a4c4342aeca55
-import FlovatarComponent from 0x2c6a4c4342aeca55
+// Shape of the portal's lock transaction (v1.1, Flow mainnet addresses), shown in the demo only. The real page always
+// uses the code the service publishes in /portal-api/config.
+export const MOCK_TX_CODE = `import NonFungibleToken from 0x1d7e57aa55817448
+import Flovatar from 0x921ea449dffec68a
+import FlovatarComponent from 0x921ea449dffec68a
 
-// Flovatar Portal: ONE-WAY crossing Flow -> Solana (Flow testnet -> Solana devnet).
+// Flovatar Portal: ONE-WAY crossing Flow -> Solana.
 // Moves the listed Flovatars (equipped Flobits travel inside them) and loose Flobits from the signer into the locked
-// account 0x3faaefee0a8ab9b0 (every key revoked: nobody can ever withdraw). No FLOW fee: the Solana costs are paid in
+// account 0x0e9a3299e5ab890d (every key revoked: nobody can ever withdraw). No FLOW fee: the Solana costs are paid in
 // SOL with a deposit to the portal relayer BEFORE this transaction; \`jobId\` (32 lowercase hex chars) names that
 // prepaid job. The signed \`solanaAddress\` argument is where the portal mints the items on Solana.
 transaction(flovatarIds: [UInt64], flobitIds: [UInt64], solanaAddress: String, jobId: String) {
@@ -60,7 +60,7 @@ transaction(flovatarIds: [UInt64], flobitIds: [UInt64], solanaAddress: String, j
         self.flobits = flobitIds.length > 0
             ? signer.storage.borrow<auth(NonFungibleToken.Withdraw) &FlovatarComponent.Collection>(from: FlovatarComponent.CollectionStoragePath)
             : nil
-        let lock = getAccount(0x3faaefee0a8ab9b0)
+        let lock = getAccount(0x0e9a3299e5ab890d)
         self.lockFlovatars = lock.capabilities.borrow<&Flovatar.Collection>(Flovatar.CollectionPublicPath)
             ?? panic("portal Flovatar receiver missing")
         self.lockFlobits = lock.capabilities.borrow<&FlovatarComponent.Collection>(FlovatarComponent.CollectionPublicPath)
@@ -88,20 +88,21 @@ transaction(flovatarIds: [UInt64], flobitIds: [UInt64], solanaAddress: String, j
 
 export const MOCK_CONFIG = {
     flow: {
-        network: 'testnet',
-        accessNode: 'https://rest-testnet.onflow.org',
-        discovery: 'https://fcl-discovery.onflow.org/testnet/authn',
-        lockAccount: '0x3faaefee0a8ab9b0',
-        contracts: {Flovatar: '0x2c6a4c4342aeca55', FlovatarComponent: '0x2c6a4c4342aeca55'},
+        network: 'mainnet',
+        accessNode: 'https://rest-mainnet.onflow.org',
+        discovery: 'https://fcl-discovery.onflow.org/authn',
+        lockAccount: '0x0e9a3299e5ab890d',
+        contracts: {Flovatar: '0x921ea449dffec68a', FlovatarComponent: '0x921ea449dffec68a'},
         txCode: MOCK_TX_CODE,
-        txCodeSha256: '9826affc1e71c961a0c51d263079e93a6ba817982e933126e7da1470f71383d4',
+        txCodeSha256: '(demo)',
         maxItems: 20,
-        // portal v2: migrate_v2.cdc into the second locked account (the demo shows the v1 code body; never sent)
-        lockAccountV2: '0xdbcd56331b70b96f',
-        txCodeV2: MOCK_TX_CODE.replace(/0x3faaefee0a8ab9b0/g, '0xdbcd56331b70b96f'),
-        txCodeV2Sha256: '72516461df21244e41b61ab69427d204b72ee04cec461a9dc61b303c5b59956b',
+        // portal v2: migrate_v2.cdc into the locked account (the demo shows the v1 code body; never sent)
+        lockAccountV2: '0x0e9a3299e5ab890d',
+        txCodeV2: MOCK_TX_CODE,
+        txCodeV2Sha256: '(demo)',
     },
-    kinds: {mintable: [1, 2, 3, 4, 5, 6, 7, 8], level: 'v3', vouchers: {island: ['69', '70', '71'], fub: ['72', '73', '74']}, sponsored: [7, 8], maxDust: '1000000.00000000', dustDecimals: 8},
+    // TerraKit vouchers of Flow mainnet: Island templates 592–594, FUB 589–591
+    kinds: {mintable: [1, 2, 3, 4, 5, 6, 7, 8], level: 'v3', vouchers: {island: ['592', '593', '594'], fub: ['589', '590', '591']}, sponsored: [7, 8], maxDust: '1000000.00000000', dustDecimals: 8},
     solana: {
         cluster: 'devnet',
         program: 'Demo111111111111111111111111111111111111111',
@@ -113,6 +114,21 @@ export const MOCK_CONFIG = {
         faucet: {address: 'Demo111111111111111111111111111111111111114', maxLamports: 100000000, perAddressPerDay: 3},
     },
     payment: {txMarginLamports: 15000, refundFeeLamports: 5000, expiryHours: 24},
+};
+
+/** /config of the devnet rehearsal (proof of ownership on Flow mainnet, no Flow transaction). */
+export const MOCK_REHEARSAL_CONFIG = {
+    ...MOCK_CONFIG,
+    flow: {
+        network: 'rehearsal',
+        accessNode: 'https://rest-mainnet.onflow.org',
+        discovery: 'https://fcl-discovery.onflow.org/authn',
+        contracts: {Flovatar: '0x921ea449dffec68a'},
+        maxItems: 20,
+        proof: {appIdentifier: 'https://solana.flovatar.com', nonceTtlSec: 600, proofTtlSec: 1800, fclCrypto: '0xb4b82a1c9d21d284',
+            include: ['0x33f75ff0b830dcec', '0xead892083b3e2c6c'], exclude: ['0x55ad22f01ef568a1']},
+    },
+    rehearsal: {epoch: 1, dustBlock: 0, faucetCapLamportsPerFlowAddress: 100000000},
 };
 
 // cost model of the demo (lamports): per created item + a flat margin; ~12% comes back as the refund
@@ -289,7 +305,7 @@ export function createMockApi(opts = {}) {
         },
 
         config() {
-            const cfg = clone(MOCK_CONFIG);
+            const cfg = clone(opts.rehearsal ? MOCK_REHEARSAL_CONFIG : MOCK_CONFIG);
             cfg.solana.relayer = MOCK_RELAYER;
             return wait(cfg);
         },
@@ -353,6 +369,27 @@ export function createMockApi(opts = {}) {
             return wait({ok: true, state: bounce ? 'funded' : view(rec).state});
         },
 
+        // ---- rehearsal (opts.rehearsal): account-proof nonce, proof token, claim instead of the lock transaction
+
+        proofNonce() {
+            return wait({nonce: hex(seededBytes('nonce:' + now() + ':' + (serial++), 32)), appIdentifier: 'https://solana.flovatar.com', expiresAt: now() + 600000});
+        },
+
+        proof(data) {
+            const address = String((data && data.address) || '').toLowerCase();
+            if (!/^0x[0-9a-f]{16}$/.test(address) || !data.signatures || !data.signatures.length) { return fail('bad_proof', 400); }
+            return wait({proof: hex(seededBytes('proof:' + address + ':' + now(), 16)), flowAddress: address, expiresAt: now() + 1800000, allowed: true});
+        },
+
+        claim({job, proof}) {
+            if (!proof) { return fail('proof_required', 400); }
+            const jobs = load();
+            const rec = find(jobs, job);
+            if (!rec) { return fail('unknown_job', 400); }
+            if (!rec.lockedAt) { rec.lockedAt = now(); rec.txId = mockTxId(rec.job); save(jobs); }
+            return wait({job: rec.job, txId: rec.txId, state: view(rec).state});
+        },
+
         lock({txId}) {
             const jobs = load();
             const rec = find(jobs, txId);
@@ -378,7 +415,7 @@ export function createMockApi(opts = {}) {
     };
 }
 
-/** Demo wallet of the mock mode: the items shown when the testnet account cannot be read (offline demo). */
+/** Demo wallet of the mock mode: the items shown when the Flow account cannot be read (offline demo, and the rehearsal demo). */
 export const DEMO_FLOW_ADDRESS = '0x27407eda8e2bb47c';
 export const DEMO_FLOVATARS = [
     {id: '1', name: '', metadata: {rareCount: '0', epicCount: '0', legendaryCount: '0'}, accessoryId: null, hatId: null, eyeglassesId: null, backgroundId: null},
@@ -387,13 +424,13 @@ export const DEMO_FLOVATARS = [
 export const DEMO_HOLDINGS = {
     counts: {flobots: 2, collectibles: 1, packs: 2},
     flobots: [{id: '1', series: '2', rarity: 'common', mint: '1', background: null}, {id: '2', series: '2', rarity: 'rare', mint: '2', background: '72094'}],
-    collectibles: [{id: '1', series: '1', mint: '1', name: 'Portal Test Likee'}],
+    collectibles: [{id: '1', series: '1', mint: '1', name: 'Psyche Likee'}],
     packs: [{id: '16355', name: 'TerraKit Pack', items: 3}, {id: '16356', name: 'Genesis Standard Pack', items: 4}],
     dust: '1000.00000000',
 };
 export const DEMO_FLOBITS = [
-    {id: '72103', templateId: '69', name: 'Asteroid land', category: 'terrakit', rarity: 'common'},
-    {id: '72104', templateId: '72', name: 'FUB', category: 'terrakit', rarity: 'common'},
+    {id: '72103', templateId: '592', name: 'Asteroid land', category: 'terrakit', rarity: 'common'},
+    {id: '72104', templateId: '589', name: 'FUB', category: 'terrakit', rarity: 'common'},
     {id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'},
     {id: '8', templateId: '8', name: 'Accessory', category: 'accessory', rarity: 'rare'},
     {id: '6', templateId: '6', name: 'Hat', category: 'hat', rarity: 'epic'},

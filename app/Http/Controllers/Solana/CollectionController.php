@@ -42,7 +42,8 @@ class CollectionController extends Controller
         $data += ['templates' => [], 'templatesDust' => []];
         $flowAddress = strtolower(trim((string) $r->query('flow', '')));
         $solFlow = null;
-        if (preg_match('/^0x[0-9a-f]{16}$/', $flowAddress)) {
+        // (devnet rehearsal: this site's Flow data is testnet, the copies come from Flow mainnet: no "Still on Flow")
+        if (preg_match('/^0x[0-9a-f]{16}$/', $flowAddress) && ! \App\Support\PortalMode::rehearsal()) {
             try {
                 $solFlow = Reader::flowHoldings($flowAddress) + ['address' => $flowAddress];
             } catch (Throwable $e) {

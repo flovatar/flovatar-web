@@ -363,7 +363,8 @@ test('v2: kinds, voucher templates and counts', () => {
     assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(kindOf), ['flovatar', 'flobit', 'flobot', 'collectible', 'pack', 'dust', 'island', 'fub']);
     assert.equal(kindNumber('pack'), 5);
     const v = MOCK_CONFIG.kinds.vouchers;
-    assert.deepEqual(['69', '70', '71', '72', '73', '74', '4'].map((t) => voucherKind(t, v)), ['island', 'island', 'island', 'fub', 'fub', 'fub', null]);
+    // Flow mainnet TerraKit templates: Island 592–594, FUB 589–591
+    assert.deepEqual(['592', '593', '594', '589', '590', '591', '4'].map((t) => voucherKind(t, v)), ['island', 'island', 'island', 'fub', 'fub', 'fub', null]);
     assert.equal(kindCount('flobot', 1), '1 Flobot');
     assert.equal(kindCount('collectible', 2), '2 Stardust Collectibles');
     assert.equal(kindCount('island', 3), '3 Island vouchers');
@@ -371,8 +372,8 @@ test('v2: kinds, voucher templates and counts', () => {
 
 test('v2: planCrossing carries Flobots, collectibles, known packs and an exact ĐUST amount', () => {
     const fl = flovatarCard({id: '1', name: '', metadata: {}, accessoryId: '8', hatId: null, eyeglassesId: null, backgroundId: null});
-    const fb = [flobitCard({id: '72103', templateId: '69', name: 'Land', category: 'terrakit', rarity: 'common'}), flobitCard({id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'})];
-    fb[0].voucher = voucherKind('69', MOCK_CONFIG.kinds.vouchers);
+    const fb = [flobitCard({id: '72103', templateId: '592', name: 'Land', category: 'terrakit', rarity: 'common'}), flobitCard({id: '18', templateId: '4', name: 'Spark', category: 'spark', rarity: 'common'})];
+    fb[0].voucher = voucherKind('592', MOCK_CONFIG.kinds.vouchers);
     const more = {flobots: DEMO_HOLDINGS.flobots.map(flobotCard), collectibles: DEMO_HOLDINGS.collectibles.map(collectibleCard), packs: DEMO_HOLDINGS.packs.map(packCard)};
     const p = planCrossing([fl], fb, {flovatars: ['1'], flobits: ['72103', '18'], flobots: ['2', '1'], collectibles: ['1'], packs: ['16356'], dust: '25.5'}, more);
     assert.deepEqual([p.flobotIds, p.collectibleIds, p.packIds], [['1', '2'], ['1'], ['16356']], 'sorted by id');
@@ -397,7 +398,7 @@ test('v2: Add SOL vs Pay — the difference is what the account must keep (rent-
 test('v2: demo quote of TerraKit vouchers only is sponsored (nothing to pay) and completes without a refund', async () => {
     let clock = 1764900000000;
     const api = createMockApi({latency: 0, now: () => clock});
-    const fb = flobitCard({id: '72103', templateId: '69', name: 'Land', category: 'terrakit', rarity: 'common'});
+    const fb = flobitCard({id: '72103', templateId: '592', name: 'Land', category: 'terrakit', rarity: 'common'});
     fb.voucher = 'island';
     const plan = planCrossing([], [fb], {flobits: ['72103']});
     const q = await api.quote({flowAddress: '0x27407eda8e2bb47c', solanaAddress: TOKEN, flovatarIds: [], flobitIds: ['72103'], plan});

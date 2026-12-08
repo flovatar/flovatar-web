@@ -196,7 +196,7 @@
                 </div>
                 @endif
 
-@if(\App\Support\CollectionCards::isSolana())
+@if(\App\Support\CollectionCards::isSolana() && ! \App\Support\PortalMode::rehearsal())
                 @include('sol-site.partials.collection-still-on-flow')
 @endif
 

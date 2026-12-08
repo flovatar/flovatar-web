@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PortalMode;
 use App\Support\PortalPrivy;
 
 /**
@@ -15,14 +16,21 @@ class PortalController extends Controller
 {
     public function __invoke()
     {
-        $network = (string) config('services.flow.network', 'mainnet');
+        // the Portal's Flow network: the site's, or Flow mainnet in the devnet rehearsal (App\Support\PortalMode)
+        $network = PortalMode::flowNetwork();
+        $rehearsal = PortalMode::rehearsal();
 
         return view('portal', [
+            'rehearsal' => $rehearsal,
             'boot' => [
                 'apiBase' => config('portal.api_base'),
-                'imageBase' => config('portal.image_base'),
+                'imageBase' => PortalMode::imageBase(),
                 'network' => $network,
-                'flowscan' => $network === 'mainnet' ? 'https://www.flowscan.io' : 'https://testnet.flowscan.io',
+                'mode' => PortalMode::mode(),
+                'flowscan' => PortalMode::flowscan(),
+                'flowSite' => PortalMode::flowSite(),
+                // FCL re-pointed for this page only (rehearsal: Flow mainnet, Flow Wallet + Dapper); null = the site's
+                'fcl' => PortalMode::fcl(),
                 'siteUrl' => rtrim((string) config('app.url'), '/'),
                 'privy' => $this->privy(),
             ],

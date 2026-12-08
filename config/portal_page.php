@@ -18,12 +18,16 @@
  *   PORTAL_PAGE_OG_TEASE / PORTAL_PAGE_OG_LIVE
  *                              absolute og:image URLs (1600x900 campaign stills, hosted outside this public repo).
  *                              Empty = the site's share.png.
+ *   PORTAL_PAGE_REDIRECT       absolute URL: while the mode is `off`, GET /portal answers 302 there instead of 404 (Flow
+ *                              staging host during the devnet rehearsal: testnet.flovatar.com/portal ->
+ *                              https://solana.flovatar.com/portal, plan D-R11). Empty (default) = 404 as before.
  *
  * The flip is env + `php artisan config:cache` (routes are always registered; no deploy, no route cache change).
  */
 
 return [
     'mode' => strtolower(trim((string) env('PORTAL_PAGE_MODE', 'off'))),
+    'redirect' => trim((string) env('PORTAL_PAGE_REDIRECT', '')),
     'stealth_mode' => strtolower(trim((string) env('PORTAL_PAGE_STEALTH_MODE', ''))),
     'test_run_url' => trim((string) (env('PORTAL_PAGE_TEST_RUN_URL') ?: 'https://solana.flovatar.com')),
     'crossing_url' => trim((string) env('PORTAL_PAGE_CROSSING_URL', '')),

@@ -86,6 +86,24 @@ class PortalPageTest extends CrmTestCase
         $this->get('/portal')->assertNotFound();
     }
 
+    /** PORTAL_PAGE_REDIRECT (devnet rehearsal, plan D-R11): the Flow staging host sends /portal to the Solana Portal. */
+    public function test_off_with_redirect_sends_portal_to_the_solana_portal(): void
+    {
+        config(['portal_page.redirect' => 'https://solana.flovatar.com/portal']);
+        $this->get('/portal')->assertStatus(302)->assertRedirect('https://solana.flovatar.com/portal');
+        // still off everywhere else: no nav item, no notify
+        $this->postJson('/portal/notify', ['email' => 'a@example.test', 'consent' => 1])->assertNotFound();
+        $this->assertStringNotContainsString('data-portal-page', $this->get('/privacy')->assertOk()->getContent());
+        // a live mode wins over the redirect; junk is ignored; never on the Solana host
+        $this->mode('tease');
+        $this->get('/portal')->assertOk();
+        $this->mode('off');
+        config(['portal_page.redirect' => 'javascript:alert(1)']);
+        $this->get('/portal')->assertNotFound();
+        config(['portal_page.redirect' => 'https://solana.flovatar.com/portal', 'solana_site.hosts' => ['solana.example.test']]);
+        $this->get('http://solana.example.test/portal')->assertNotFound();
+    }
+
     public function test_tease(): void
     {
         $this->mode('tease');

@@ -21,6 +21,37 @@ site's FCL) and talks to the **portal service** (another repo: `flovatar-solana/
 After changing them: `php artisan config:cache && php artisan route:cache`, reload FPM. Testnet behaviour is kept: the
 `APP_BANNER` bar shows, and the page carries `noindex` whenever the Flow network is not mainnet.
 
+## Rehearsal (`PORTAL_MODE=rehearsal`, devnet rehearsal of the mainnet launch)
+
+`PORTAL_MODE=rehearsal` + `PORTAL_FLOW_NETWORK=mainnet` (both, Portal enabled; `App\Support\PortalMode`) turn the page
+into the rehearsal: holders prove ownership on **Flow mainnet** with a wallet signature (FCL account-proof: no
+transaction, nothing leaves the wallet, nothing is locked) and receive **devnet copies** (same ids, art, traits). Any
+other combination = the normal Portal. Only solana.flovatar.com sets them; the Flow hosts never see any of it.
+
+- **FCL on this page only**: `window.PORTAL.fcl` (config `portal.fcl.mainnet`) re-points FCL at mainnet in
+  `startRehearsal()` (access node, discovery, `0xName` aliases of the site's Cadence readers, so the Flovatar/Flobit
+  lists read mainnet). Discovery lists Flow Wallet + Dapper only (`include` + `exclude` Blocto, NuFi, Ledger). FCL's
+  session is stored under `flovatar.portal.rehearsal:` keys, never the site's (testnet) session. Images and "Original
+  on Flow" links come from https://flovatar.com (`PORTAL_FLOW_SITE`, `PORTAL_IMAGE_BASE` still wins).
+- **Proof**: the account-proof resolver returns `{appIdentifier: window.location.origin, nonce}` with a nonce of the
+  service (`GET /proof/nonce`, prefetched at page load and after every sign-in: Dapper opens its popup from the click,
+  the resolver must answer at once). A fresh proof in the FCL user goes to `POST /proof` → token `{proof, flowAddress,
+  expiresAt, allowed}` (30 min, kept in localStorage). No service nonce = the wallet is not opened at all.
+- **Steps**: 2 = connect + sign (+ "Sign to prove they're yours" for a stored session), pick (ĐUST = `holdings.dustEpoch`
+  amount, once per account); 3 = Pay (unchanged) then **B "Prove they're yours"** = `POST /claim {job, proof}`
+  (idempotent, re-sent on poll until the job shows it); an expired token asks for a new signature first. `/quote`
+  carries `proof`; `proof_*` refusals reset the token. No Flow transaction link anywhere.
+- **Copy**: banner "Prova generale · Rehearsal", Dapper notice (signature works here; the real lock tx needs Dapper's
+  approval), ex-Blocto notice (move to Flow Wallet first). The Solana host's bottom bar says "REHEARSAL - Solana devnet
+  copies of Flow mainnet items" (`SolanaLogin::banner`, `SOLANA_SITE_BANNER` still wins). The Solana collection page
+  drops "Still on Flow" (it counted Flow testnet DB rows).
+- **Demo**: `?mock=1` runs the rehearsal service in the browser (`createMockApi({rehearsal: true})`); the demo Flow
+  wallet signs at once and holds made-up items (no chain reads).
+- Service API: KB `notes/rehearsal/STATE.md` § "A → B interface"; helpers + tests: `resources/js/portal/rehearsal.mjs`,
+  `tests/js/portal-rehearsal.test.mjs`, `tests/Feature/PortalTest.php` (rehearsal tests).
+- Flow staging host during the rehearsal (plan D-R11): `SOLANA_POINTERS=false`, `PORTAL_PAGE_MODE=off` and
+  `PORTAL_PAGE_REDIRECT=https://solana.flovatar.com/portal` (GET /portal → 302; `config/portal_page.php`).
+
 ## Files
 
 | File | What |

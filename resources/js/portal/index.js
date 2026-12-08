@@ -29,12 +29,18 @@ import {buildDeposit, signAndSend, toBase64} from './solana';
 import {createScene} from './scene.js';
 import {accountErrorMessage, reportAccountError, parseLoginMethods, devicePasskeyCapable, shouldOfferPasskey, passkeyOfferSkipped, skipPasskeyOffer, sharedAccountProvider} from '../sol-account/account.mjs';
 import {siteWalletAction, siteWalletToConnect, siteWalletToRelease, siteWalletMismatch} from './site-wallet.mjs';
+import {
+    fclSettings, prefixedStorage, accountProofOf, proofValid, nonceUsable, needsNewProof, proofErrorMessage, claimErrorMessage,
+    rehearsalQuoteError, rehearsalDust, REHEARSAL_STATE_LABEL,
+} from './rehearsal.mjs';
 
 const BOOT = window.PORTAL || {};
 const QUERY = new URLSearchParams(window.location.search);
 const MOCK = QUERY.has('mock') && QUERY.get('mock') !== '0';
+// devnet rehearsal (App\Support\PortalMode, ./rehearsal.mjs): proof of ownership on Flow mainnet, copies on Solana devnet
+const REHEARSAL = BOOT.mode === 'rehearsal';
 const SPEED = Number(QUERY.get('speed')) || 1;
-const STORE_KEY = MOCK ? 'flovatar.portal.demo.v2' : 'flovatar.portal.v2';
+const STORE_KEY = MOCK ? (REHEARSAL ? 'flovatar.portal.demo.rehearsal.v1' : 'flovatar.portal.demo.v2') : (REHEARSAL ? 'flovatar.portal.rehearsal.v1' : 'flovatar.portal.v2');
 // travellers drawn around the ring: fewer on phones, where the portal is a small bar pinned to the top
 const WIDE = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : {matches: true};
 const JOB_ID = /^[A-Za-z0-9_-]{8,128}$/;
@@ -89,11 +95,16 @@ function createApi(base) {
     return {
         isMock: false,
         config: () => call('/config'),
-        // portal v2: Flobots, collectibles, sealed packs and an ĐUST amount ride along (absent = v1 body)
-        quote: ({flowAddress, solanaAddress, flovatarIds, flobitIds, flobotIds, collectibleIds, packIds, dustAmount}) => call('/quote', {
+        // portal v2: Flobots, collectibles, sealed packs and an ĐUST amount ride along (absent = v1 body);
+        // rehearsal: + the proof token of POST /proof
+        quote: ({flowAddress, solanaAddress, flovatarIds, flobitIds, flobotIds, collectibleIds, packIds, dustAmount, proof}) => call('/quote', {
             flowAddress, solanaAddress, flovatarIds, flobitIds,
-            ...(flobotIds ? {flobotIds, collectibleIds, packIds} : {}), ...(dustAmount ? {dustAmount} : {}),
+            ...(flobotIds ? {flobotIds, collectibleIds, packIds} : {}), ...(dustAmount ? {dustAmount} : {}), ...(proof ? {proof} : {}),
         }),
+        // rehearsal: account-proof nonce (single use) -> the wallet signs it -> POST /proof -> token; POST /claim replaces /lock
+        proofNonce: () => call('/proof/nonce'),
+        proof: (data) => call('/proof', data, 30000),
+        claim: ({job, proof}) => call('/claim', {job, proof}, 60000),
         holdings: (flow) => call('/holdings/' + encodeURIComponent(flow)),
         rpc: ({method, params}) => call('/rpc', {jsonrpc: '2.0', id: 1, method, params: params || []}),
         // the service waits for the deposit to confirm on Solana (up to about a minute) before it answers
@@ -170,11 +181,14 @@ async function faceReady(cluster) {
 const faceMessage = (e, stage) => { const st = e && e.load ? 'load' : stage; reportAccountError(st, e); return accountErrorMessage(e, st); };
 
 const NO_TX = () => ({id: '', status: 'idle', error: '', detail: ''});
+const NO_ITEMS = () => ({loading: false, loaded: false, error: '', flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: '', dustEpoch: null, more: 'idle', counts: null});
+const NO_PICKS = () => ({flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: ''});
 const NO_PAY = () => ({status: 'idle', job: '', reference: '', relayer: '', lamports: 0, signature: '', error: '', balance: null, short: 0});
 
 function portal() {
     return {
         mock: MOCK,
+        rehearsal: REHEARSAL,
         network: BOOT.network || 'testnet',
         step: 1,
         ready: false,
@@ -207,8 +221,15 @@ function portal() {
 
         // 2 travellers
         flow: {addr: '', wallet: '', busy: false, error: '', balance: null},
-        items: {loading: false, loaded: false, error: '', flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: '', more: 'idle', counts: null},
-        picked: {flovatars: [], flobits: [], flobots: [], collectibles: [], packs: [], dust: ''},
+        // rehearsal: the signed proof of ownership. state: idle | needed | signing | checking | ok | error
+        // token = POST /proof answer {proof, flowAddress, expiresAt, allowed}
+        proof: {state: 'idle', token: null, error: ''},
+        nonce: null,          // prefetched GET /proof/nonce answer (the wallet popup must not wait for it)
+        nonceGiven: '',       // the nonce handed to the wallet by the account-proof resolver (not yet sent to /proof)
+        nonceLoading: null,
+        nonceTimer: null,
+        items: NO_ITEMS(),
+        picked: NO_PICKS(),
         tab: 'flovatars',
         limitHint: false,
         loadToken: 0,
@@ -239,8 +260,9 @@ function portal() {
 
         async start() {
             this.api = MOCK
-                ? createMockApi({storage: storage(), speed: SPEED, fail: QUERY.get('fail') === '1', broke: QUERY.get('broke') === '1', unpaid: QUERY.get('unpaid') === '1', nofaucet: QUERY.get('nofaucet') === '1'})
+                ? createMockApi({storage: storage(), speed: SPEED, rehearsal: REHEARSAL, fail: QUERY.get('fail') === '1', broke: QUERY.get('broke') === '1', unpaid: QUERY.get('unpaid') === '1', nofaucet: QUERY.get('nofaucet') === '1'})
                 : createApi(BOOT.apiBase || '/portal-api');
+            if (REHEARSAL) { this.startRehearsal(); }
             this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
             this.facePasskeyCheck = devicePasskeyCapable({mock: MOCK, query: QUERY}).then((v) => { this.face.passkey = v; return v; });
             this.bootScene();
@@ -287,9 +309,14 @@ function portal() {
             this.apiState = this.config ? 'ok' : 'loading';
             try {
                 const cfg = await this.api.config();
-                if (!cfg || !cfg.flow || !cfg.flow.txCode) { throw new Error('The portal service sent an incomplete answer.'); }
-                if (!MOCK && cfg.flow.network && cfg.flow.network !== this.network) {
-                    throw new Error('The portal service runs on Flow ' + cfg.flow.network + ', this site on Flow ' + this.network + '.');
+                // rehearsal: no Flow transaction, so no txCode (the service proves ownership instead)
+                if (!cfg || !cfg.flow || (!REHEARSAL && !cfg.flow.txCode)) { throw new Error('The portal service sent an incomplete answer.'); }
+                const svcNet = cfg.flow.network;
+                if (!MOCK && REHEARSAL && svcNet && svcNet !== 'rehearsal' && svcNet !== 'mainnet') {
+                    throw new Error('The portal service runs on Flow ' + svcNet + ', this rehearsal on Flow mainnet.');
+                }
+                if (!MOCK && !REHEARSAL && svcNet && svcNet !== this.network) {
+                    throw new Error('The portal service runs on Flow ' + svcNet + ', this site on Flow ' + this.network + '.');
                 }
                 this.config = cfg;
                 this.apiState = 'ok';
@@ -730,13 +757,15 @@ function portal() {
                 fcl.currentUser().subscribe((user) => {
                     const addr = user && user.addr ? String(user.addr).toLowerCase() : '';
                     if (this.flow.wallet === 'demo' && !addr) { return; }
+                    // rehearsal: every wallet answer may carry a fresh account-proof (also a re-sign of the same account)
+                    if (REHEARSAL && addr) { this.takeProof(user, addr); }
                     if (addr === this.flow.addr && this.flow.wallet !== 'demo') { return; }
                     if (!addr) { this.clearFlow(); return; }
                     this.flow.addr = addr;
                     this.flow.wallet = typeof window.detectWallet === 'function' ? window.detectWallet(user) : 'flow';
                     this.flow.error = '';
                     this.flow.busy = false;
-                    if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+                    if (!this.locked) { this.picked = NO_PICKS(); this.resetPay(); }
                     this.loadItems();
                     this.loadHistory();
                 });
@@ -751,31 +780,162 @@ function portal() {
                 return;
             }
             this.flow.busy = true;
+            if (REHEARSAL) {
+                this.proof = {...this.proof, state: 'signing', error: ''};
+                // normally prefetched at page load: the wallet popup must open straight from the click (Dapper)
+                if (!nonceUsable(this.nonce)) { await this.prefetchNonce(true); }
+                if (!nonceUsable(this.nonce)) {
+                    // without a nonce of the service the wallet's signature could prove nothing: don't open it
+                    this.flow.busy = false;
+                    this.proof = {...this.proof, state: 'idle'};
+                    this.flow.error = 'The portal cannot start a sign-in right now (its service is not answering). Try again in a moment.';
+                    return;
+                }
+            }
             try {
                 await fcl.authenticate();
             } catch (e) {
                 this.flow.error = 'The wallet window was closed. Try again when you are ready.';
             } finally {
                 this.flow.busy = false;
+                if (REHEARSAL && this.proof.state === 'signing') { this.proof = {...this.proof, state: this.flow.addr ? 'needed' : 'idle'}; }
             }
+        },
+
+        // ---- rehearsal: proof of ownership on Flow mainnet (FCL account-proof: a signature, no transaction)
+
+        startRehearsal() {
+            const fcl = window.fcl;
+            if (fcl && typeof fcl.config === 'function' && BOOT.fcl) {
+                const cfg = fcl.config();
+                // the account-proof resolver must answer at once (Dapper opens its popup from the click): the nonce is
+                // prefetched; it is single use, so a new one is fetched after each sign-in
+                const resolver = async () => {
+                    let n = nonceUsable(this.nonce) ? this.nonce : await this.prefetchNonce(true);
+                    if (!nonceUsable(n)) { return null; }
+                    this.nonce = null;
+                    this.nonceGiven = n.nonce;
+                    return {appIdentifier: window.location.origin, nonce: n.nonce};
+                };
+                fclSettings(BOOT.fcl, resolver).forEach(([k, v]) => cfg.put(k, v));
+                // this page's Flow session lives under its own keys (never the site's Flow testnet session)
+                cfg.put('fcl.storage', prefixedStorage('flovatar.portal.rehearsal:', storage()));
+            }
+            const saved = readStore();
+            if (saved.rproof && Number(saved.rproof.expiresAt) > Date.now() + 60000) { this.proof.token = saved.rproof; }
+            this.prefetchNonce();
+        },
+
+        /** GET /proof/nonce, at most one request at a time; refreshed a minute before it expires. */
+        prefetchNonce(force) {
+            if (!force && nonceUsable(this.nonce)) { return Promise.resolve(this.nonce); }
+            if (this.nonceLoading) { return this.nonceLoading; }
+            this.nonceLoading = (async () => {
+                try {
+                    const n = await this.api.proofNonce();
+                    if (!nonceUsable(n)) { return null; }
+                    this.nonce = n;
+                    clearTimeout(this.nonceTimer);
+                    this.nonceTimer = setTimeout(() => this.prefetchNonce(true), Math.max(30000, Number(n.expiresAt) - Date.now() - 60000));
+                    return n;
+                } catch (e) {
+                    return null;
+                } finally {
+                    this.nonceLoading = null;
+                }
+            })();
+            return this.nonceLoading;
+        },
+
+        /** A wallet answer for `addr`: a fresh account-proof goes to the service; else keep (or ask for) a proof. */
+        takeProof(user, addr) {
+            const p = accountProofOf(user);
+            if (p && p.address === addr && this.nonceGiven && p.nonce === this.nonceGiven) {
+                this.nonceGiven = '';
+                this.submitProof(p);
+                return;
+            }
+            if (proofValid(this.proof.token, addr)) { this.proof = {...this.proof, state: 'ok', error: ''}; return; }
+            if (this.proof.state === 'checking' || this.proof.state === 'signing') { return; }
+            this.proof = {state: 'needed', token: null, error: this.proof.error};
+        },
+
+        async submitProof(p) {
+            this.proof = {state: 'checking', token: null, error: ''};
+            try {
+                const res = await this.api.proof(p);
+                if (!res || typeof res.proof !== 'string' || String(res.flowAddress || '').toLowerCase() !== p.address) { throw new Error('bad_proof'); }
+                const token = {proof: res.proof, flowAddress: p.address, expiresAt: Number(res.expiresAt) || Date.now() + 1800000, allowed: res.allowed !== false};
+                this.proof = {state: 'ok', token, error: ''};
+                writeStore({rproof: token});
+                // a quote that failed for want of a proof can be asked again now
+                if (this.step === 3 && this.pay.status === 'error' && !this.pay.job) { this.requestQuote(); }
+            } catch (e) {
+                this.proof = {state: 'error', token: null, error: proofErrorMessage(e)};
+            } finally {
+                this.prefetchNonce(true);
+            }
+        },
+
+        /** "Sign to prove it's yours" / "Sign again": the wallet signs a fresh nonce (no transaction). */
+        async signProof() {
+            const fcl = window.fcl;
+            if (!fcl || !fcl.authenticate || this.proof.state === 'signing' || this.proof.state === 'checking') { return; }
+            if (this.flow.wallet === 'demo') { this.demoProof(); return; }
+            this.proof = {...this.proof, state: 'signing', error: ''};
+            if (!nonceUsable(this.nonce)) { await this.prefetchNonce(true); }
+            if (!nonceUsable(this.nonce)) {
+                this.proof = {...this.proof, state: 'needed', error: 'The portal cannot start a sign-in right now (its service is not answering). Try again in a moment.'};
+                return;
+            }
+            try {
+                await fcl.authenticate({forceReauth: true});
+            } catch (e) {
+                this.proof = {...this.proof, error: 'The wallet window was closed. Try again when you are ready.'};
+            } finally {
+                if (this.proof.state === 'signing') { this.proof = {...this.proof, state: proofValid(this.proof.token, this.flow.addr) ? 'ok' : 'needed'}; }
+            }
+        },
+
+        /** Demo: the demo Flow wallet "signs" at once (mock service). */
+        async demoProof() {
+            const n = await this.prefetchNonce(true);
+            await this.submitProof({address: this.flow.addr, nonce: (n && n.nonce) || '0'.repeat(64), signatures: [{addr: this.flow.addr, keyId: 0, signature: 'demo'}]});
+        },
+
+        get proved() { return !REHEARSAL || (this.proof.state === 'ok' && proofValid(this.proof.token, this.flow.addr)); },
+        /** Proved, but the launch gate does not let this Flow address quote yet (allowlist). */
+        get gateClosed() { return REHEARSAL && this.proved && !!this.proof.token && this.proof.token.allowed === false; },
+        get proofText() {
+            const t = this.proof.token;
+            if (!t) { return ''; }
+            const min = Math.max(0, Math.round((Number(t.expiresAt) - Date.now()) / 60000));
+            return 'Proved with a signature. Good for ' + min + ' more minute' + (min === 1 ? '' : 's') + '.';
+        },
+        forgetProof() {
+            this.proof = {state: 'idle', token: null, error: ''};
+            this.nonceGiven = '';
+            writeStore({rproof: null});
         },
 
         useDemoWallet() {
             this.flow.addr = DEMO_FLOW_ADDRESS;
             this.flow.wallet = 'demo';
             this.flow.error = '';
-            if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+            if (!this.locked) { this.picked = NO_PICKS(); this.resetPay(); }
             writeStore({demoFlow: true});
             this.loadItems();
             this.loadHistory();
+            if (REHEARSAL) { this.demoProof(); }
         },
 
         clearFlow() {
             this.flow.addr = '';
             this.flow.wallet = '';
             this.flow.balance = null;
-            this.items = {loading: false, loaded: false, error: '', flovatars: [], flobits: []};
-            if (!this.locked) { this.picked = {flovatars: [], flobits: []}; this.resetPay(); }
+            this.items = NO_ITEMS();
+            if (!this.locked) { this.picked = NO_PICKS(); this.resetPay(); }
+            if (REHEARSAL && this.proof.state !== 'signing') { this.forgetProof(); }
             this.loadToken++;
         },
 
@@ -803,9 +963,15 @@ function portal() {
                 if (name === 'collections-component-loaded') { got.flobits = c.components || []; }
             };
             const more = this.loadHoldings(addr, token);
-            try {
-                await Promise.all([window.getCollectionsFlovatar(addr), window.getCollectionsComponent(addr)]);
-            } catch (e) { /* reported below */ }
+            if (REHEARSAL && this.flow.wallet === 'demo') {
+                // rehearsal demo: the demo wallet is not a Flow mainnet account, its items are made up
+                got.flovatars = DEMO_FLOVATARS;
+                got.flobits = DEMO_FLOBITS;
+            } else {
+                try {
+                    await Promise.all([window.getCollectionsFlovatar(addr), window.getCollectionsComponent(addr)]);
+                } catch (e) { /* reported below */ }
+            }
             await more;
             this.readBalance(addr);
             if (token !== this.loadToken) { return; }
@@ -857,7 +1023,14 @@ function portal() {
             this.items.flobots = sortCards((h.flobots || []).map(flobotCard));
             this.items.collectibles = sortCards((h.collectibles || []).map(collectibleCard));
             this.items.packs = sortCards((h.packs || []).map((p) => packCard(typeof p === 'object' ? p : {id: p})));
-            this.items.dust = h.dust ? String(h.dust) : '';
+            if (REHEARSAL) {
+                // the rehearsal copies the ĐUST balance held at the epoch block, once per Flow account
+                const d = rehearsalDust(h);
+                this.items.dust = d.amount;
+                this.items.dustEpoch = d;
+            } else {
+                this.items.dust = h.dust ? String(h.dust) : '';
+            }
             this.items.counts = h.counts || null;
             this.items.more = 'ok';
         },
@@ -869,7 +1042,8 @@ function portal() {
             const n = {flovatar: 1, flobit: 2, flobot: 3, collectible: 4, pack: 5, dust: 6, island: 7, fub: 8}[kind];
             return k.mintable.map(Number).indexOf(n) >= 0;
         },
-        get v2() { return !!(this.config && this.config.flow && this.config.flow.txCodeV2); },
+        // every kind in the rehearsal (no Flow transaction to choose); else the v2 transaction of the service
+        get v2() { return REHEARSAL ? !!this.config : !!(this.config && this.config.flow && this.config.flow.txCodeV2); },
         get tabs() {
             const i = this.items;
             const vouchers = i.flobits.filter((b) => b.voucher).length;
@@ -918,7 +1092,7 @@ function portal() {
 
         get isDapper() { return this.flow.wallet === 'dapper'; },
         /** Flow needs a little FLOW for the network cost of the transaction (well under 0.01 in practice). */
-        get lowFlow() { return !this.mock && this.flow.balance !== null && this.flow.balance < 1000000n; },
+        get lowFlow() { return !REHEARSAL && !this.mock && this.flow.balance !== null && this.flow.balance < 1000000n; },
         get flowBalanceText() { return this.flow.balance === null ? '' : fmtFlow(this.flow.balance); },
 
         isPicked(kind, id) { return this.picked[kind].indexOf(id) >= 0; },
@@ -968,6 +1142,8 @@ function portal() {
 
         toSummary() {
             if (this.plan.empty || !this.sol.payer) { return; }
+            // rehearsal: the price needs the signed proof of ownership (and an open gate for this Flow account)
+            if (REHEARSAL && (!this.proved || this.gateClosed)) { return; }
             this.tx = NO_TX();
             this.step = 3;
             this.focusStep(3);
@@ -996,6 +1172,7 @@ function portal() {
                 const q = await this.api.quote({
                     flowAddress: this.flow.addr, solanaAddress: this.destination, flovatarIds: plan.flovatarIds, flobitIds: plan.flobitIds,
                     ...(this.v2 ? {flobotIds: plan.flobotIds, collectibleIds: plan.collectibleIds, packIds: plan.packIds, dustAmount: plan.dust || undefined} : {}),
+                    ...(REHEARSAL && this.proof.token ? {proof: this.proof.token.proof} : {}),
                     ...(this.mock ? {plan} : {}),
                 });
                 if (token !== this.quoteToken) { return; }
@@ -1012,7 +1189,8 @@ function portal() {
                 this.checkSol();
             } catch (e) {
                 if (token !== this.quoteToken) { return; }
-                this.pay = {...NO_PAY(), status: 'error', error: quoteErrorMessage(e)};
+                if (REHEARSAL && needsNewProof(e)) { this.proof = {state: 'needed', token: null, error: ''}; writeStore({rproof: null}); }
+                this.pay = {...NO_PAY(), status: 'error', error: (REHEARSAL && rehearsalQuoteError(e)) || quoteErrorMessage(e)};
             }
         },
 
@@ -1092,7 +1270,8 @@ function portal() {
 
         get paid() { return this.pay.status === 'paid'; },
         get canPay() {
-            return this.pay.status === 'ready' && this.agree && !this.pay.short && !!this.sol.payer && !this.isDapper;
+            // (Dapper cannot send the lock transaction; the rehearsal only asks for a signature, which Dapper can give)
+            return this.pay.status === 'ready' && this.agree && !this.pay.short && !!this.sol.payer && (REHEARSAL || !this.isDapper);
         },
 
         /** The SOL deposit: wallet -> relayer, tagged with the job's reference. Returns the signature. */
@@ -1190,9 +1369,11 @@ function portal() {
         // ------------------------------------------------------------------ step 3 (b): send through the portal
 
         get canSend() {
-            return this.paid && (!this.pay.sponsored || this.agree) && !!this.config && !!this.crossing && !this.plan.empty && !!this.flow.addr && !this.isDapper
+            return this.paid && (!this.pay.sponsored || this.agree) && !!this.config && !!this.crossing && !this.plan.empty && !!this.flow.addr && (REHEARSAL || !this.isDapper)
                 && this.flow.addr === this.crossing.flow && this.tx.status !== 'wallet' && this.tx.status !== 'pending';
         },
+        /** Rehearsal, step 3 B: the signature has expired (or the service forgot it): sign again before proving. */
+        get proofStale() { return REHEARSAL && !!this.flow.addr && !this.proved; },
         get wrongFlowWallet() { return this.paid && !!this.crossing && !!this.flow.addr && this.flow.addr !== this.crossing.flow; },
         get locked() {
             // a sponsored quote (TerraKit vouchers only) holds no money: picks and the checkbox stay open until it is sent
@@ -1214,6 +1395,7 @@ function portal() {
 
         async send() {
             if (!this.canSend) { return; }
+            if (REHEARSAL) { await this.claim(); return; }
             const c = this.crossing;
             // exactly what was priced and paid for
             const flovatarIds = c.flovatarIds;
@@ -1265,7 +1447,33 @@ function portal() {
             await this.awaitSeal(txId);
         },
 
+        /**
+         * Rehearsal, step 3 B "Prove they're yours": the service re-reads ownership on Flow mainnet with the signed proof
+         * and starts the copies (POST /claim, idempotent). No Flow transaction: nothing leaves the wallet.
+         */
+        async claim() {
+            const c = this.crossing;
+            if (!this.proved) { this.signProof(); return; }
+            this.tx = {...NO_TX(), status: 'pending'};
+            let res;
+            try {
+                res = await this.api.claim({job: c.job, proof: this.proof.token.proof});
+                if (!res || typeof res.txId !== 'string' || !res.txId) { throw new Error('The portal service sent an incomplete answer.'); }
+            } catch (e) {
+                if (needsNewProof(e)) { this.proof = {state: 'needed', token: null, error: ''}; writeStore({rproof: null}); }
+                this.tx = {...NO_TX(), status: 'error', error: claimErrorMessage(e), detail: String((e && e.message) || e || '')};
+                return;
+            }
+            if (!this.crossing || this.crossing.job !== c.job) { return; }
+            this.crossing = {...this.crossing, txId: res.txId};
+            writeStore({crossing: this.crossing});
+            this.lockDone = true;
+            this.enterArrival();
+        },
+
         async awaitSeal(txId) {
+            // rehearsal: the "transaction" is the service's own proof record, nothing to seal on Flow
+            if (REHEARSAL) { if (this.crossing && this.crossing.txId === txId) { this.enterArrival(); } return; }
             try {
                 if (this.mock) {
                     await sleep(2600 / SPEED);
@@ -1305,6 +1513,14 @@ function portal() {
         async sendLock() {
             if (this.lockDone || !this.crossing || !this.crossing.txId) { return; }
             const txId = this.crossing.txId;
+            if (REHEARSAL) {
+                if (!this.crossing.job || !proofValid(this.proof.token, this.crossing.flow)) { return; }
+                try {
+                    await this.api.claim({job: this.crossing.job, proof: this.proof.token.proof});
+                    if (this.crossing && this.crossing.txId === txId) { this.lockDone = true; }
+                } catch (e) { /* the job already holds the claim, or the poll shows what happened */ }
+                return;
+            }
             try {
                 await this.api.lock({txId});
                 if (this.crossing && this.crossing.txId === txId) { this.lockDone = true; }
@@ -1458,7 +1674,7 @@ function portal() {
             this.tx = NO_TX();
             this.pay = NO_PAY();
             this.agree = false;
-            this.picked = {flovatars: [], flobits: []};
+            this.picked = NO_PICKS();
             this.setJobInUrl('');
             this.step = this.sol.payer ? 2 : 1;
             if (this.flow.addr) { this.loadItems(); }
@@ -1479,8 +1695,9 @@ function portal() {
         get jobState() { return this.job ? this.job.state : 'waiting_seal'; },
         get jobStateLabel() {
             // the Flow transaction was sent from this page, the service has not verified it yet
-            if (this.sentHere && (this.jobState === 'quoted' || this.jobState === 'funded')) { return STATE_LABEL.verifying; }
-            return STATE_LABEL[this.jobState] || STATE_LABEL.verifying;
+            const labels = REHEARSAL ? {...STATE_LABEL, ...REHEARSAL_STATE_LABEL} : STATE_LABEL;
+            if (this.sentHere && (this.jobState === 'quoted' || this.jobState === 'funded')) { return labels.verifying; }
+            return labels[this.jobState] || labels.verifying;
         },
         get arrived() { return !!this.job && this.job.state === 'done'; },
         /** The items landed in the Solana account that is signed in here (else: the wallet instructions). */
@@ -1514,6 +1731,8 @@ function portal() {
                 const row = (it, rider) => ({
                     key: it.key, kind: it.kind, name: it.name, image: it.image, rider, status: it.status, error: it.error,
                     link: it.asset ? explorerUrl(this.config && this.config.solana, it.asset) : '',
+                    // rehearsal: the original stays on Flow mainnet (flovatar.com); worn Flobits have no page of their own
+                    flowLink: REHEARSAL && !rider ? this.flowItemUrl(it.kind, it.flowId) : '',
                     sub: rider ? 'Travels with ' + (it.hostKind === 3 ? 'Flobot #' : 'Flovatar #') + it.equippedIn : (it.kind === 'dust' ? 'ĐUST, released on Solana' : KIND_LABEL[it.kind][0] + ' #' + it.flowId),
                 });
                 const riders = items.filter((it) => it.equippedIn !== null);
@@ -1571,8 +1790,9 @@ function portal() {
         historyLabel(row) {
             // paid and already sent from here (or seen by the service): the Flow transaction is being checked
             const sent = !!row.txId || !!(this.crossing && this.crossing.job === row.job && this.crossing.txId);
-            if (sent && (row.state === 'funded' || row.state === 'quoted')) { return STATE_LABEL.verifying; }
-            return STATE_LABEL[row.state] || STATE_LABEL.verifying;
+            const labels = REHEARSAL ? {...STATE_LABEL, ...REHEARSAL_STATE_LABEL} : STATE_LABEL;
+            if (sent && (row.state === 'funded' || row.state === 'quoted')) { return labels.verifying; }
+            return labels[row.state] || labels.verifying;
         },
         historyAction(row) { return row.state === 'awaiting_payment' ? 'Pay to complete' : 'Open'; },
         get canOpenHistory() { return ['wallet', 'confirming'].indexOf(this.pay.status) < 0 && this.tx.status !== 'wallet' && this.tx.status !== 'pending'; },
@@ -1586,7 +1806,14 @@ function portal() {
 
         short(addr) { return shortAddr(addr); },
         sol9(lamports) { return fmtSol(lamports); },
-        flowTxUrl(txId) { return (BOOT.flowscan || 'https://testnet.flowscan.io') + '/tx/' + txId; },
+        // (rehearsal: there is no Flow transaction, the page never links one)
+        flowTxUrl(txId) { return REHEARSAL ? '' : (BOOT.flowscan || 'https://www.flowscan.io') + '/tx/' + txId; },
+        /** "View on Flow" for an item of the Portal's Flow network (rehearsal: flovatar.com, mainnet). */
+        flowItemUrl(kind, id) {
+            const base = BOOT.flowSite || '';
+            const path = {flovatar: '/flovatars/', flobit: '/components/', island: '/components/', fub: '/components/', flobot: '/flobots/', collectible: '/collectibles/'}[kind];
+            return base && path && /^\d{1,20}$/.test(String(id)) ? base + path + id : '';
+        },
         exitDemoUrl() { return window.location.pathname; },
         demoUrl() { return window.location.pathname + '?mock=1'; },
 
@@ -1594,7 +1821,7 @@ function portal() {
             if (this.locked) { return false; }
             if (n === 1) { return true; }
             if (n === 2) { return !!this.sol.payer; }
-            if (n === 3) { return !!this.sol.payer && this.plan.count > 0; }
+            if (n === 3) { return !!this.sol.payer && this.plan.count > 0 && (!REHEARSAL || (this.proved && !this.gateClosed)); }
             return false;
         },
         goto(n) {

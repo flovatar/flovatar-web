@@ -202,8 +202,15 @@ class SolanaLogin
     public static function banner(): string
     {
         $custom = trim((string) config('solana_wallet.banner', ''));
+        if ($custom !== '') {
+            return $custom;
+        }
+        // devnet rehearsal: the items are copies of Flow MAINNET ones, so no "TESTNET" wording (App\Support\PortalMode)
+        if (PortalMode::rehearsal()) {
+            return 'REHEARSAL - Solana '.self::chainId().' copies of Flow mainnet items, nothing here is real';
+        }
 
-        return $custom !== '' ? $custom : 'TESTNET - Solana '.self::chainId().', nothing here is real';
+        return 'TESTNET - Solana '.self::chainId().', nothing here is real';
     }
 
     /** URL of the wallet bundle (mix-versioned; plain path when the manifest has no entry yet, e.g. a fresh tree). */
