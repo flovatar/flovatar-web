@@ -67,11 +67,13 @@ export const istatePda = (island, p) => pda([enc.encode('istate'), pid(island).t
 
 /** CU limits (docs/measurements/islands-tx-cu.txt + ~25 %). */
 export const CU = {
-    terraform: (n) => (n === 5 ? 240000 : 100000),
+    // Measured on the rehearsal (mainnet-equivalent) build, devnet 8 Dec: 1 TerraKit + 7 layers = 102,807 CU, which the old
+    // 100k limit refused ("Solana would refuse this transaction"). The CU limit is free (no priority fee), so keep ≥ 40% headroom.
+    terraform: (n) => (n === 5 ? 300000 : 160000),
     setResidents: (n, existing = 0) => 30000 + 4000 * n + 400 * existing,
-    clearResidents: 70000,
-    setLayer: 70000,
-    setName: 40000,
+    clearResidents: 80000,
+    setLayer: 90000,
+    setName: 50000,
 };
 
 class W {
