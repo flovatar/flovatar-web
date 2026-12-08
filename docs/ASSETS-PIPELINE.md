@@ -5,9 +5,11 @@ and took MySQL with it. So production assets are built off the box, on every pus
 
 ## Build (`.github/workflows/assets.yml`)
 
-- Runs on every push to `develop` (sites `testnet` + `solana`: both hosts deploy develop) and `relaunch/laravel12`
-  (`prod`); manual runs: Actions → assets → Run workflow (pick the branch,
-  optional `sites` = `testnet,solana,prod`, `force`).
+- Runs on every push to `develop` (sites `testnet` + `solana` + `staging`: all three hosts deploy develop) and
+  `relaunch/laravel12` (`prod`); manual runs: Actions → assets → Run workflow (pick the branch,
+  optional `sites` = `testnet,solana,staging,prod`, `force`).
+- `staging` = staging.flovatar.com: develop code on Flow MAINNET with a copy of the prod DB (preview of the next
+  release). Its build env has the same values as `prod.env`; keep the two in sync.
 - Per site: `npm ci`, the site's public build env `.github/build-env/<site>.env` (`set -a`), `npm run production`
   (Mix + `bin/fx-assets.mjs`), `npm run portal:privy -- --force` when the env file sets `BUILD_PORTAL_PRIVY=1`, then
   `.github/scripts/check-assets.mjs` (every manifest entry exists with `?id=` = md5, every `webpack.mix.js` output is in
@@ -28,7 +30,7 @@ embeds these values in the browser JS, so they are public by design. **Never put
 private keys, API tokens). When a `MIX_*` value changes on the server, copy the line here too and push; the next
 deploy picks the new build up.
 
-## Deploy (Forge deploy script of testnet 3515588, solana 3538172; prod 3514579 once `relaunch/laravel12` has this pipeline)
+## Deploy (Forge deploy script of testnet 3515588, solana 3538172, staging 3540937; prod 3514579 once `relaunch/laravel12` has this pipeline)
 
 1. `git fetch origin $FORGE_SITE_BRANCH` → `TARGET` (the checkout is not touched yet).
 2. Every 20 s for up to 9 min: `git fetch --depth=1` of `refs/assets/<site>` into `~/.deploy-assets/<site>.git`
@@ -36,7 +38,8 @@ deploy picks the new build up.
 3. Unpack into `~/.deploy-assets/<site>-stage`, check `BUILD_SITE` + `sha256sum -c FILES.sha256`.
 4. Back up the live `public/js public/css public/mix-manifest.json storage/app/fx` to `~/.deploy-backup/<site>/` (last 5).
 5. `git merge --ff-only TARGET`, copy bundles (overlay), replace `storage/app/fx`, manifest last.
-6. composer, migrations (testnet only), caches, FPM reload, … unchanged.
+6. composer, migrations (testnet + staging; staging migrates only its own copy `flovatar_staging`), caches, FPM
+   reload, … unchanged. Staging has no queue worker, scheduler, stream daemon or headless build.
 
 So: push, wait for the green `assets` run (or don't: the deploy waits), press Deploy in Forge.
 

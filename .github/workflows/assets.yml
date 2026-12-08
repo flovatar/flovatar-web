@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       sites:
-        description: "Sites to build, comma separated (testnet,solana,prod); empty = the branch's default sites"
+        description: "Sites to build, comma separated (testnet,solana,staging,prod); empty = the branch's default sites"
         required: false
         default: ""
       force:
@@ -39,12 +39,12 @@ jobs:
         run: |
           # branch -> sites whose Forge deploy runs that branch
           case "$BRANCH" in
-            develop)              sites="testnet,solana" ;;  # testnet.flovatar.com + solana.flovatar.com both deploy develop
+            develop)              sites="testnet,solana,staging" ;;  # testnet.flovatar.com, solana.flovatar.com + staging.flovatar.com (mainnet) all deploy develop
             relaunch/laravel12)   sites="prod" ;;
             *)                    sites="" ;;
           esac
           [ -n "$INPUT_SITES" ] && sites="$INPUT_SITES"
-          json=$(printf '%s' "$sites" | tr ', ' '\n\n' | grep -E '^(testnet|solana|prod)$' | jq -R . | jq -sc .)
+          json=$(printf '%s' "$sites" | tr ', ' '\n\n' | grep -E '^(testnet|solana|staging|prod)$' | jq -R . | jq -sc .)
           echo "branch $BRANCH -> $json"
           echo "sites=$json" >> "$GITHUB_OUTPUT"
 
