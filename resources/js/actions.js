@@ -693,13 +693,11 @@ window.getCollectionsByNameComponentSale = collectionLoader('component sale', 'c
 
 
 window.getComponent = async function(address, componentId){
-    let data = null;
-    try { data = await getComponentScript(address, componentId); } catch(e){ console.log('component read failed', e); }
-    if(!data){
-        const idx = await indexedFallback('component', componentId);
-        if(idx){ window.dispatch('fcomponent-loaded', {component: idx, fromIndex: true}); return; }
-    }
-    window.dispatch('fcomponent-loaded', {component: data});
+    await getComponentScript(address, componentId).then(function(data){
+        console.log('component loaded');
+        //console.log(data);
+        window.dispatch('fcomponent-loaded', {component: data});
+    });
 }
 window.getComponents = async function(address){
     await getComponentsScript(address).then(function(data){
@@ -738,13 +736,12 @@ window.getDustAccessories = async function(address){
     });
 }
 window.getDustCollectible = async function(address, collectibleId){
-    let data = null;
-    try { data = await getDustCollectibleScript(address, collectibleId); } catch(e){ console.log('collectible read failed', e); }
-    if(!data){
-        const idx = await indexedFallback('collectible', collectibleId);
-        if(idx){ window.dispatch('fcollectible-loaded', {collectible: idx, fromIndex: true}); return; }
-    }
-    window.dispatch('fcollectible-loaded', {collectible: data});
+    console.log('get dust collectible');
+    await getDustCollectibleScript(address, collectibleId).then(function(data){
+        console.log('dust collectible loaded');
+        //console.log(data);
+        window.dispatch('fcollectible-loaded', {collectible: data});
+    });
 }
 
 window.openPack = async function(packId){
@@ -1253,7 +1250,7 @@ function flowHintMessage(message, transaction){
     const add = flowToAdd(storage, feeFromEvents(transaction ? transaction.events : null));
     return 'Not enough FLOW in ' + (storage.account || 'the wallet') + ' to pay the network fee and keep its storage.'
         + (add > 0 ? ' Add at least ' + add.toFixed(3) + ' FLOW' : ' Add a little FLOW')
-        + ' (Get FLOW in Flow Wallet: https://wallet.flow.com) and claim again. ' + message;
+        + ' (Get FLOW: ' + window.location.origin + '/get-started#flow) and claim again. ' + message;
 }
 window.flowHintMessage = flowHintMessage;
 
@@ -2489,28 +2486,19 @@ window.updateFlovatarSale = async function(flovatarId, price){
 }
 
 
-// Not in the owner's collection (e.g. locked in the Flow VM bridge while on Flow EVM): show the last indexed data
-// (same shape, from our DB) read-only instead of "Not Found".
-async function indexedFallback(type, id){
-    try { return window.fetchItemData ? await window.fetchItemData(type, id) : null; } catch(e){ return null; }
-}
 window.getFlovatar = async function(address, flovatarId){
-    let data = null;
-    try { data = await getFlovatarScript(address, flovatarId); } catch(e){ console.log('flovatar read failed', e); }
-    if(!data){
-        const idx = await indexedFallback('flovatar', flovatarId);
-        if(idx){ window.dispatch('flovatar-loaded', {flovatar: idx, fromIndex: true}); return; }
-    }
-    window.dispatch('flovatar-loaded', {flovatar: data});
+    await getFlovatarScript(address, flovatarId).then(function(data){
+        //console.log('flovatar loaded');
+        //console.log(data);
+        window.dispatch('flovatar-loaded', {flovatar: data});
+    });
 }
 window.getFlobot = async function(address, flobotId){
-    let data = null;
-    try { data = await getFlobotScript(address, flobotId); } catch(e){ console.log('flobot read failed', e); }
-    if(!data){
-        const idx = await indexedFallback('flobot', flobotId);
-        if(idx){ window.dispatch('flobot-loaded', {flobot: idx, fromIndex: true}); return; }
-    }
-    window.dispatch('flobot-loaded', {flobot: data});
+    await getFlobotScript(address, flobotId).then(function(data){
+        //console.log('flovatar loaded');
+        //console.log(data);
+        window.dispatch('flobot-loaded', {flobot: data});
+    });
 }
 window.getFlovatars = async function(address){
     await getFlovatarsScript(address).then(function(data){
