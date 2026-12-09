@@ -8,7 +8,7 @@ use Throwable;
 /**
  * flovatar.com/portal on the Flow host (config/portal_page.php, PORTAL_PAGE_MODE, docs/PORTAL-PAGE.md).
  *
- *  mode()      off | tease | live | paused for this request (stealth-unlocked requests may see PORTAL_PAGE_STEALTH_MODE)
+ *  mode()      off | tease | announced | live | paused for this request (stealth-unlocked requests may see PORTAL_PAGE_STEALTH_MODE)
  *  enabled()   mode != off: the page answers, the nav item "The Portal" shows, entry points link to route('portal.page')
  *  url()       where site entry points ("The Portal" nav item, home Portal card, "Visit the Portal") should go: the page
  *              while it is on, else the Portal on the Solana site (App\Support\Chain::portalUrl())
@@ -17,7 +17,7 @@ use Throwable;
  */
 class PortalPage
 {
-    public const MODES = ['off', 'tease', 'live', 'paused'];
+    public const MODES = ['off', 'tease', 'announced', 'live', 'paused'];
 
     /** Mode for this request. The Solana host never shows this page (it hosts the Portal itself). */
     public static function mode(?Request $request = null): string
@@ -50,10 +50,18 @@ class PortalPage
         return self::mode($request) !== 'off';
     }
 
-    /** Notify-me form shown and accepted (tease, paused). */
+    /** Notify-me form shown and accepted (tease, announced, paused). */
     public static function acceptsNotify(?Request $request = null): bool
     {
-        return in_array(self::mode($request), ['tease', 'paused'], true);
+        return in_array(self::mode($request), ['tease', 'announced', 'paused'], true);
+    }
+
+    /** When the crossing opens, as words for the not-yet-open modes (PORTAL_PAGE_OPENS; never a date by default). */
+    public static function opensWhen(): string
+    {
+        $w = trim((string) config('portal_page.opens_when', ''));
+
+        return $w !== '' ? $w : 'early next year';
     }
 
     /**

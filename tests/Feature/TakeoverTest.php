@@ -227,6 +227,44 @@ class TakeoverTest extends TestCase
         $this->assertFalse($this->getJson('/api/v2/takeover')->assertOk()->json('overlay.active'));
     }
 
+    public function test_signature_per_phase_and_ft_switch_default_off(): void
+    {
+        $this->mode('takeover', 'on');
+        $this->routes();
+        $cfg = json_decode(file_get_contents($this->dir.'/config.json'), true);
+        // p1 inherits the global line; p2 has its own; p3 has none (explicit null)
+        $cfg['phases'][1]['signature'] = 'DM-ONLY-LINE';
+        $cfg['phases'][2]['signature'] = null;
+        file_put_contents($this->dir.'/config.json', json_encode($cfg));
+        Takeover::flushMemo();
+
+        $at = function (string $t) {
+            Carbon::setTestNow($t);
+
+            return $this->withoutCookies()->getJson('/api/v2/takeover')->assertOk();
+        };
+        $r = $at('2030-01-02T00:00:00Z');
+        $this->assertSame('SIGNATURE-LINE', $r->json('overlay.signature'));
+        $this->assertFalse($r->json('overlay.ft'), 'FT stamps default OFF (no ft key in the file)');
+        $r = $at('2030-01-04T00:00:00Z');
+        $this->assertSame('DM-ONLY-LINE', $r->json('overlay.signature'));
+        $this->assertStringNotContainsString('SIGNATURE-LINE', $r->getContent(), 'the global line does not leak next to a phase line');
+        $this->assertNull($at('2030-01-06T00:00:00Z')->json('overlay.signature'), 'explicit null = no signature');
+
+        // global switch on; a phase can turn it off again; junk = off
+        $cfg['ft'] = true;
+        $cfg['phases'][1]['ft'] = false;
+        file_put_contents($this->dir.'/config.json', json_encode($cfg));
+        Takeover::flushMemo();
+        $this->assertTrue($at('2030-01-02T00:00:00Z')->json('overlay.ft'));
+        $this->assertFalse($at('2030-01-04T00:00:00Z')->json('overlay.ft'));
+        $cfg['ft'] = 'maybe';
+        unset($cfg['phases'][1]['ft']);
+        file_put_contents($this->dir.'/config.json', json_encode($cfg));
+        Takeover::flushMemo();
+        $this->assertFalse($at('2030-01-02T00:00:00Z')->json('overlay.ft'));
+    }
+
     public function test_assets_only_when_declared_published_and_visible(): void
     {
         Carbon::setTestNow('2030-01-02T00:00:00Z');
