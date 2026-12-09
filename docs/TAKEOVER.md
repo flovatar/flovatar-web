@@ -62,6 +62,31 @@ Signature + Flovan time (since Dec 2026):
   the next-target label, and the live FT clock. **Default OFF** (key missing or not a boolean true). With FT off and no
   `next`, the right-hand clock block is not drawn at all.
 
+Effect-only phases — "glitch only" (Dec 2026, Luca: "just keep the video effect, remove the banner and the text"):
+- A phase with `"strip": false` (or the file-wide `"strip": false`), or simply without `title`, `text` and `link`, has
+  NO strip: no text, no buttons, no signature, no FT, nothing in the layout (the spacer stays 0). The API then sends
+  `strip:false`, `title:null`, `lines:[]`, `link:null`, `signature:null`, `labels:[]` (no words leave the server) and
+  `next` without its label. Only the glitch bursts run (`style: glitch`, timing from `glitch`).
+- Mask flash: the file's `glyph` asset (e.g. `mask-glyph-light.svg`) shows for a moment in a random free corner —
+  `"mask": {"min": 40, "max": 90, "msMin": 150, "msMax": 300, "size": 40}` = defaults (key missing = defaults; `false`
+  / `null` = no flashes; clamped to ≥ 20 s apart, 80–400 ms, 24–64 px). Opacity 0.6, `pointer-events:none`, below the
+  site nav and above the env banner, never on a link/button/field/nav (9-point `elementsFromPoint` check; no free
+  corner = skip this one). Not within 1.5 s of user input.
+- Quiet pages: nothing at all (no bursts, no mask) on wallet / transaction / sign-in pages — any path segment in
+  `QUIET_SEGMENTS` (`takeover-core.mjs`: builder, pack(s), collection, passkey, login, admin, checkout, sign, claim, swap,
+  wallet, …) or in the file's `"quiet": ["segment", …]`; and while a dialog / wallet popup / tx loader (`.txl`) is open.
+- `prefers-reduced-motion: reduce` = no bursts and no mask. The strip's Calm/× preferences don't apply (no strip).
+- Older servers (prod before the site-v2 release) don't send `strip`/`mask`: the script derives effect-only from the
+  empty title/text/link and uses the mask defaults, so the same `k.js` + config work on both.
+
+```json
+{"until": "2026-12-24T00:00:00Z", "glyph": "mask-glyph-light.svg",
+ "assets": {"mask-glyph-light.svg": {"for": ["takeover"]}},
+ "glitch": {"min": 25, "max": 70, "intensity": 0.6},
+ "phases": [{"id": "g01", "from": "2026-12-10T15:00:00Z", "style": "glitch", "strip": false,
+             "mask": {"min": 40, "max": 90, "msMin": 150, "msMax": 300, "size": 40}}]}
+```
+
 ## Overlay guarantees
 
 - No wallet interaction: the script never calls FCL, login/nonce or signing code; its UI is in a closed shadow root, so

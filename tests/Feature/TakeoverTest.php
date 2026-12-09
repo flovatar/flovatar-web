@@ -265,6 +265,72 @@ class TakeoverTest extends TestCase
         $this->assertFalse($at('2030-01-02T00:00:00Z')->json('overlay.ft'));
     }
 
+    public function test_effect_only_phase_sends_no_words_only_the_glitch_and_the_mask(): void
+    {
+        $this->mode('takeover', 'on');
+        $this->routes();
+        $cfg = json_decode(file_get_contents($this->dir.'/config.json'), true);
+        // g0: no title/text/link at all (= effect only by itself); p1 keeps its strip; p2: explicit strip:false with text
+        array_unshift($cfg['phases'], ['id' => 'g0', 'from' => '2029-12-31T00:00:00Z', 'style' => 'glitch']);
+        $cfg['phases'][2]['strip'] = false;
+        $cfg['phases'][2]['next'] = ['at' => '2030-01-05T17:00:00Z', 'label' => 'SECRET-NEXT-LABEL'];
+        $cfg['quiet'] = ['market', 'BAD SEG', 'market', '../x'];
+        file_put_contents($this->dir.'/config.json', json_encode($cfg));
+        Takeover::flushMemo();
+        $at = function (string $t) {
+            Carbon::setTestNow($t);
+
+            return $this->withoutCookies()->getJson('/api/v2/takeover')->assertOk();
+        };
+
+        $r = $at('2029-12-31T12:00:00Z');
+        $this->assertTrue($r->json('overlay.active'));
+        $this->assertFalse($r->json('overlay.strip'));
+        $this->assertSame('glitch', $r->json('overlay.style'));
+        $this->assertNull($r->json('overlay.title'));
+        $this->assertSame([], $r->json('overlay.lines'));
+        $this->assertNull($r->json('overlay.signature'), 'no signature either (the global line stays on the server)');
+        $this->assertFalse($r->json('overlay.ft'));
+        $this->assertSame([], $r->json('overlay.labels'));
+        $this->assertSame(Takeover::MASK_DEFAULTS, $r->json('overlay.mask'));
+        $this->assertStringStartsWith('/api/v2/takeover/asset/glyph.svg?v=', $r->json('overlay.glyph'), 'the mask image = the glyph asset');
+        $this->assertSame(['market'], $r->json('overlay.quiet'));
+        foreach (['SIGNATURE', 'NEXT-LABEL', 'FIRST', 'Hide'] as $n) {
+            $this->assertStringNotContainsString($n, $r->getContent());
+        }
+
+        // a normal phase still has its strip and no mask
+        $r = $at('2030-01-02T00:00:00Z');
+        $this->assertTrue($r->json('overlay.strip'));
+        $this->assertSame('FIRST-TITLE', $r->json('overlay.title'));
+        $this->assertNull($r->json('overlay.mask'));
+
+        // explicit strip:false wins over the phase's own words; next keeps only its time
+        $r = $at('2030-01-04T00:00:00Z');
+        $this->assertFalse($r->json('overlay.strip'));
+        $this->assertSame(['at' => '2030-01-05T17:00:00Z', 'label' => null], $r->json('overlay.next'));
+        foreach (['SECOND', 'SECRET-NEXT-LABEL', 'SIGNATURE'] as $n) {
+            $this->assertStringNotContainsString($n, $r->getContent());
+        }
+
+        // mask settings: clamped; false/null = no flashes; file-level default
+        $this->assertSame(['min' => 20, 'max' => 20, 'msMin' => 80, 'msMax' => 80, 'size' => 24],
+            Takeover::maskSettings(['mask' => ['min' => 1, 'max' => 2, 'msMin' => 5, 'msMax' => 1, 'size' => 3]], []));
+        $this->assertSame(['min' => 60, 'max' => 120, 'msMin' => 400, 'msMax' => 400, 'size' => 64],
+            Takeover::maskSettings([], ['mask' => ['min' => 60, 'max' => 120, 'msMin' => 900, 'msMax' => 999, 'size' => 99]]));
+        $this->assertNull(Takeover::maskSettings(['mask' => false], []));
+        $this->assertNull(Takeover::maskSettings(['mask' => null], ['mask' => ['min' => 40]]));
+        $this->assertNull(Takeover::maskSettings([], ['mask' => false]));
+
+        // file-level strip:false turns every phase into effect-only
+        $cfg['strip'] = false;
+        file_put_contents($this->dir.'/config.json', json_encode($cfg));
+        Takeover::flushMemo();
+        $r = $at('2030-01-02T00:00:00Z');
+        $this->assertFalse($r->json('overlay.strip'));
+        $this->assertStringNotContainsString('FIRST', $r->getContent());
+    }
+
     public function test_assets_only_when_declared_published_and_visible(): void
     {
         Carbon::setTestNow('2030-01-02T00:00:00Z');
