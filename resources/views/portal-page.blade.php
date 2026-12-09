@@ -11,12 +11,15 @@
     $notOpen = $isTease || $isAnnounced; // the crossing is not open yet: notify + test run, no steps
     $isLive = $mode === 'live';
     $isPaused = $mode === 'paused';
-    $opensWhen = $opensWhen ?? 'early next year';
+    $opensWhen = $opensWhen ?? 'January–February 2027';
+    // campaign reveals (controller, PORTAL_PAGE_REVEAL_*_AT): before S12/S13 the not-yet-open copy names neither the FUB nor Desiglicious
+    $reveal = $reveal ?? ['fub' => true, 'desiglicious' => true];
+    $revealFub = (bool) ($reveal['fub'] ?? false);
     $title = $isLive ? 'The Portal is open · Flovatar' : 'The Portal · Flovatar';
     // PROPOSED copy (tease fix + announced mode, ENG-1 2026-12-09): Luca's OK pending
     $description = match (true) {
-        $isTease => 'The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, '.$opensWhen.'. Try the test run now.',
-        $isAnnounced => 'The expedition made it to the other side: Solana. The Portal opens with the mainnet launch, '.$opensWhen.'. Explore the test run today.',
+        $isTease => 'The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, targeted for '.$opensWhen.'. Try the test run now.',
+        $isAnnounced => 'The expedition made it to the other side: Solana. Crossing not open yet: targeted for '.$opensWhen.', with the Solana mainnet launch. Explore the test site today.',
         default => 'Take your Flovatar to the other side: one way, one to one, no rush. Five years after launch, a second start.',
     };
     $pageUrl = \App\Support\Chain::flowUrl().'/portal';
@@ -67,7 +70,7 @@
                 <p class="pp-eyebrow">CONTACT RESTORED</p>
                 <h1 class="pp-h1">The Portal</h1>
                 {{-- PROPOSED (was "The way through opens on the anniversary.") --}}
-                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens with the Solana mainnet launch, {{ $opensWhen }}.</p>
+                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens with the Solana mainnet launch, targeted for {{ $opensWhen }}.</p>
                 <div class="pp-ctas">
                     <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
                     <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Try the test run</a>
@@ -76,10 +79,11 @@
                 {{-- PROPOSED copy, announced mode (S11): Luca's OK pending --}}
                 <p class="pp-eyebrow">CONTACT CONFIRMED</p>
                 <h1 class="pp-h1">The Portal</h1>
-                <p class="pp-sub">The expedition made it through. The other side is Solana, and that's where Flovatar builds next. The crossing opens with the Solana mainnet launch, {{ $opensWhen }}: one way, one to one, no rush.</p>
+                <p class="pp-sub">The expedition made it through. The other side is Solana, and that's where Flovatar builds next. When it opens, the crossing is one way, one to one, and there's no rush.</p>
+                <p class="pp-status" data-pp-status><strong>Crossing not open yet.</strong> Targeted for {{ $opensWhen }}, with the Solana mainnet launch.</p>
                 <div class="pp-ctas">
                     <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
-                    <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Explore the test run</a>
+                    <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Explore the test site</a>
                 </div>
                 <p class="pp-small">Nothing to do today. Your Flovatar keeps working at home on Flow.</p>
 @else
@@ -158,7 +162,7 @@
         <div class="pp-wrap">
             <div class="pp-story__text">
                 <p class="pp-quote">Two years of silence. Then a signal from the Kaax Belt: &ldquo;Loud and clear, Control. We're home.&rdquo;</p>
-                <p>The expedition's ship slipped into an uncharted porthole on the Meta Highway. On the other side they found rocks that can hold life: the Asteroid Islands. That's where Flovatar builds next, with more room to build: the Islands, the FUB, Desiglicious and the ĐUST economy.</p>
+                <p>The expedition's ship slipped into an uncharted porthole on the Meta Highway. On the other side they found rocks that can hold life: the Asteroid Islands. That's where Flovatar builds next, with more room to build: {{ \App\Support\PortalPage::nextChapter($reveal) }}.</p>
                 <p>In real life, the other side is <strong>Solana</strong>. Your Flovatar can cross one way, one to one: same number, same traits, the Flobits it wears.</p>
             </div>
             <ul class="pp-cards">
@@ -187,9 +191,9 @@
             <div class="pp-panel pp-testrun">
 @if($isAnnounced)
                 {{-- PROPOSED copy, announced mode --}}
-                <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test run</h3>
-                <p>solana.flovatar.com runs on Solana's test network: the Islands, the FUB, the builders and the market, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
-                <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Open the test run</a>
+                <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test site</h3>
+                <p>solana.flovatar.com runs on Solana's test network: {{ $revealFub ? 'the Islands, the FUB, the builders and the market' : 'the Islands, the builders and the market' }}, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
+                <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Explore the test site</a>
 @else
                 <h3 class="pp-h3 pp-h3--lg">Feel it first: the test run</h3>
                 <p>Take a test Flovatar and a TerraKit from the Flow testnet to Solana's test network and build an island. Play money, nothing real crosses.</p>
@@ -208,14 +212,14 @@
             <div class="pp-faq__list">
                 <details class="pp-qa">
                     <summary>Is Flovatar moving to Solana?</summary>
-                    <p>Flovatar's next chapter is built on Solana: the Asteroid Islands, the FUB, Desiglicious and the ĐUST economy. It gives us more room to build. Your Flovatar can come along through the Portal {{ $notOpen ? 'once it opens, whenever you\'re ready' : 'whenever you\'re ready' }}; until then it keeps working on Flow, its home.</p>
+                    <p>Flovatar's next chapter is built on Solana: {{ \App\Support\PortalPage::nextChapter($reveal, 'the Asteroid Islands') }}. It gives us more room to build. Your Flovatar can come along through the Portal {{ $notOpen ? 'once it opens, whenever you\'re ready' : 'whenever you\'re ready' }}; until then it keeps working on Flow, its home.</p>
                 </details>
 @if(! $isPaused)
                 <details class="pp-qa">
                     <summary>When does the Portal open?</summary>
 @if($notOpen)
                     {{-- PROPOSED (was "On the anniversary.") --}}
-                    <p>With the Solana mainnet launch, {{ $opensWhen }}. Get notified above and we'll ping you the day it opens.</p>
+                    <p>{{ $isAnnounced ? 'Not yet: the' : 'The' }} crossing is targeted for {{ $opensWhen }}, with the Solana mainnet launch. Get notified above and we'll ping you the day it opens.</p>
 @else
                     <p>It's open, and it stays open.</p>
 @endif
@@ -253,8 +257,13 @@
 @endif
 @if(! $isTease)
                 <details class="pp-qa">
+@if($revealFub)
                     <summary>What about ĐUST, Islands and the FUB?</summary>
                     <p>They're coming to the other side. Try the Islands and the FUB in the test run today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones {{ $isAnnounced ? 'arrive with mainnet and are' : 'are' }} announced here first.</p>
+@else
+                    <summary>What about the Islands and TerraKits?</summary>
+                    <p>Every TerraKit becomes an island on the other side. Try the Islands on the test site today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones {{ $isAnnounced ? 'arrive with mainnet and are' : 'are' }} announced here first.</p>
+@endif
                 </details>
 @endif
             </div>

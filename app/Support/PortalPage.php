@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -61,7 +62,65 @@ class PortalPage
     {
         $w = trim((string) config('portal_page.opens_when', ''));
 
-        return $w !== '' ? $w : 'early next year';
+        return $w !== '' ? $w : 'January–February 2027';
+    }
+
+    /**
+     * Campaign reveals (PORTAL_PAGE_REVEAL_FUB_AT / PORTAL_PAGE_REVEAL_DESIGLICIOUS_AT): may the not-yet-open page
+     * (tease, announced) name this product yet? Unset or unreadable = not named (default), an ISO time = named from
+     * then on. live/paused (mainnet) always name everything. Stealth testers can preview another moment with
+     * ?pp_at=<ISO time> (that response is never shared).
+     */
+    public static function revealed(string $what, ?string $mode = null, ?Request $request = null): bool
+    {
+        $request ??= request();
+        $mode ??= self::mode($request);
+        if (! in_array($mode, ['tease', 'announced'], true)) {
+            return true;
+        }
+        $at = self::parseTime((string) (config('portal_page.reveals', [])[$what] ?? ''));
+
+        return $at !== null && self::now($request)->greaterThanOrEqualTo($at);
+    }
+
+    /** "Builds next" list of the story / FAQ, growing with the reveals (S11 Islands → S12 + FUB → S13 the full line). */
+    public static function nextChapter(array $reveal, string $islands = 'the Islands'): string
+    {
+        $fub = (bool) ($reveal['fub'] ?? false);
+        $desig = (bool) ($reveal['desiglicious'] ?? false);
+
+        return match (true) {
+            $fub && $desig => $islands.', the FUB, Desiglicious and the ĐUST economy',
+            $fub => $islands.', the FUB and more on the way',
+            $desig => $islands.', Desiglicious and more on the way',
+            default => $islands.', where every TerraKit becomes an island, and more on the way',
+        };
+    }
+
+    /** Now, or the stealth-only preview moment ?pp_at=<ISO time>. */
+    private static function now(?Request $request): CarbonImmutable
+    {
+        $at = $request ? trim((string) $request->query('pp_at', '')) : '';
+        if ($at !== '' && Stealth::gated($request) && ($t = self::parseTime($at)) !== null) {
+            $request->attributes->set('portal_page.stealth', true);
+
+            return $t;
+        }
+
+        return CarbonImmutable::now('UTC');
+    }
+
+    private static function parseTime(string $s): ?CarbonImmutable
+    {
+        $s = trim($s);
+        if ($s === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}/', $s)) {
+            return null;
+        }
+        try {
+            return CarbonImmutable::parse($s, 'UTC');
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -17,8 +17,12 @@
  *   PORTAL_PAGE_CROSSING_URL   "Start crossing". Empty = the Portal URL of config/solana_pointers.php
  *                              (SOLANA_PORTAL_URL / App\Support\Chain::portalUrl()).
  *   PORTAL_PAGE_CARD_FUNDING   true = step 2 says "Add SOL with card or Apple Pay" (only once Privy funding is on mainnet).
- *   PORTAL_PAGE_OPENS          words for when the crossing opens in tease/announced copy (default "early next year";
- *                              change it on 1 Jan, e.g. "early 2027" / "in February"). Never a countdown.
+ *   PORTAL_PAGE_OPENS          target window of the crossing in tease/announced copy, read as "targeted for <words>"
+ *                              (default "January–February 2027"). Never a countdown.
+ *   PORTAL_PAGE_REVEAL_FUB_AT / PORTAL_PAGE_REVEAL_DESIGLICIOUS_AT
+ *                              ISO times (campaign beats S12 / S13): before them the tease/announced copy names neither
+ *                              (only the Portal, the other side, the Islands/TerraKits). Unset (default) = not named.
+ *                              Stealth testers preview another moment with /portal?pp_at=<ISO time>.
  *   PORTAL_PAGE_OG_TEASE / PORTAL_PAGE_OG_ANNOUNCED (empty = the tease still) / PORTAL_PAGE_OG_LIVE
  *                              absolute og:image URLs (1600x900 campaign stills, hosted outside this public repo).
  *                              Empty = the site's share.png.
@@ -39,7 +43,14 @@ return [
     'og_tease' => trim((string) env('PORTAL_PAGE_OG_TEASE', '')),
     'og_announced' => trim((string) env('PORTAL_PAGE_OG_ANNOUNCED', '')),
     'og_live' => trim((string) env('PORTAL_PAGE_OG_LIVE', '')),
-    'opens_when' => trim((string) env('PORTAL_PAGE_OPENS', 'early next year')),
+    'opens_when' => trim((string) env('PORTAL_PAGE_OPENS', 'January–February 2027')),
+
+    // Campaign reveals for the not-yet-open modes (tease, announced): from this ISO time on (e.g. 2026-12-18T17:00:00Z)
+    // the page names the product; unset/unreadable = never named. live/paused always name everything.
+    'reveals' => [
+        'fub' => trim((string) env('PORTAL_PAGE_REVEAL_FUB_AT', '')),
+        'desiglicious' => trim((string) env('PORTAL_PAGE_REVEAL_DESIGLICIOUS_AT', '')),
+    ],
 
     // Notify-me form → CRM (App\Services\Crm\NewsletterSignup double opt-in): contacts join this static list and get
     // this tag; new contacts get the source "portal-<mode>".

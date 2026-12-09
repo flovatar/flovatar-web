@@ -102,6 +102,18 @@
     font-size: 15px;
     color: var(--pp-muted);
 }
+// announced mode: the plain "not open yet" status line under the hero text
+.pp .pp-status {
+    margin-top: 16px;
+    max-width: 34em;
+    padding: 10px 14px;
+    border-left: 3px solid var(--pp-yellow, #FCEB4F);
+    background: rgba(255, 255, 255, .06);
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--pp-paper);
+}
+.pp .pp-status strong { color: var(--pp-yellow, #FCEB4F); font-weight: 700; }
 
 // ---------------------------------------------------------------- buttons (site v2 shape: square, ink border, hard shadow)
 .pp .pp-btn {
