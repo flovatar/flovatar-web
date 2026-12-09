@@ -61,7 +61,7 @@ class PortalPage
     {
         $w = trim((string) config('portal_page.opens_when', ''));
 
-        return $w !== '' ? $w : 'early next year';
+        return $w !== '' ? $w : 'January–February 2027';
     }
 
     /**

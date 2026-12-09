@@ -17,8 +17,8 @@
  *   PORTAL_PAGE_CROSSING_URL   "Start crossing". Empty = the Portal URL of config/solana_pointers.php
  *                              (SOLANA_PORTAL_URL / App\Support\Chain::portalUrl()).
  *   PORTAL_PAGE_CARD_FUNDING   true = step 2 says "Add SOL with card or Apple Pay" (only once Privy funding is on mainnet).
- *   PORTAL_PAGE_OPENS          words for when the crossing opens in tease/announced copy (default "early next year";
- *                              change it on 1 Jan, e.g. "early 2027" / "in February"). Never a countdown.
+ *   PORTAL_PAGE_OPENS          target window of the crossing in tease/announced copy, read as "targeted for <words>"
+ *                              (default "January–February 2027"). Never a countdown.
  *   PORTAL_PAGE_OG_TEASE / PORTAL_PAGE_OG_ANNOUNCED (empty = the tease still) / PORTAL_PAGE_OG_LIVE
  *                              absolute og:image URLs (1600x900 campaign stills, hosted outside this public repo).
  *                              Empty = the site's share.png.
@@ -39,7 +39,7 @@ return [
     'og_tease' => trim((string) env('PORTAL_PAGE_OG_TEASE', '')),
     'og_announced' => trim((string) env('PORTAL_PAGE_OG_ANNOUNCED', '')),
     'og_live' => trim((string) env('PORTAL_PAGE_OG_LIVE', '')),
-    'opens_when' => trim((string) env('PORTAL_PAGE_OPENS', 'early next year')),
+    'opens_when' => trim((string) env('PORTAL_PAGE_OPENS', 'January–February 2027')),
 
     // Notify-me form → CRM (App\Services\Crm\NewsletterSignup double opt-in): contacts join this static list and get
     // this tag; new contacts get the source "portal-<mode>".

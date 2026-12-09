@@ -11,12 +11,12 @@
     $notOpen = $isTease || $isAnnounced; // the crossing is not open yet: notify + test run, no steps
     $isLive = $mode === 'live';
     $isPaused = $mode === 'paused';
-    $opensWhen = $opensWhen ?? 'early next year';
+    $opensWhen = $opensWhen ?? 'January–February 2027';
     $title = $isLive ? 'The Portal is open · Flovatar' : 'The Portal · Flovatar';
     // PROPOSED copy (tease fix + announced mode, ENG-1 2026-12-09): Luca's OK pending
     $description = match (true) {
-        $isTease => 'The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, '.$opensWhen.'. Try the test run now.',
-        $isAnnounced => 'The expedition made it to the other side: Solana. The Portal opens with the mainnet launch, '.$opensWhen.'. Explore the test run today.',
+        $isTease => 'The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, targeted for '.$opensWhen.'. Try the test run now.',
+        $isAnnounced => 'The expedition made it to the other side: Solana. Crossing not open yet: targeted for '.$opensWhen.', with the Solana mainnet launch. Explore the test site today.',
         default => 'Take your Flovatar to the other side: one way, one to one, no rush. Five years after launch, a second start.',
     };
     $pageUrl = \App\Support\Chain::flowUrl().'/portal';
@@ -67,7 +67,7 @@
                 <p class="pp-eyebrow">CONTACT RESTORED</p>
                 <h1 class="pp-h1">The Portal</h1>
                 {{-- PROPOSED (was "The way through opens on the anniversary.") --}}
-                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens with the Solana mainnet launch, {{ $opensWhen }}.</p>
+                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens with the Solana mainnet launch, targeted for {{ $opensWhen }}.</p>
                 <div class="pp-ctas">
                     <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
                     <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Try the test run</a>
@@ -76,10 +76,11 @@
                 {{-- PROPOSED copy, announced mode (S11): Luca's OK pending --}}
                 <p class="pp-eyebrow">CONTACT CONFIRMED</p>
                 <h1 class="pp-h1">The Portal</h1>
-                <p class="pp-sub">The expedition made it through. The other side is Solana, and that's where Flovatar builds next. The crossing opens with the Solana mainnet launch, {{ $opensWhen }}: one way, one to one, no rush.</p>
+                <p class="pp-sub">The expedition made it through. The other side is Solana, and that's where Flovatar builds next. When it opens, the crossing is one way, one to one, and there's no rush.</p>
+                <p class="pp-status" data-pp-status><strong>Crossing not open yet.</strong> Targeted for {{ $opensWhen }}, with the Solana mainnet launch.</p>
                 <div class="pp-ctas">
                     <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
-                    <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Explore the test run</a>
+                    <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Explore the test site</a>
                 </div>
                 <p class="pp-small">Nothing to do today. Your Flovatar keeps working at home on Flow.</p>
 @else
@@ -187,9 +188,9 @@
             <div class="pp-panel pp-testrun">
 @if($isAnnounced)
                 {{-- PROPOSED copy, announced mode --}}
-                <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test run</h3>
+                <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test site</h3>
                 <p>solana.flovatar.com runs on Solana's test network: the Islands, the FUB, the builders and the market, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
-                <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Open the test run</a>
+                <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Explore the test site</a>
 @else
                 <h3 class="pp-h3 pp-h3--lg">Feel it first: the test run</h3>
                 <p>Take a test Flovatar and a TerraKit from the Flow testnet to Solana's test network and build an island. Play money, nothing real crosses.</p>
@@ -215,7 +216,7 @@
                     <summary>When does the Portal open?</summary>
 @if($notOpen)
                     {{-- PROPOSED (was "On the anniversary.") --}}
-                    <p>With the Solana mainnet launch, {{ $opensWhen }}. Get notified above and we'll ping you the day it opens.</p>
+                    <p>{{ $isAnnounced ? 'Not yet: the' : 'The' }} crossing is targeted for {{ $opensWhen }}, with the Solana mainnet launch. Get notified above and we'll ping you the day it opens.</p>
 @else
                     <p>It's open, and it stays open.</p>
 @endif
