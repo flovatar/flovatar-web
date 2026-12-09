@@ -40,6 +40,11 @@ class PortalPageController extends Controller
             'cardFunding' => (bool) config('portal_page.card_funding', false),
             'opensWhen' => PortalPage::opensWhen(),
             'ogImage' => self::ogImage($mode),
+            // campaign reveals (PORTAL_PAGE_REVEAL_*_AT): FUB from S12, Desiglicious from S13; unset = not named
+            'reveal' => [
+                'fub' => PortalPage::revealed('fub', $mode, $request),
+                'desiglicious' => PortalPage::revealed('desiglicious', $mode, $request),
+            ],
         ]);
         if (PortalPage::sawStealth($request)) {
             $response->header('Cache-Control', 'private, no-store');

@@ -32,6 +32,7 @@ class PortalPageTest extends CrmTestCase
             'portal_page.card_funding' => false,
             'portal_page.og_tease' => '',
             'portal_page.og_live' => '',
+            'portal_page.reveals' => ['fub' => '', 'desiglicious' => ''],
             'solana_site.hosts' => [],
             'solana_site.url' => '',
             'solana_site.flow_pill' => false,
@@ -154,10 +155,10 @@ class PortalPageTest extends CrmTestCase
             'Nothing to do today. Your Flovatar keeps working at home on Flow.', 'Explore the other side today: the test site',
             'nothing carries over to mainnet', 'data-pp-notify', 'Get a ping when it opens',
             "Not yet: the crossing is targeted for January–February 2027, with the Solana mainnet launch. Get notified above and we'll ping you the day it opens.",
-            'What about ĐUST, Islands and the FUB?', 'arrive with mainnet', 'One way, one to one', 'Only here', 'data-phase="idle"'] as $s) {
+            'What about the Islands and TerraKits?', 'arrive with mainnet', 'One way, one to one', 'Only here', 'data-phase="idle"'] as $s) {
             $this->assertStringContainsString($s, $page, $s);
         }
-        foreach (['Start crossing', 'How it works', 'Before you cross', 'How long does a crossing take?', 'pp-banner', 'The Portal is open',
+        foreach (['FUB', 'Desiglicious', 'Start crossing', 'How it works', 'Before you cross', 'How long does a crossing take?', 'pp-banner', 'The Portal is open',
             "It's open, and it stays open.", 'anniversary', '16 DEC', 'Pack Rewind', 'testnet.flovatar.com', 'soon', 'early next year', 'Open the test run'] as $s) {
             $this->assertStringNotContainsStringIgnoringCase($s, $page, $s);
         }
@@ -175,6 +176,88 @@ class PortalPageTest extends CrmTestCase
         // notify works in announced mode, source portal-announced
         $this->postJson('/portal/notify', ['email' => 'ann@example.test', 'consent' => 1])->assertOk()->assertJson(['state' => 'done']);
         $this->assertSame('portal-announced', Contact::where('email', 'ann@example.test')->value('source'));
+    }
+
+    /**
+     * Campaign reveals (PORTAL_PAGE_REVEAL_FUB_AT / _DESIGLICIOUS_AT): on 16 Dec the not-yet-open page talks only about the
+     * Portal, the other side and the Islands/TerraKits; the FUB appears from S12, Desiglicious from S13, by time alone.
+     */
+    public function test_fub_and_desiglicious_only_from_their_reveal_beats(): void
+    {
+        $this->mode('announced');
+        $fubAt = '2026-12-18T17:00:00Z';
+        $desigAt = '2026-12-20T17:00:00Z';
+        $html = fn () => $this->get('/portal')->assertOk()->getContent();
+        $page = fn () => strip_tags($this->main($html()));
+        try {
+            // default (unset) = never named, whatever the date
+            $this->travelTo(\Carbon\Carbon::parse('2027-01-01T00:00:00Z'));
+            $p = $page();
+            $this->assertStringNotContainsString('FUB', $p);
+            $this->assertStringNotContainsString('Desiglicious', $p);
+
+            config(['portal_page.reveals' => ['fub' => $fubAt, 'desiglicious' => $desigAt]]);
+            // S11, 16 Dec 17:00: Portal, other side, Islands/TerraKits, not open, test site, notify
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-16T17:00:00Z'));
+            $h = $html();
+            $this->assertStringNotContainsString('FUB', $h);
+            $this->assertStringNotContainsString('Desiglicious', $h);
+            $p = $page();
+            foreach (['That\'s where Flovatar builds next, with more room to build: the Islands, where every TerraKit becomes an island, and more on the way.',
+                'Flovatar\'s next chapter is built on Solana: the Asteroid Islands, where every TerraKit becomes an island, and more on the way.',
+                'runs on Solana\'s test network: the Islands, the builders and the market, with test copies',
+                'What about the Islands and TerraKits?', 'Every TerraKit becomes an island on the other side.',
+                'Crossing not open yet.', 'Targeted for January–February 2027', 'Explore the test site', 'Get notified', 'other side'] as $s) {
+                $this->assertStringContainsString($s, $p, $s);
+            }
+            // one second before S12: still nothing
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-18T16:59:59Z'));
+            $this->assertStringNotContainsString('FUB', $page());
+
+            // S12, 18 Dec 17:00: the FUB, Desiglicious still unnamed
+            $this->travelTo(\Carbon\Carbon::parse($fubAt));
+            $p = $page();
+            $this->assertStringNotContainsString('Desiglicious', $p);
+            foreach (['more room to build: the Islands, the FUB and more on the way.', 'built on Solana: the Asteroid Islands, the FUB and more on the way.',
+                'the Islands, the FUB, the builders and the market', 'What about ĐUST, Islands and the FUB?'] as $s) {
+                $this->assertStringContainsString($s, $p, $s);
+            }
+            $this->assertStringNotContainsString('What about the Islands and TerraKits?', $p);
+
+            // S13, 20 Dec 17:00: the full line
+            $this->travelTo(\Carbon\Carbon::parse($desigAt));
+            $p = $page();
+            $this->assertStringContainsString('more room to build: the Islands, the FUB, Desiglicious and the ĐUST economy.', $p);
+            $this->assertStringContainsString('built on Solana: the Asteroid Islands, the FUB, Desiglicious and the ĐUST economy.', $p);
+
+            // junk = not named; live always names everything
+            config(['portal_page.reveals' => ['fub' => 'tomorrow', 'desiglicious' => 'yes']]);
+            $this->assertStringNotContainsString('FUB', $page());
+            $this->mode('live');
+            $this->assertStringContainsString('the FUB, Desiglicious and the ĐUST economy', $page());
+            $this->assertTrue(PortalPage::revealed('fub'));
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /** ?pp_at= previews another moment for stealth testers only, and that response is never shared. */
+    public function test_reveal_preview_is_stealth_only(): void
+    {
+        $this->mode('announced');
+        config(['portal_page.reveals' => ['fub' => '2026-12-18T17:00:00Z', 'desiglicious' => '2026-12-20T17:00:00Z']]);
+        try {
+            $this->travelTo(\Carbon\Carbon::parse('2026-12-16T17:00:00Z'));
+            $res = $this->get('/portal?pp_at=2026-12-21T00:00:00Z')->assertOk();
+            $this->assertStringNotContainsString('FUB', $this->main($res->getContent()), 'anonymous: the query is ignored');
+            $this->assertStringContainsString('public', (string) $res->headers->get('Cache-Control'));
+            $cookie = Stealth::makeCookie('s', null, 10);
+            $res = $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get('/portal?pp_at=2026-12-21T00:00:00Z')->assertOk();
+            $this->assertStringContainsString('the FUB, Desiglicious and the ĐUST economy', $this->main($res->getContent()));
+            $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
+        } finally {
+            $this->travelBack();
+        }
     }
 
     public function test_nav_item_in_both_navigations_and_portal_links_go_to_the_page(): void

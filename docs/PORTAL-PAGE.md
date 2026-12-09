@@ -37,6 +37,14 @@ Other keys:
 - `PORTAL_PAGE_CARD_FUNDING=true`: step 2 says "Add SOL with card or Apple Pay" (only once Privy funding is on mainnet).
 - `PORTAL_PAGE_OPENS`: target window of the crossing in the tease/announced copy, read as "targeted for …" (default
   `January–February 2027`). Never a countdown.
+- `PORTAL_PAGE_REVEAL_FUB_AT` / `PORTAL_PAGE_REVEAL_DESIGLICIOUS_AT`: ISO times of the campaign beats that reveal them
+  (S12 / S13, e.g. `2026-12-18T17:00:00Z` / `2026-12-20T17:00:00Z`). Before them the tease/announced copy names neither:
+  story + FAQ say "the Islands, where every TerraKit becomes an island, and more on the way", the test-site box lists
+  "the Islands, the builders and the market", the last FAQ is "What about the Islands and TerraKits?". From the FUB time:
+  "the Islands, the FUB and more on the way" + the FUB FAQ; from both: the full line (+ Desiglicious, ĐUST economy).
+  Unset/unreadable (default) = never named; `live`/`paused` always name everything. The switch is time-based (no flip,
+  no deploy; the edge copy follows within its TTL). Stealth testers preview another moment with `/portal?pp_at=<ISO>`
+  (response `private, no-store`).
 - `PORTAL_PAGE_OG_TEASE` / `PORTAL_PAGE_OG_ANNOUNCED` (empty = the tease still) / `PORTAL_PAGE_OG_LIVE`: absolute og:image URLs of the 1600×900 campaign stills. They are not in
   this repo (public before the campaign posts them); empty = `share.png`.
 

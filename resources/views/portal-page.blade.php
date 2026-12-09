@@ -12,6 +12,9 @@
     $isLive = $mode === 'live';
     $isPaused = $mode === 'paused';
     $opensWhen = $opensWhen ?? 'January–February 2027';
+    // campaign reveals (controller, PORTAL_PAGE_REVEAL_*_AT): before S12/S13 the not-yet-open copy names neither the FUB nor Desiglicious
+    $reveal = $reveal ?? ['fub' => true, 'desiglicious' => true];
+    $revealFub = (bool) ($reveal['fub'] ?? false);
     $title = $isLive ? 'The Portal is open · Flovatar' : 'The Portal · Flovatar';
     // PROPOSED copy (tease fix + announced mode, ENG-1 2026-12-09): Luca's OK pending
     $description = match (true) {
@@ -159,7 +162,7 @@
         <div class="pp-wrap">
             <div class="pp-story__text">
                 <p class="pp-quote">Two years of silence. Then a signal from the Kaax Belt: &ldquo;Loud and clear, Control. We're home.&rdquo;</p>
-                <p>The expedition's ship slipped into an uncharted porthole on the Meta Highway. On the other side they found rocks that can hold life: the Asteroid Islands. That's where Flovatar builds next, with more room to build: the Islands, the FUB, Desiglicious and the ĐUST economy.</p>
+                <p>The expedition's ship slipped into an uncharted porthole on the Meta Highway. On the other side they found rocks that can hold life: the Asteroid Islands. That's where Flovatar builds next, with more room to build: {{ \App\Support\PortalPage::nextChapter($reveal) }}.</p>
                 <p>In real life, the other side is <strong>Solana</strong>. Your Flovatar can cross one way, one to one: same number, same traits, the Flobits it wears.</p>
             </div>
             <ul class="pp-cards">
@@ -189,7 +192,7 @@
 @if($isAnnounced)
                 {{-- PROPOSED copy, announced mode --}}
                 <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test site</h3>
-                <p>solana.flovatar.com runs on Solana's test network: the Islands, the FUB, the builders and the market, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
+                <p>solana.flovatar.com runs on Solana's test network: {{ $revealFub ? 'the Islands, the FUB, the builders and the market' : 'the Islands, the builders and the market' }}, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
                 <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Explore the test site</a>
 @else
                 <h3 class="pp-h3 pp-h3--lg">Feel it first: the test run</h3>
@@ -209,7 +212,7 @@
             <div class="pp-faq__list">
                 <details class="pp-qa">
                     <summary>Is Flovatar moving to Solana?</summary>
-                    <p>Flovatar's next chapter is built on Solana: the Asteroid Islands, the FUB, Desiglicious and the ĐUST economy. It gives us more room to build. Your Flovatar can come along through the Portal {{ $notOpen ? 'once it opens, whenever you\'re ready' : 'whenever you\'re ready' }}; until then it keeps working on Flow, its home.</p>
+                    <p>Flovatar's next chapter is built on Solana: {{ \App\Support\PortalPage::nextChapter($reveal, 'the Asteroid Islands') }}. It gives us more room to build. Your Flovatar can come along through the Portal {{ $notOpen ? 'once it opens, whenever you\'re ready' : 'whenever you\'re ready' }}; until then it keeps working on Flow, its home.</p>
                 </details>
 @if(! $isPaused)
                 <details class="pp-qa">
@@ -254,8 +257,13 @@
 @endif
 @if(! $isTease)
                 <details class="pp-qa">
+@if($revealFub)
                     <summary>What about ĐUST, Islands and the FUB?</summary>
                     <p>They're coming to the other side. Try the Islands and the FUB in the test run today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones {{ $isAnnounced ? 'arrive with mainnet and are' : 'are' }} announced here first.</p>
+@else
+                    <summary>What about the Islands and TerraKits?</summary>
+                    <p>Every TerraKit becomes an island on the other side. Try the Islands on the test site today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones {{ $isAnnounced ? 'arrive with mainnet and are' : 'are' }} announced here first.</p>
+@endif
                 </details>
 @endif
             </div>
