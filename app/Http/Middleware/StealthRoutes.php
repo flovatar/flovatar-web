@@ -16,8 +16,19 @@ class StealthRoutes
 {
     public function handle(Request $request, Closure $next)
     {
-        foreach (Stealth::PATHS as $feature => $patterns) {
+        if (\App\Support\SolanaPointers::passkeyRedirect($request)) {
+            return $next($request); // /passkey -> the Solana account (SolanaSignupController)
+        }
+        foreach (Stealth::paths() as $feature => $patterns) {
             if (! $request->is(...$patterns) || ! Stealth::isStealth($feature)) {
+                continue;
+            }
+            // the Solana FUB host serves its own /fub pages (config/solfub.php), not the Flow FUB feature
+            if ($feature === 'fub' && \App\Support\SolFub::onHost($request)) {
+                continue;
+            }
+            // same for the Solana Islands pages (config/solana_islands.php) on their host
+            if ($feature === 'islands' && \App\Support\CrossChain::islandsHere($request)) {
                 continue;
             }
             if ($request->is(...Stealth::SELF_AUTH_PATHS)) {

@@ -1,4 +1,5 @@
 import Alpine from "alpinejs";
+import {chainData} from './chain-data';
 import {claimEntries, planClaimChunks, legacyRounds, listedSummary, totalFlobits, flowCheck, flowToAdd} from './claim-plan.mjs';
 
 /*
@@ -30,7 +31,8 @@ function templateByFlowId(templates, id){
     return templateMap.get(parseInt(id, 10));
 }
 
-Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dustPerDayScore) => ({
+// chainData: the Solana host's collection page adds its chain mixin (resources/js/sol-collection); Flow = this object as is
+chainData('collectionData', (address, addressName, templates, dustEnabled, dustPerDayScore) => ({
     templates: templates,
     address: address,
     addressName: addressName,
@@ -46,6 +48,12 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     flobotSales: [],
     collectibles: [],
     packs: [],
+    // Pack Rewind (testnet, window.PACK_REWIND): testnet pack ids aren't in the mainnet id ranges, so the type/art come
+    // from /api/pack-rewind/owned; Sportvatar rewind packs are listed in the same Packs tab.
+    rewindPacks: {},
+    sportPacks: [],
+    // template id of the user's own Spark / Boosters (the hardcoded ids below are mainnet's; testnet re-minted them)
+    boostTpl: {},
     claimables: {},
     // batched Flobit claim in progress / last result (window.claimFlobitsInBatches events)
     claimRun: {kind: '', active: false, done: 0, total: 0, flobits: 0, failed: false, finished: false},
@@ -94,6 +102,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     showTerraKit: false,
     showDustPack: false,
     dustPackWrapperClass: '',
+    showGenesis: null,      // 'standard' | 'deluxe' while a Genesis pack is in the open modal
+    genesisOpening: false,
     activeTab: 'flovatar',
     burnList: Alpine.$persist([]),
     burnRarity: Alpine.$persist(null),
@@ -125,6 +135,8 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         });
         this.$watch('showPackModal', () => {
             if(!self.showPackModal){
+                self.showGenesis = null;
+                self.genesisOpening = false;
                 self.showPackAnimation = false;
                 self.showPackOpening = false;
                 self.fadePackOpening = false;
@@ -627,7 +639,46 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         return this.componentsSparkBooster().length;
     },
     packCountTotal(){
-        return this.packs.length;
+        return this.packs.length + this.sportPacks.length;
+    },
+    tplImg(kind, fallback){
+        return '/api/image/template/' + (this.boostTpl[kind] || fallback);
+    },
+    async loadRewindPacks(){
+        if(!window.PACK_REWIND || !this.address){ return; }
+        try {
+            const r = await window.axios.get('/api/pack-rewind/owned', {params: {address: this.address}});
+            const map = {};
+            _.each(r.data.flovatar || [], (p) => { if(p.series){ map[String(p.packId)] = p; } });
+            this.rewindPacks = map;
+            this.sportPacks = r.data.sportvatar || [];
+        } catch (e) {
+            console.warn('pack-rewind owned packs failed', e);
+        }
+    },
+    // standard | deluxe | flobits | terrakit | dustpack
+    packType(pack){
+        const rw = this.rewindPacks[String(pack)];
+        if(rw){
+            return {'genesis-standard': 'standard', 'genesis-deluxe': 'deluxe', 'flobit-s2': 'flobits', 'terrakit': 'terrakit', 'dust-flobit': 'dustpack'}[rw.series] || 'standard';
+        }
+        return (pack > 6800) ? ((pack>9799) ? ((pack>10799) ? ((pack>15799 || pack>15689) ? 'dustpack' : 'terrakit') : 'flobits') : 'deluxe') : 'standard';
+    },
+    packArt(pack){
+        return {standard: '/images/pack-standard.png', deluxe: '/images/pack-deluxe.png', flobits: '/images/pack_flobits_loop_square.svg', terrakit: '/images/pack-terrakit.svg', dustpack: '/images/pack-dust.svg'}[this.packType(pack)];
+    },
+    packLabel(pack){
+        return {standard: 'Standard', deluxe: 'Deluxe', flobits: 'Flobits S2', terrakit: 'TerraKit', dustpack: 'Dust Flobits'}[this.packType(pack)];
+    },
+    packClass(pack){
+        return {standard: 'rare', deluxe: 'legendary', flobits: 'epic', terrakit: 'rare', dustpack: 'rare'}[this.packType(pack)];
+    },
+    sportPackClass(p){
+        const s = p.series || '';
+        return s.endsWith('legendary') ? 'legendary' : (s.endsWith('epic') ? 'epic' : (s.endsWith('rare') ? 'rare' : ''));
+    },
+    sportPackUrl(p){
+        return '/pack-rewind?open=sportvatar-' + p.packId;
     },
     componentsSparkBooster(){
         return memoized('componentsSparkBooster', this.dataVersion + '|' + this.components.length, () => _.filter(Alpine.raw(this.components), function(component){
@@ -703,6 +754,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
             this.address = data.address;
         }
         this.loadComponents();
+        this.loadRewindPacks();
     },
     flovatarDust(){
         let commDust = this.claimables.flovatarCommunityDust ? this.claimables.flovatarCommunityDust : 0.0
@@ -782,6 +834,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         if(this.address == ''){
             this.address = data.address;
         }
+        this.loadRewindPacks();
     },
     loadCollectionsFlovatar(data){
         this.flovatars = data.flovatars; this.dataVersion++;
@@ -831,6 +884,20 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
                 return !check;
             });
 
+            if(this.showGenesis && this.genesisOpening){ this.loadComponents(); return; }  // already playing
+            if(this.showGenesis){
+                // 2021 opening animation (7.2 s), then the usual fade to the pack contents
+                self.fadePackOpening = false;
+                self.genesisOpening = true;
+                this.$nextTick(() => {
+                    const v = this.$refs.genesisOpen;
+                    if(v){ v.currentTime = 0; v.play().catch(() => null); }
+                });
+                setTimeout(function(){ self.fadePackOpening = true; }, 4700);
+                setTimeout(function(){ self.fadePackCompleted = true; }, 7000);
+                this.loadComponents();
+                return;
+            }
             if(this.showTerraKit){
                 document.getElementById("front_panel_pulse").classList.add('hide')
 
@@ -1016,10 +1083,16 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         self.legendarySaleCount = 0;
         self.flobitsCount = {};
         self.flobitsSaleCount = {};
+        const tpl = {};
+        const noteTpl = (it) => {
+            const k = it.category == 'spark' ? 'spark' : (it.category == 'boost' ? it.rarity : null);
+            if(k && it.templateId && !tpl[k]){ tpl[k] = it.templateId; }
+        };
 
         let collection = [];
         _.each(self.componentSalesTemp, function(item){
             collection.push(item);
+            noteTpl(item.metadata);
             if(item.metadata.category == 'spark'){
                 self.sparkCount++;
                 self.sparkSaleCount++;
@@ -1046,6 +1119,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
         });
         _.each(self.componentsTemp, function(item){
             collection.push(item);
+            noteTpl(item);
             if(item.category == 'spark'){
                 self.sparkCount++;
             } else if(item.category == 'boost' && item.rarity == 'rare'){
@@ -1065,6 +1139,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
                 }
             }
         });
+        self.boostTpl = tpl;
 
         let rawTemplates = Alpine.raw(self.templates);
         this.components = collection.sort(function (l,r){
@@ -1161,11 +1236,14 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     },
     selectPackToOpen(pack){
         if(this.showOpenPack()){
-            this.selectedPackType = (pack > 6800) ? ((pack>9799) ? ((pack>10799) ? ((pack>15799 || pack>15689) ? 'dustpack' : 'terrakit') : 'flobits') : 'deluxe') : 'standard';
+            const type = this.packType(pack);
+            this.selectedPackType = type;
             this.componentsPackTemp = this.components;
-            if(pack>9799){
-                this.showTerraKit = (pack>10799 && (pack<15689)) ? true : false;
-                this.showDustPack = (pack>15799 || pack>15689) ? true : false;
+            if(type == 'flobits' || type == 'terrakit' || type == 'dustpack' || type == 'standard' || type == 'deluxe'){
+                this.showTerraKit = type == 'terrakit';
+                this.showDustPack = type == 'dustpack';
+                this.showGenesis = (type == 'standard' || type == 'deluxe') ? type : null;
+                this.genesisOpening = false;
                 console.log(pack);
                 console.log(this.showTerraKit);
                 console.log(this.showDustPack);
@@ -1178,6 +1256,7 @@ Alpine.data('collectionData', (address, addressName, templates, dustEnabled, dus
     },
     startPackOpening(){
         this.showPackAnimation = true;
+        if(this.showGenesis){ return; }  // the loop video keeps playing until the tx is sealed
 
         if(this.showTerraKit){
             document.getElementById("pulse1").beginElement()

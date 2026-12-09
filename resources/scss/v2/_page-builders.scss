@@ -1,0 +1,23 @@
+// Site v2 builders (Flovatar, Flobot, Psyche Likee, Asteroid, islands builder). The machine UI is illustration and
+// stays as designed; only the page chrome around it follows v2 (no magenta glow under the navigation, v2 buttons).
+.site-v2 .flovatar-builder::after {
+    display: none;
+}
+
+// Two-line labels ("Check availability") on the fixed-width machine buttons: let them wrap like the v1 ones did.
+.site-v2 .btns-list .btn.btn-tall .inner {
+    white-space: normal;
+    text-align: center;
+    line-height: .95;
+}
+
+@include media('<desktop') {
+    .site-v2 .btns-list .btn.btn-tall {
+        font-size: 15px;
+        letter-spacing: 0;
+
+        .inner {
+            padding: 2px 4px 0;
+        }
+    }
+}

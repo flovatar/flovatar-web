@@ -1,0 +1,139 @@
+# Production JS/CSS for the Forge sites, built here instead of on the (3.8 GB, shared) server where webpack gets
+# OOM-killed. Each build is published as a single-commit ref `refs/assets/<site>` (NOT a branch: never cloned, never
+# merged, replaced on every build) holding the built files + BUILD_SHA. The site's Forge deploy script waits until
+# BUILD_SHA equals the commit it is about to deploy, then unpacks it. Details: docs/ASSETS-PIPELINE.md.
+name: assets
+
+on:
+  push:
+    branches: [develop, relaunch/laravel12]
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: "Sites to build, comma separated (testnet,solana,staging,prod); empty = the branch's default sites"
+        required: false
+        default: ""
+      force:
+        description: "Rebuild even when the build inputs did not change"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write # push refs/assets/<site> with the default GITHUB_TOKEN (no repo secrets)
+
+concurrency:
+  group: assets-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.plan.outputs.sites }}
+    steps:
+      - id: plan
+        env:
+          BRANCH: ${{ github.ref_name }}
+          INPUT_SITES: ${{ github.event.inputs.sites }}
+        run: |
+          # branch -> sites whose Forge deploy runs that branch
+          case "$BRANCH" in
+            develop)              sites="testnet,solana,staging" ;;  # testnet.flovatar.com, solana.flovatar.com + staging.flovatar.com (mainnet) all deploy develop
+            relaunch/laravel12)   sites="prod" ;;
+            *)                    sites="" ;;
+          esac
+          [ -n "$INPUT_SITES" ] && sites="$INPUT_SITES"
+          json=$(printf '%s' "$sites" | tr ', ' '\n\n' | grep -E '^(testnet|solana|staging|prod)$' | jq -R . | jq -sc .)
+          echo "branch $BRANCH -> $json"
+          echo "sites=$json" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.plan.outputs.sites) }}
+    env:
+      SITE: ${{ matrix.site }}
+      REF: refs/assets/${{ matrix.site }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build inputs hash
+        id: inputs
+        run: |
+          # everything except PHP/Blade/docs-only paths: a change there re-uses the last build of this site
+          hash=$(git ls-tree -r HEAD \
+            | grep -vE $'\t(app|bootstrap|config|database|routes|tests|docs|lang|storage)/|\tresources/(views|lang)/|\t[^/]*\\.md$|\t(composer\\.(json|lock)|phpunit\\.xml|artisan)$' \
+            | sha256sum | cut -c1-40)
+          echo "input=$SITE-$hash" >> "$GITHUB_OUTPUT"
+          echo "build inputs: $SITE-$hash"
+
+      - name: Re-use the last build when only PHP/Blade changed
+        id: reuse
+        env:
+          INPUT: ${{ steps.inputs.outputs.input }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          reuse=false
+          if [ "$FORCE" != "true" ] && git fetch -q --depth=1 --no-tags origin "+$REF:$REF" 2>/dev/null \
+             && [ "$(git show "$REF:BUILD_INPUT" 2>/dev/null)" = "$INPUT" ]; then
+            reuse=true
+            mkdir -p "$RUNNER_TEMP/out" && git archive "$REF" | tar -x -C "$RUNNER_TEMP/out"
+            echo "re-using $(git show "$REF:BUILD_SHA") (same build inputs)"
+          fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.reuse.outputs.reuse != 'true'
+        with:
+          node-version: 22 # the server runs 22.x
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: npm ci
+        if: steps.reuse.outputs.reuse != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: npm run production (+ portal:privy)
+        if: steps.reuse.outputs.reuse != 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          set -a; . ".github/build-env/$SITE.env"; set +a
+          npm run production
+          if [ "${BUILD_PORTAL_PRIVY:-0}" = "1" ] && node -e 'process.exit(require("./package.json").scripts["portal:privy"] ? 0 : 1)'; then
+            npm run portal:privy -- --force
+          fi
+          BUILD_PORTAL_PRIVY="${BUILD_PORTAL_PRIVY:-0}" node .github/scripts/check-assets.mjs
+
+      - name: Package
+        if: steps.reuse.outputs.reuse != 'true'
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out/public" "$out/storage/app"
+          cp -a public/js public/css public/mix-manifest.json "$out/public/"
+          [ -d storage/app/fx ] && cp -a storage/app/fx "$out/storage/app/"
+          git status --porcelain --ignored -- public storage/app | grep -vE ' (public/(js|css|mix-manifest\.json)|storage/app/fx)/?$' || true
+
+      - name: Publish refs/assets/${{ matrix.site }}
+        env:
+          INPUT: ${{ steps.inputs.outputs.input }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/out"; cd "$out"
+          rm -rf .git FILES.sha256
+          echo "$GITHUB_SHA" > BUILD_SHA
+          echo "$SITE" > BUILD_SITE
+          echo "$INPUT" > BUILD_INPUT
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > BUILD_RUN
+          find public storage -type f | LC_ALL=C sort | xargs sha256sum > FILES.sha256
+          echo "$(wc -l < FILES.sha256) files, $(du -sh . | cut -f1)"
+          git init -q && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "assets $SITE @ $GITHUB_SHA ($GITHUB_REF_NAME)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$REF"
+          echo "published $REF = $(git rev-parse HEAD) for $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

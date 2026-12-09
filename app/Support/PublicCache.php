@@ -38,7 +38,6 @@ class PublicCache
         'admin', 'admin/*', 'sanctum/*',
         'api/v2/auth/*',
         'passkey', 'passkey/*',
-        'quests', 'quests/*',
     ];
 
     /** GET paths that never need a session, even for logged-in users (images, JSON). */
@@ -56,11 +55,17 @@ class PublicCache
         'flovatars/*', 'flobots/*', 'collectibles/*', 'components/*', 'flobits/*', 'dust/accessories/*',
         'collection/*',
         'transactions', 'transactions/*',
-        'get-started', 'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
-        'fub-sale', 'land-sale',
+        'explore', 'story', 'terms', 'privacy', 'policy', 'dust',
+        'portal', // flovatar.com/portal (PORTAL_PAGE_MODE): same page for every visitor; 404 while off
         'api/image/*', 'templates/svg/*', 'templates/data/*',
         'accessories/json/*', 'evm/collections/*',
     ];
+
+    /** Public pages of the Solana host only (App\Support\Chain): /get-started left the Flow site (its 404 stays uncached there). */
+    public const SOLANA_PUBLIC_PATHS = ['get-started'];
+
+    /** PUBLIC_PATHS that stay private on the Solana host: /portal there is the Portal itself, not flovatar.com/portal. */
+    public const SOLANA_PRIVATE_PATHS = ['portal'];
 
     /** Read-only search endpoints called with POST from public pages (no CSRF, no session). */
     public const READONLY_POST_PATHS = [
@@ -68,6 +73,8 @@ class PublicCache
         'showroom/search', 'showroom/flobot/search', 'showroom/dust-collectible/search',
         'transactions/search',
         'builder/search', 'flobot/builder/search',
+        // islands: re-read one island from the chain into the index (changes no user state; throttled per IP)
+        'api/islands/*/refresh',
     ];
 
     /** Status codes a shared cache may keep for 60 s. */
@@ -135,6 +142,8 @@ class PublicCache
     {
         return in_array($request->getMethod(), ['GET', 'HEAD'], true)
             && self::isStateless($request)
-            && $request->is(...self::PUBLIC_PATHS);
+            && (Chain::isSolana($request)
+                ? ($request->is(...self::PUBLIC_PATHS) && ! $request->is(...self::SOLANA_PRIVATE_PATHS)) || $request->is(...self::SOLANA_PUBLIC_PATHS)
+                : $request->is(...self::PUBLIC_PATHS));
     }
 }

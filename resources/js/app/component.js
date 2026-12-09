@@ -5,6 +5,7 @@ Alpine.data('componentData', (address, templates, componentSaleOffer) => ({
     address: address,
     componentSaleOffer: componentSaleOffer,
     isLoading: true,
+    fromIndex: false, // shown from our index (e.g. on Flow EVM): read-only
     component: null,
     sale: null,
     currentPrice : null,
@@ -44,6 +45,9 @@ Alpine.data('componentData', (address, templates, componentSaleOffer) => ({
         return !this.isSale();
     },
     isOwned(){
+        if(this.fromIndex){
+            return false;
+        }
         if(this.user && this.address){
             return this.user.addr == this.address;
         }
