@@ -61,34 +61,6 @@ export function nextBurstDelay(min = 25, max = 70, rand = Math.random) {
     return lo + (hi - lo) * rand();
 }
 
-/**
- * What the strip shows besides the title/lines, from the public overlay config `o` (App\Support\Takeover):
- *  - sig:   the signature line or null; sigFt: the phase start as "FT …" next to it (only while o.ft)
- *  - clock: null (nothing on the right) or {label, ft, countdown}
- *      next target set: label "next · <label>", ft = target FT (only while o.ft), countdown = true
- *      no next target:  the live FT clock (label "now") while o.ft, else no clock at all
- * FT stamps are OFF unless the server sends ft === true (default off).
- */
-export function stripParts(o, now = new Date()) {
-    const L = (o && o.labels) || {};
-    const ft = !!(o && o.ft === true);
-    const out = { sig: null, sigFt: null, clock: null };
-    if (o && o.signature) {
-        out.sig = o.signature;
-        if (ft && o.from) out.sigFt = 'FT ' + formatFt(new Date(o.from));
-    }
-    if (o && o.next) {
-        out.clock = {
-            label: (L.next || 'Next') + (o.next.label ? ' · ' + o.next.label : ''),
-            ft: ft ? 'FT ' + formatFt(new Date(o.next.at)) : null,
-            countdown: true,
-        };
-    } else if (ft) {
-        out.clock = { label: L.now || 'FT', ft: 'FT ' + formatFt(now), countdown: false, live: true };
-    }
-    return out;
-}
-
 /** Same-site path or https URL (everything else — javascript:, data:, … — is dropped). */
 export function safeHref(url) {
     if (typeof url !== 'string') return null;

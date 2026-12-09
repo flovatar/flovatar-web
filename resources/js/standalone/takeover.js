@@ -10,7 +10,7 @@
 //  - accessibility: each burst frame stays ≥ 340 ms (≤ 3 changes per second, WCAG 2.3.1), bursts change hue not
 //    brightness, prefers-reduced-motion = no bursts and no typing effect, "Calm" turns bursts off, × hides the strip
 //    until the next phase.
-import { burstFrames, formatCountdown, formatFt, nextBurstDelay, safeHref, stripParts } from './takeover-core.mjs';
+import { burstFrames, formatCountdown, formatFt, nextBurstDelay, safeHref } from './takeover-core.mjs';
 
 (function () {
     const boot = window.TAKEOVER;
@@ -203,24 +203,20 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
         if (o.lines && o.lines[0]) main.appendChild(el('span', 'line', o.lines[0]));
         row.appendChild(main);
 
-        const parts = stripParts(o);
-        if (parts.clock) {
-            const clock = el('div', 'clock');
-            clock.appendChild(el('span', 'lbl', parts.clock.label));
-            if (parts.clock.live) {
-                const ft = el('span', 'ft');
-                ft.setAttribute('data-now', '');
-                clock.appendChild(ft);
-            } else if (parts.clock.ft) {
-                clock.appendChild(el('span', 'ft', parts.clock.ft));
-            }
-            if (parts.clock.countdown) {
-                const cd = el('span', 'cd');
-                cd.setAttribute('data-cd', '');
-                clock.appendChild(cd);
-            }
-            row.appendChild(clock);
+        const clock = el('div', 'clock');
+        if (o.next) {
+            clock.appendChild(el('span', 'lbl', (L.next || 'Next') + (o.next.label ? ' · ' + o.next.label : '')));
+            clock.appendChild(el('span', 'ft', 'FT ' + formatFt(new Date(o.next.at))));
+            const cd = el('span', 'cd');
+            cd.setAttribute('data-cd', '');
+            clock.appendChild(cd);
+        } else {
+            clock.appendChild(el('span', 'lbl', L.now || 'FT'));
+            const ft = el('span', 'ft');
+            ft.setAttribute('data-now', '');
+            clock.appendChild(ft);
         }
+        row.appendChild(clock);
 
         const btns = el('div', 'btns');
         if ((o.style || 'glitch') === 'glitch' && !reduced.matches) {
@@ -262,10 +258,10 @@ button.ic:hover,button.ic:focus-visible{border-color:#23EDFC;outline:none;backgr
             p.appendChild(a);
             panel.appendChild(p);
         }
-        if (parts.sig) {
+        if (o.signature) {
             const sig = el('div', 'sig');
-            sig.appendChild(el('span', null, parts.sig));
-            if (parts.sigFt) sig.appendChild(el('span', null, parts.sigFt));
+            sig.appendChild(el('span', null, o.signature));
+            sig.appendChild(el('span', null, 'FT ' + formatFt(new Date(o.from))));
             panel.appendChild(sig);
         }
         strip.appendChild(panel);

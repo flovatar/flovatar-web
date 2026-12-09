@@ -185,31 +185,6 @@ class Takeover
         return $current;
     }
 
-    /**
-     * Signature line of a phase: the phase's own `signature` when the key is present (null / "" = no signature for that
-     * phase), else the file's global `signature`. Lets the line change per beat (e.g. one line until a date, another
-     * after it) without editing the file at the switch time.
-     */
-    public static function phaseSignature(array $phase, array $raw): ?string
-    {
-        if (array_key_exists('signature', $phase)) {
-            return self::str($phase['signature'], 200);
-        }
-
-        return self::str($raw['signature'] ?? null, 200);
-    }
-
-    /**
-     * Flovan-time stamps in the strip ("FT …" next to the signature, the FT of the next target, the FT clock).
-     * Default OFF: shown only when the phase's `ft` (else the file's `ft`) is true.
-     */
-    public static function ftShown(array $phase, array $raw): bool
-    {
-        $v = array_key_exists('ft', $phase) ? $phase['ft'] : ($raw['ft'] ?? false);
-
-        return filter_var($v, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
-    }
-
     /** Is a declared asset published at $now for a visible feature? Returns its feature or null. */
     public static function assetAllowed(string $file, Carbon $now, ?Request $request = null): bool
     {
@@ -279,8 +254,7 @@ class Takeover
                     'next' => $next,
                     'glitch' => ['min' => $min, 'max' => $max, 'intensity' => max(0, min(1, (float) ($pg['intensity'] ?? $g['intensity'] ?? 0.6)))],
                     'glyph' => self::assetAllowed((string) ($raw['glyph'] ?? ''), $now, $request) ? self::assetUrl($raw['glyph']) : null,
-                    'signature' => self::phaseSignature($phase, $raw),
-                    'ft' => self::ftShown($phase, $raw),
+                    'signature' => self::str($raw['signature'] ?? null, 200),
                     'labels' => array_filter(array_map(fn ($v) => self::str($v, 60), array_intersect_key((array) ($raw['labels'] ?? []), array_flip(['next', 'dismiss', 'calm', 'open', 'now'])))),
                     // re-read at the next target (the client adds jitter) or every 10 minutes
                     'refresh' => 600,

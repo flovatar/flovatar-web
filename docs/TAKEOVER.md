@@ -55,13 +55,6 @@ Styles: `glitch` (bursts + strip), `liberated` (calm strip, no bursts), `calm` (
 https only. Stealth testers can preview any moment with `GET /api/v2/takeover?at=<ISO time>`, or on any page with
 `?tk_at=<ISO time>` (the scripts forward it; the server ignores it for everyone else).
 
-Signature + Flovan time (since Dec 2026):
-- `signature` per phase: a phase's own `"signature"` wins over the file's global one (`null` / `""` in the phase = no
-  line for that phase). So a line that changes on a date is two phases, not an edit at the switch time.
-- `"ft": true|false` (file-wide, a phase may override): the "FT …" stamps in the strip — next to the signature, under
-  the next-target label, and the live FT clock. **Default OFF** (key missing or not a boolean true). With FT off and no
-  `next`, the right-hand clock block is not drawn at all.
-
 ## Overlay guarantees
 
 - No wallet interaction: the script never calls FCL, login/nonce or signing code; its UI is in a closed shadow root, so
@@ -84,9 +77,10 @@ canvas with the overlay image (or a clearly marked placeholder while the config 
 ## Hidden code page + code quest
 
 The page exists only at the exact code path while `PUZZLE_MODE` is visible (`StaticSiteBuilder::configuredShells()`
-builds/removes the object; never in the sitemap). No claim box since 2026-12-07: the ĐUST Quests pages and endpoints
-were removed from the Flow site (they needed Flow passkey accounts, which are on hold). The `quests:create-code` CLI and
-the quest tables stay.
+builds/removes the object; never in the sitemap). Its claim button posts the code to the normal ĐUST Quests endpoint.
+The quest is created in `/quests/admin` → "New code quest" (verify type `code`, only the sha256 of the normalised code is
+stored, `hidden` = listed to a player only after they claimed it, optional `max_claims_total`). All normal quest rules
+apply: passkey account with verified email, once per account, per-account cap, season budget, per-IP review.
 
 ## Checks
 
