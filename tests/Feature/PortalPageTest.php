@@ -110,7 +110,7 @@ class PortalPageTest extends CrmTestCase
         $res = $this->get('/portal')->assertOk();
         $html = $res->getContent();
         $this->assertStringContainsString('<title>The Portal · Flovatar</title>', $html);
-        $this->assertStringContainsString('content="The terraforming expedition found a new home on the other side. The Portal opens on the anniversary. Try the test run now."', $html);
+        $this->assertStringContainsString('content="The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, early next year. Try the test run now."', $html);
         $this->assertStringContainsString('<meta property="og:title" content="The Portal · Flovatar" />', $html);
         $this->assertStringContainsString('/css/portal-page.css', $html);
         $this->assertStringContainsString('/js/portal-page.js', $html);
@@ -119,18 +119,61 @@ class PortalPageTest extends CrmTestCase
             'href="https://solana.flovatar.com" data-pp-cta="test-run">Try the test run</a>', 'Feel it first: the test run',
             'Open the test run</a>', 'Get a ping when it opens', 'placeholder="you@example.com"', 'name="hp"',
             'Email me when the Portal opens. I also get the Flovatar newsletter. One click to unsubscribe.', 'Notify me</button>',
-            "On the anniversary. Get notified above and we'll ping you.", 'In real life, the other side is <strong>Solana</strong>.',
+            'The way through opens with the Solana mainnet launch, early next year.</p>',
+            "With the Solana mainnet launch, early next year. Get notified above and we'll ping you the day it opens.", 'In real life, the other side is <strong>Solana</strong>.',
             'One way, one to one', 'No rush', 'Nobody is left behind', 'Only here', 'never ask for your seed or recovery phrase',
             'data-phase="idle"'] as $s) {
             $this->assertStringContainsString($s, $page, $s);
         }
-        foreach (['Start crossing', 'How it works', 'How long does a crossing take?', 'pp-banner'] as $s) {
+        foreach (['Start crossing', 'How it works', 'How long does a crossing take?', 'pp-banner', 'anniversary', 'CONTACT CONFIRMED'] as $s) {
             $this->assertStringNotContainsString($s, $page, $s);
         }
         $this->assertSame(8, substr_count($page, '<details class="pp-qa">'));
         $this->assertSame(1, substr_count($html, 'id="nav-portal"'), 'nav item (v1 nav)');
         $this->assertStringContainsString('<li class="active " id="nav-portal" data-portal-page="nav"><a href="http://localhost/portal">The Portal</a></li>', $html);
         $this->assertStringContainsString('public', (string) $res->headers->get('Cache-Control'), 'anonymous page is edge-cacheable');
+    }
+
+    /** S11 (16 Dec 2026): the Portal is announced, the crossing opens with mainnet (PORTAL_PAGE_OPENS); notify stays. */
+    public function test_announced(): void
+    {
+        $this->mode('announced');
+        $this->assertSame('announced', PortalPage::mode());
+        $this->assertTrue(PortalPage::acceptsNotify());
+        config(['portal_page.og_tease' => 'https://cdn.example.test/tease.png']);
+        $res = $this->get('/portal')->assertOk();
+        $html = $res->getContent();
+        $this->assertStringContainsString('<title>The Portal · Flovatar</title>', $html);
+        $this->assertStringContainsString('content="The expedition made it to the other side: Solana. The Portal opens with the mainnet launch, early next year. Explore the test run today."', $html);
+        $this->assertStringContainsString('<meta property="og:image" content="https://cdn.example.test/tease.png" />', $html, 'announced falls back to the tease still');
+        $page = $this->main($html);
+        foreach (['<div class="pp pp--announced" data-portal-page="announced">', 'CONTACT CONFIRMED', '<h1 class="pp-h1">The Portal</h1>',
+            'The crossing opens with the Solana mainnet launch, early next year: one way, one to one, no rush.',
+            'href="#notify" data-pp-cta="notify">Get notified</a>', 'href="https://solana.flovatar.com" data-pp-cta="test-run">Explore the test run</a>',
+            'Nothing to do today. Your Flovatar keeps working at home on Flow.', 'Explore the other side today: the test run',
+            'nothing carries over to mainnet', 'data-pp-notify', 'Get a ping when it opens',
+            "With the Solana mainnet launch, early next year. Get notified above and we'll ping you the day it opens.",
+            'What about ĐUST, Islands and the FUB?', 'arrive with mainnet', 'One way, one to one', 'Only here', 'data-phase="idle"'] as $s) {
+            $this->assertStringContainsString($s, $page, $s);
+        }
+        foreach (['Start crossing', 'How it works', 'Before you cross', 'How long does a crossing take?', 'pp-banner', 'The Portal is open',
+            "It's open, and it stays open.", 'anniversary', '16 DEC', 'Pack Rewind', 'testnet.flovatar.com', 'soon'] as $s) {
+            $this->assertStringNotContainsStringIgnoringCase($s, $page, $s);
+        }
+        $this->assertSame(9, substr_count($page, '<details class="pp-qa">'));
+        $this->assertStringContainsString('id="nav-portal" data-portal-page="nav"', $html, 'nav item');
+        $this->assertStringContainsString('public', (string) $res->headers->get('Cache-Control'), 'edge-cacheable');
+
+        // the words for "when" come from config (change on 1 Jan without a deploy); own og still wins
+        config(['portal_page.opens_when' => 'in February', 'portal_page.og_announced' => 'https://cdn.example.test/ann.png']);
+        $html = $this->get('/portal')->getContent();
+        $this->assertStringContainsString('The crossing opens with the Solana mainnet launch, in February:', $html);
+        $this->assertStringNotContainsString('early next year', $html);
+        $this->assertStringContainsString('content="https://cdn.example.test/ann.png"', $html);
+
+        // notify works in announced mode, source portal-announced
+        $this->postJson('/portal/notify', ['email' => 'ann@example.test', 'consent' => 1])->assertOk()->assertJson(['state' => 'done']);
+        $this->assertSame('portal-announced', Contact::where('email', 'ann@example.test')->value('source'));
     }
 
     public function test_nav_item_in_both_navigations_and_portal_links_go_to_the_page(): void
@@ -193,11 +236,16 @@ class PortalPageTest extends CrmTestCase
 
     public function test_copy_guardrails_in_every_mode(): void
     {
-        foreach (['tease', 'live', 'paused'] as $m) {
+        foreach (['tease', 'announced', 'live', 'paused'] as $m) {
             $this->mode($m);
             $page = strip_tags($this->main($this->get('/portal')->getContent()));
             foreach (self::BANNED as $w) {
                 $this->assertStringNotContainsStringIgnoringCase($w, $page, "{$m}: {$w}");
+            }
+            if (in_array($m, ['tease', 'announced'], true)) {
+                foreach (['anniversary', 'soon', '16 dec', 'is open'] as $w) {
+                    $this->assertStringNotContainsStringIgnoringCase($w, $page, "{$m} (not open yet): {$w}");
+                }
             }
             $this->assertStringContainsString('Solana', $page, "{$m}: says Solana plainly");
         }

@@ -55,6 +55,13 @@ Styles: `glitch` (bursts + strip), `liberated` (calm strip, no bursts), `calm` (
 https only. Stealth testers can preview any moment with `GET /api/v2/takeover?at=<ISO time>`, or on any page with
 `?tk_at=<ISO time>` (the scripts forward it; the server ignores it for everyone else).
 
+Signature + Flovan time (since Dec 2026):
+- `signature` per phase: a phase's own `"signature"` wins over the file's global one (`null` / `""` in the phase = no
+  line for that phase). So a line that changes on a date is two phases, not an edit at the switch time.
+- `"ft": true|false` (file-wide, a phase may override): the "FT …" stamps in the strip — next to the signature, under
+  the next-target label, and the live FT clock. **Default OFF** (key missing or not a boolean true). With FT off and no
+  `next`, the right-hand clock block is not drawn at all.
+
 ## Overlay guarantees
 
 - No wallet interaction: the script never calls FCL, login/nonce or signing code; its UI is in a closed shadow root, so

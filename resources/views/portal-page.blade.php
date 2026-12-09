@@ -1,5 +1,5 @@
 {{--
-    flovatar.com/portal on the Flow host (PORTAL_PAGE_MODE = tease | live | paused; off = 404). App\Support\PortalPage,
+    flovatar.com/portal on the Flow host (PORTAL_PAGE_MODE = tease | announced | live | paused; off = 404). App\Support\PortalPage,
     PortalPageController, docs/PORTAL-PAGE.md. Copy: ~/work/campaign/web/PORTAL-PAGE-COPY.md (Flow = home; "Solana" said
     plainly here; no deadline, no price). Same markup for every visitor of a mode (edge-cacheable). Own stylesheet + script
     (css/portal-page.css, js/portal-page.js: the WebGL porthole + the notify form), everything scoped under .pp, so the page
@@ -7,12 +7,18 @@
 --}}
 @php
     $isTease = $mode === 'tease';
+    $isAnnounced = $mode === 'announced';
+    $notOpen = $isTease || $isAnnounced; // the crossing is not open yet: notify + test run, no steps
     $isLive = $mode === 'live';
     $isPaused = $mode === 'paused';
+    $opensWhen = $opensWhen ?? 'early next year';
     $title = $isLive ? 'The Portal is open · Flovatar' : 'The Portal · Flovatar';
-    $description = $isTease
-        ? 'The terraforming expedition found a new home on the other side. The Portal opens on the anniversary. Try the test run now.'
-        : 'Take your Flovatar to the other side: one way, one to one, no rush. Five years after launch, a second start.';
+    // PROPOSED copy (tease fix + announced mode, ENG-1 2026-12-09): Luca's OK pending
+    $description = match (true) {
+        $isTease => 'The terraforming expedition found a new home on the other side. The Portal opens with the Solana mainnet launch, '.$opensWhen.'. Try the test run now.',
+        $isAnnounced => 'The expedition made it to the other side: Solana. The Portal opens with the mainnet launch, '.$opensWhen.'. Explore the test run today.',
+        default => 'Take your Flovatar to the other side: one way, one to one, no rush. Five years after launch, a second start.',
+    };
     $pageUrl = \App\Support\Chain::flowUrl().'/portal';
     $og = $ogImage !== '' ? $ogImage : 'https://flovatar.com/images/share.png';
 @endphp
@@ -60,11 +66,22 @@
 @if($isTease)
                 <p class="pp-eyebrow">CONTACT RESTORED</p>
                 <h1 class="pp-h1">The Portal</h1>
-                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens on the anniversary.</p>
+                {{-- PROPOSED (was "The way through opens on the anniversary.") --}}
+                <p class="pp-sub">The terraforming expedition got lost, slipped through a wormhole and found a new home on the other side. The way through opens with the Solana mainnet launch, {{ $opensWhen }}.</p>
                 <div class="pp-ctas">
                     <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
                     <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Try the test run</a>
                 </div>
+@elseif($isAnnounced)
+                {{-- PROPOSED copy, announced mode (S11): Luca's OK pending --}}
+                <p class="pp-eyebrow">CONTACT CONFIRMED</p>
+                <h1 class="pp-h1">The Portal</h1>
+                <p class="pp-sub">The expedition made it through. The other side is Solana, and that's where Flovatar builds next. The crossing opens with the Solana mainnet launch, {{ $opensWhen }}: one way, one to one, no rush.</p>
+                <div class="pp-ctas">
+                    <a class="pp-btn" href="#notify" data-pp-cta="notify">Get notified</a>
+                    <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run">Explore the test run</a>
+                </div>
+                <p class="pp-small">Nothing to do today. Your Flovatar keeps working at home on Flow.</p>
 @else
                 <p class="pp-eyebrow">16 DEC 2021 &rarr; 16 DEC 2026</p>
                 <h1 class="pp-h1">{{ $isLive ? 'The Portal is open' : 'The Portal' }}</h1>
@@ -93,7 +110,7 @@
     @include('partials.portal-page.notify')
 @endif
 
-@if(! $isTease)
+@if(! $notOpen)
     <section class="pp-sec pp-sec--band" id="how">
         <div class="pp-wrap">
             <h2 class="pp-h2">How it works</h2>
@@ -164,14 +181,21 @@
         </div>
     </section>
 
-@if($isTease)
+@if($notOpen)
     <section class="pp-sec pp-sec--band pp-pair">
         <div class="pp-wrap pp-pair__grid">
             <div class="pp-panel pp-testrun">
+@if($isAnnounced)
+                {{-- PROPOSED copy, announced mode --}}
+                <h3 class="pp-h3 pp-h3--lg">Explore the other side today: the test run</h3>
+                <p>solana.flovatar.com runs on Solana's test network: the Islands, the FUB, the builders and the market, with test copies that have no value. Nothing there is permanent, and nothing carries over to mainnet.</p>
+                <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Open the test run</a>
+@else
                 <h3 class="pp-h3 pp-h3--lg">Feel it first: the test run</h3>
                 <p>Take a test Flovatar and a TerraKit from the Flow testnet to Solana's test network and build an island. Play money, nothing real crosses.</p>
                 <a class="pp-btn pp-btn--ghost" href="{{ $testRunUrl }}" data-pp-cta="test-run-2">Open the test run</a>
                 <p class="pp-small">Test items: get them in Pack Rewind on testnet.flovatar.com.</p>
+@endif
             </div>
             @include('partials.portal-page.notify', ['inPair' => true])
         </div>
@@ -184,13 +208,14 @@
             <div class="pp-faq__list">
                 <details class="pp-qa">
                     <summary>Is Flovatar moving to Solana?</summary>
-                    <p>Flovatar's next chapter is built on Solana: the Asteroid Islands, the FUB, Desiglicious and the ĐUST economy. It gives us more room to build. Your Flovatar can come along through the Portal whenever you're ready; until then it keeps working on Flow, its home.</p>
+                    <p>Flovatar's next chapter is built on Solana: the Asteroid Islands, the FUB, Desiglicious and the ĐUST economy. It gives us more room to build. Your Flovatar can come along through the Portal {{ $notOpen ? 'once it opens, whenever you\'re ready' : 'whenever you\'re ready' }}; until then it keeps working on Flow, its home.</p>
                 </details>
 @if(! $isPaused)
                 <details class="pp-qa">
                     <summary>When does the Portal open?</summary>
-@if($isTease)
-                    <p>On the anniversary. Get notified above and we'll ping you.</p>
+@if($notOpen)
+                    {{-- PROPOSED (was "On the anniversary.") --}}
+                    <p>With the Solana mainnet launch, {{ $opensWhen }}. Get notified above and we'll ping you the day it opens.</p>
 @else
                     <p>It's open, and it stays open.</p>
 @endif
@@ -220,14 +245,16 @@
                     <summary>What's the email + Face ID account?</summary>
                     <p>An account on Solana made with your email and a passkey (Face ID, fingerprint or Windows Hello), run by our account provider Privy. No app to install, no recovery phrase to write down, and you can export it to Phantom, Solflare or Backpack any time.</p>
                 </details>
-@if(! $isTease)
+@if(! $notOpen)
                 <details class="pp-qa">
                     <summary>How long does a crossing take?</summary>
                     <p>Usually a few minutes after your Flow transaction is sealed. If something stalls, nothing is lost: the portal finishes the crossing or refunds your SOL automatically.</p>
                 </details>
+@endif
+@if(! $isTease)
                 <details class="pp-qa">
                     <summary>What about ĐUST, Islands and the FUB?</summary>
-                    <p>They're coming to the other side. Try the Islands and the FUB in the test run today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones are announced here first.</p>
+                    <p>They're coming to the other side. Try the Islands and the FUB in the test run today at <a href="{{ $testRunUrl }}">solana.flovatar.com</a>; the real ones {{ $isAnnounced ? 'arrive with mainnet and are' : 'are' }} announced here first.</p>
                 </details>
 @endif
             </div>

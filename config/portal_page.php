@@ -4,9 +4,11 @@
  * flovatar.com/portal on the Flow host (App\Support\PortalPage, App\Http\Controllers\PortalPageController,
  * docs/PORTAL-PAGE.md). The page wraps the Portal (the crossing UI on the Solana site) in the site's style.
  *
- *   PORTAL_PAGE_MODE           off (default) | tease | live | paused
+ *   PORTAL_PAGE_MODE           off (default) | tease | announced | live | paused
  *                              off     /portal and /portal/notify answer 404, no nav item: every page renders as before
  *                              tease   story + "Get notified" form + "Try the test run" + FAQ + scam box
+ *                              announced  the Portal is announced (S11, 16 Dec 2026): crossing opens with the Solana
+ *                                      mainnet launch (PORTAL_PAGE_OPENS), notify form + "Explore the test run" + FAQ
  *                              live    story + "Start crossing" (link to the Portal) + steps + FAQ + scam box
  *                              paused  live layout + "closed for a moment" banner, start disabled, notify form shown
  *   PORTAL_PAGE_STEALTH_MODE   optional: the mode stealth-unlocked requests (fl_s cookie / admin wallet) see instead,
@@ -15,7 +17,9 @@
  *   PORTAL_PAGE_CROSSING_URL   "Start crossing". Empty = the Portal URL of config/solana_pointers.php
  *                              (SOLANA_PORTAL_URL / App\Support\Chain::portalUrl()).
  *   PORTAL_PAGE_CARD_FUNDING   true = step 2 says "Add SOL with card or Apple Pay" (only once Privy funding is on mainnet).
- *   PORTAL_PAGE_OG_TEASE / PORTAL_PAGE_OG_LIVE
+ *   PORTAL_PAGE_OPENS          words for when the crossing opens in tease/announced copy (default "early next year";
+ *                              change it on 1 Jan, e.g. "early 2027" / "in February"). Never a countdown.
+ *   PORTAL_PAGE_OG_TEASE / PORTAL_PAGE_OG_ANNOUNCED (empty = the tease still) / PORTAL_PAGE_OG_LIVE
  *                              absolute og:image URLs (1600x900 campaign stills, hosted outside this public repo).
  *                              Empty = the site's share.png.
  *   PORTAL_PAGE_REDIRECT       absolute URL: while the mode is `off`, GET /portal answers 302 there instead of 404 (Flow
@@ -33,7 +37,9 @@ return [
     'crossing_url' => trim((string) env('PORTAL_PAGE_CROSSING_URL', '')),
     'card_funding' => (bool) env('PORTAL_PAGE_CARD_FUNDING', false),
     'og_tease' => trim((string) env('PORTAL_PAGE_OG_TEASE', '')),
+    'og_announced' => trim((string) env('PORTAL_PAGE_OG_ANNOUNCED', '')),
     'og_live' => trim((string) env('PORTAL_PAGE_OG_LIVE', '')),
+    'opens_when' => trim((string) env('PORTAL_PAGE_OPENS', 'early next year')),
 
     // Notify-me form → CRM (App\Services\Crm\NewsletterSignup double opt-in): contacts join this static list and get
     // this tag; new contacts get the source "portal-<mode>".

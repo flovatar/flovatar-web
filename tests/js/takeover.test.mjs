@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {burstFrames, flovanTime, formatCountdown, formatFt, MIN_FRAME_MS, nextBurstDelay, safeHref} from '../../resources/js/standalone/takeover-core.mjs';
+import {burstFrames, flovanTime, formatCountdown, formatFt, MIN_FRAME_MS, nextBurstDelay, safeHref, stripParts} from '../../resources/js/standalone/takeover-core.mjs';
 import {composeLayout, withSize} from '../../resources/js/standalone/pfp-core.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -45,6 +45,25 @@ test('glitch bursts: every frame >= 340 ms (<= 3 changes / s, WCAG 2.3.1), at mo
     }
     assert.ok(nextBurstDelay(1, 2, () => 0) >= 8, 'bursts never closer than 8 s');
     assert.equal(nextBurstDelay(25, 70, () => 1), 70);
+});
+
+test('strip parts: signature as sent, FT stamps only when ft === true (default off)', () => {
+    const base = { from: '2026-12-10T17:00:00Z', signature: 'SIG', labels: { next: 'next', now: 'flovan time' } };
+    // default: no ft key → signature without FT, no clock at all (no next target)
+    let p = stripParts(base);
+    assert.deepEqual(p, { sig: 'SIG', sigFt: null, clock: null });
+    for (const junk of [false, 'true', 1, null, undefined]) assert.equal(stripParts({ ...base, ft: junk }).sigFt, null);
+    // ft on → FT next to the signature + the live FT clock
+    p = stripParts({ ...base, ft: true }, new Date('2026-12-10T18:00:00Z'));
+    assert.equal(p.sigFt, 'FT ' + formatFt(new Date('2026-12-10T17:00:00Z')));
+    assert.deepEqual(p.clock, { label: 'flovan time', ft: 'FT ' + formatFt(new Date('2026-12-10T18:00:00Z')), countdown: false, live: true });
+    // next target: countdown always, target FT only with ft on
+    const nx = { ...base, next: { at: '2026-12-12T17:00:00Z', label: 'two' } };
+    assert.deepEqual(stripParts(nx).clock, { label: 'next · two', ft: null, countdown: true });
+    assert.equal(stripParts({ ...nx, ft: true }).clock.ft, 'FT ' + formatFt(new Date('2026-12-12T17:00:00Z')));
+    // no signature → nothing in the signature row
+    assert.deepEqual(stripParts({ ...base, signature: null, ft: true }).sig, null);
+    assert.equal(stripParts({ ...base, signature: null, ft: true }).sigFt, null);
 });
 
 test('links from the runtime config: same-site paths or https only', () => {

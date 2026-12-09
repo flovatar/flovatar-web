@@ -30,4 +30,10 @@ return [
 
     // "A Dust Odyssey" block: where "Watch on YouTube" goes.
     'series_url' => env('SITE_V2_SERIES_URL', 'https://www.youtube.com/@flovatar_live'),
+
+    // "A Dust Odyssey" block: the release line under the title, small kicker + big headline. Date-free by default so the
+    // home never shows a stale premiere date; set per beat without a deploy (.env + config:cache + shells), e.g.
+    // SITE_V2_SERIES_KICKER="Episode 1 · Part 1" SITE_V2_SERIES_HEADLINE="Out now". Empty headline = no release line.
+    'series_kicker' => trim((string) env('SITE_V2_SERIES_KICKER', 'A Dust Odyssey')),
+    'series_headline' => trim((string) env('SITE_V2_SERIES_HEADLINE', 'Season 1')),
 ];

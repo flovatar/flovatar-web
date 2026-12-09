@@ -146,6 +146,27 @@ class SiteV2HomeTest extends TestCase
         $this->assertStringContainsString('<noscript><img class="hv-fvstatic" src="/api/image/nobg/3980"', $block, 'first pick without JS');
     }
 
+    public function test_series_release_line_comes_from_config_and_is_date_free_by_default(): void
+    {
+        $this->v2();
+        $this->assertStringNotContainsString('16 Dec', file_get_contents(resource_path('views/partials/v2/home-series.blade.php')), 'no hard-coded premiere date');
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('<p class="hv-series__date"><small>A Dust Odyssey</small>Season 1</p>', $html);
+        $this->assertDoesNotMatchRegularExpression('#hv-series__date.{0,80}(premiere|\d{1,2} Dec)#i', $html);
+
+        config(['site_v2.series_kicker' => 'Episode 1 · Part 1', 'site_v2.series_headline' => 'Out <now>']);
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('<p class="hv-series__date"><small>Episode 1 · Part 1</small>Out &lt;now&gt;</p>', $html, 'escaped');
+
+        config(['site_v2.series_kicker' => '', 'site_v2.series_headline' => 'Season 1']);
+        $this->assertStringContainsString('<p class="hv-series__date">Season 1</p>', $this->get('/')->getContent(), 'no kicker');
+
+        config(['site_v2.series_headline' => '']);
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringNotContainsString('hv-series__date', $html, 'empty headline = no release line');
+        $this->assertStringContainsString('A Dust <em>Odyssey</em>', $html, 'the block itself stays');
+    }
+
     public function test_missing_ids_fall_back_to_existing_flovatars(): void
     {
         // testnet: none of the configured mainnet ids exist, only ids 1-10

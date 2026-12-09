@@ -17,8 +17,8 @@ use Throwable;
 /**
  * flovatar.com/portal (PORTAL_PAGE_MODE, App\Support\PortalPage, docs/PORTAL-PAGE.md).
  *
- *  GET  /portal          the page: tease | live | paused; 404 while off (and on the Solana host)
- *  POST /portal/notify   "Get notified" (tease, paused): {email, consent, hp} → CRM double opt-in (NewsletterSignup) +
+ *  GET  /portal          the page: tease | announced | live | paused; 404 while off (and on the Solana host)
+ *  POST /portal/notify   "Get notified" (tease, announced, paused): {email, consent, hp} → CRM double opt-in (NewsletterSignup) +
  *                        static list `portal-notify` + tag `portal`; source `portal-<mode>` for new contacts. JSON answer
  *                        {ok, state: done|already} or 422 {error: invalid|consent} / 429 {error: busy}. Never says more
  *                        than "already on the list".
@@ -38,13 +38,24 @@ class PortalPageController extends Controller
             'crossingUrl' => PortalPage::crossingUrl(),
             'testRunUrl' => PortalPage::testRunUrl(),
             'cardFunding' => (bool) config('portal_page.card_funding', false),
-            'ogImage' => (string) config($mode === 'tease' ? 'portal_page.og_tease' : 'portal_page.og_live', ''),
+            'opensWhen' => PortalPage::opensWhen(),
+            'ogImage' => self::ogImage($mode),
         ]);
         if (PortalPage::sawStealth($request)) {
             $response->header('Cache-Control', 'private, no-store');
         }
 
         return $response;
+    }
+
+    /** og:image per mode: announced → PORTAL_PAGE_OG_ANNOUNCED, else the tease still; tease → tease; live/paused → live. */
+    private static function ogImage(string $mode): string
+    {
+        return match ($mode) {
+            'tease' => (string) config('portal_page.og_tease', ''),
+            'announced' => (string) (config('portal_page.og_announced') ?: config('portal_page.og_tease', '')),
+            default => (string) config('portal_page.og_live', ''),
+        };
     }
 
     public function notify(Request $request, NewsletterSignup $signup): JsonResponse

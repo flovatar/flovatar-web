@@ -20,6 +20,7 @@ deadline, no price, "Solana" said plainly here).
 |---|---|---|---|
 | `off` (default) | 404 (`/portal` and `/portal/notify`) | no | no |
 | `tease` | story hero (CONTACT RESTORED) + Get notified + Try the test run + story/cards + test run box + FAQ 1–8 + scam box | yes | yes |
+| `announced` | S11 (16 Dec 2026): hero CONTACT CONFIRMED, "The crossing opens with the Solana mainnet launch, `PORTAL_PAGE_OPENS`" + Get notified + Explore the test run + story/cards + test run box (devnet: nothing permanent) + FAQ (9, no crossing steps) + scam box | yes | yes |
 | `live` | hero "The Portal is open" + **Start crossing** (link to the crossing UI) + How it works (4 steps) + Before you cross + story/cards + FAQ 1–10 + scam box | yes | no |
 | `paused` | live layout + yellow banner "closed for a moment", Start crossing disabled, notify form under the hero, H1 "The Portal", FAQ without "When does the Portal open?" | yes | yes |
 
@@ -34,7 +35,9 @@ Other keys:
 - `PORTAL_PAGE_CROSSING_URL`: "Start crossing". Empty = `SOLANA_PORTAL_URL` (`App\Support\Chain::portalUrl()`).
 - `PORTAL_PAGE_TEST_RUN_URL`: "Try the test run" (default `https://solana.flovatar.com`).
 - `PORTAL_PAGE_CARD_FUNDING=true`: step 2 says "Add SOL with card or Apple Pay" (only once Privy funding is on mainnet).
-- `PORTAL_PAGE_OG_TEASE` / `PORTAL_PAGE_OG_LIVE`: absolute og:image URLs of the 1600×900 campaign stills. They are not in
+- `PORTAL_PAGE_OPENS`: the words for when the crossing opens in the tease/announced copy (default `early next year`;
+  change it on 1 Jan, e.g. `early 2027`). Never a date or a countdown.
+- `PORTAL_PAGE_OG_TEASE` / `PORTAL_PAGE_OG_ANNOUNCED` (empty = the tease still) / `PORTAL_PAGE_OG_LIVE`: absolute og:image URLs of the 1600×900 campaign stills. They are not in
   this repo (public before the campaign posts them); empty = `share.png`.
 
 Entry points follow the page: while the mode is not `off`, `PortalPage::url()` (and so `SolanaPointers::portalUrl()`, the
