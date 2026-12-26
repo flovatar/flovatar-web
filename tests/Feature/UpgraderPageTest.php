@@ -307,7 +307,12 @@ class UpgraderPageTest extends TestCase
         $this->assertContains('upgrader', config('solana_site.flow_only'));
         $html = $this->get('/privacy')->assertOk()->getContent();
         preg_match('#id="sub-nav-builder".*?</ul>#s', $html, $builder);
-        $this->assertStringContainsString('<a href="/upgrader" data-nav="upgrader">Flobit Upgrader</a>', $builder[0]);
+        $this->assertStringNotContainsString('/upgrader', $builder[0], 'More only, not under Builder (Luca 26 Dec)');
+        preg_match('#id="sub-nav-explore".*?</ul>#s', $html, $more);
+        $this->assertStringContainsString('<a href="/upgrader" data-nav="more-upgrader">Flobit Upgrader</a>', $more[0]);
+        $page = $this->get('/upgrader')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<li class="active "[^>]*id="nav-explore"#', $page, 'More is the active entry on /upgrader');
+        $this->assertDoesNotMatchRegularExpression('#<li class="active "[^>]*id="nav-builder"#', $page);
         preg_match('#<footer id="footer".*?</footer>#s', $html, $foot);
         $this->assertStringContainsString('href="/upgrader"', $foot[0]);
     }
