@@ -101,10 +101,7 @@ class CollectibleResync extends BaseJob
             return null;
         }
 
-        $meta = $this->withCollectibleBackground($id, $meta);
-        $bgSvg = ! empty($meta['background']['templateId']) ? $this->flovatarTemplateSvg((int) $meta['background']['templateId']) : null;
-
-        return $this->composer()->compose((int) $meta['series'], $meta['layers'] ?? [], $bgSvg);
+        return $this->composer()->compose((int) $meta['series'], $meta['layers'] ?? []);
     }
 
     /** On-chain SVG of one template (get_collectible_template.cdc). */

@@ -25,8 +25,6 @@ class FlowEventTypes
         'FlovatarDustCollectible.Created', 'FlovatarDustCollectible.Withdraw', 'FlovatarDustCollectible.Deposit',
         'FlovatarDustCollectible.Updated', 'FlovatarDustCollectible.NameSet',
         'FlovatarDustCollectible.PositionChanged', 'FlovatarDustCollectible.StoryAdded',
-        // Psyche background (contract update 2026-12; no such events on a contract without the feature)
-        'FlovatarDustCollectible.BackgroundSet', 'FlovatarDustCollectible.BackgroundRemoved',
         'FlovatarDustCollectibleAccessory.Created', 'FlovatarDustCollectibleAccessory.Withdraw',
         'FlovatarDustCollectibleAccessory.Deposit', 'FlovatarDustCollectibleAccessory.Destroyed',
         'FlovatarInbox.FlovatarWithdrawDust', 'FlovatarInbox.WalletWithdrawDust',
