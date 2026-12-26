@@ -9,7 +9,7 @@
     $kickers = ['flovatar' => ['/showroom', 'Flovatars'], 'flobot' => ['/showroom/flobot', 'Flobots'], 'flobit' => ['/showroom', 'Flobits'], 'collectible' => ['/showroom/dust-collectible', 'Stardust Collectibles']];
     $label = $labels[$kind];
     $slotNames = ['accessory' => 'Accessory', 'hat' => 'Hat', 'eyeglasses' => 'Eyeglasses', 'background' => 'Background', 'other' => 'Other'];
-    $hostSlots = array_values(array_intersect_key((array) config('solana_chain.slots'), array_flip((array) (config('solana_chain.host_slots')[$kind] ?? []))));
+    $hostSlots = $kind === 'flovatar' ? ['accessory', 'hat', 'eyeglasses', 'background'] : ($kind === 'flobot' ? ['background'] : []);
     $tname = fn ($tid) => ($templates[(int) $tid] ?? '') !== '' ? $templates[(int) $tid] : 'Template #'.$tid;
     $title = $title ?? '';
     $attrs = $item ? (array) ($item['attributes'] ?? []) : [];
