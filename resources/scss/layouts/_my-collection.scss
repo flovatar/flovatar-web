@@ -1131,9 +1131,7 @@
     text-align: center;
 
     .flow-upgrade-spinner {
-        font-size: 32px;
         margin: 10px 0;
-        animation: flow-upg-spin 1.6s linear infinite;
         display: inline-block;
     }
 
@@ -1168,11 +1166,5 @@
             object-fit: contain;
             transform: scale(1.15);
         }
-    }
-}
-
-@keyframes flow-upg-spin {
-    to {
-        transform: rotate(360deg);
     }
 }

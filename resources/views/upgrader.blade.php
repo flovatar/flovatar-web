@@ -142,7 +142,7 @@
                     <p class="upg-modal__lede" x-show="flow.state == 'committing'">Approve the commit in your wallet&hellip;</p>
                     <p class="upg-modal__lede" x-show="flow.state == 'revealing'">Your 10 Flobits and 20 ĐUST are committed. Revealing your new Flobit&hellip;</p>
                     <p x-show="(flow.state == 'revealing' || flow.state == 'ready') && flow.request" x-text="flow.request ? 'Upgrade #' + flow.request.requestId + ' (' + label(flow.request.inputRarity) + ' → ' + label(flow.request.outputRarity) + ')' : ''"></p>
-                    <div class="upg-spin" x-show="flow.state == 'revealing' || flow.state == 'committing'"><span class="icon-upgrade"></span></div>
+                    <div class="upg-spin" x-show="flow.state == 'revealing' || flow.state == 'committing'">@include('partials.upg-loader')</div>
                     <p class="upg-modal__lede" x-show="flow.state == 'ready'">Your new Flobit is ready to be revealed. The result was fixed when you committed: revealing only shows it. You can also close this window and reveal it later from this page or your collection.</p>
                     <button type="button" class="v2-btn" data-upgrader="reveal" x-show="flow.state == 'ready'" @click.prevent.stop="reveal()">Reveal my Flobit</button>
                     <template x-if="flow.state == 'done' && flow.result">
