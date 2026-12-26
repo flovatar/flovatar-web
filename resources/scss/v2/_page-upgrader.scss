@@ -566,18 +566,6 @@
     margin: 18px 0;
     text-align: center;
     color: var(--upg-accent);
-    font-size: 44px;
-
-    .icon-upgrade {
-        display: inline-block;
-        animation: upg-spin 1.4s linear infinite;
-    }
-}
-
-@keyframes upg-spin {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 .site-v2 .upg-result {

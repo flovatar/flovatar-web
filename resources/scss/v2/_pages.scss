@@ -3,4 +3,5 @@
 @import 'page-data';
 @import 'page-builders';
 @import 'page-upgrader'; // /upgrader (resources/views/upgrader.blade.php)
+@import 'upg-loader'; // Flobit Upgrader loader (resources/views/partials/upg-loader.blade.php)
 @import 'market-cart'; // marketplace cart + sweep (resources/views/partials/v2/market-cart.blade.php)

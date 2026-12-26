@@ -646,7 +646,7 @@
                         <div class="flow-upgrade-steps" data-flow-upgrader="steps" x-show="flowUpg.state" x-cloak>
                             <p class="text-lg" x-show="flowUpg.state == 'revealing'">Your 10 Flobits and 20Ð are committed. Revealing your new Flobit&hellip;</p>
                             <p x-show="flowUpg.state == 'revealing' || flowUpg.state == 'ready'" x-text="flowUpg.request ? 'Upgrade #' + flowUpg.request.requestId + ' (' + flowUpg.request.inputRarity + ' → ' + flowUpg.request.outputRarity + ')' : ''"></p>
-                            <div class="flow-upgrade-spinner" x-show="flowUpg.state == 'revealing'"><span class="icon-upgrade"></span></div>
+                            <div class="flow-upgrade-spinner" x-show="flowUpg.state == 'revealing'">@include('partials.upg-loader')</div>
                             <p class="text-lg" x-show="flowUpg.state == 'ready'">Your new Flobit is ready to be revealed. The result was fixed when you committed: revealing only shows it. You can also close this window and reveal it later from this page.</p>
                             <button type="button" x-show="flowUpg.state == 'ready'" @click.prevent.stop="flowUpgReveal()" class="btn btn-pink btn-md"><span class="inner">Reveal my Flobit</span></button>
                             <template x-if="flowUpg.state == 'done' && flowUpg.result">
@@ -686,7 +686,7 @@
                         <div class="sol-upgrade-steps" data-sol-collection="upgrade-steps" x-show="solUpg.state" x-cloak>
                             <p class="text-lg" x-text="solUpg.text"></p>
                             <p x-show="solUpg.sig"><a x-bind:href="solExplorer(solUpg.sig)" target="_blank" rel="noopener">Burn transaction</a></p>
-                            <div class="sol-upgrade-spinner" x-show="solUpg.state == 'revealing'"><span class="icon-upgrade"></span></div>
+                            <div class="sol-upgrade-spinner" x-show="solUpg.state == 'revealing'">@include('partials.upg-loader')</div>
                             <button type="button" x-show="solUpg.state == 'ready'" @click.prevent.stop="solUpgReveal()" class="btn btn-pink btn-md"><span class="inner">Reveal my Flobit</span></button>
                             <button type="button" x-show="solUpg.state == 'slow'" @click.prevent.stop="solUpgWait(solUpg.request)" class="btn btn-pink btn-md"><span class="inner">Check again</span></button>
                             <div class="flovatar-card-list" x-show="solUpg.state == 'done' && solUpg.result">

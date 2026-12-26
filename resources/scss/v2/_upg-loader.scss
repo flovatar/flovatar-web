@@ -1,0 +1,114 @@
+// Flobit Upgrader loader (partials/upg-loader): /upgrader dialog + the upgrade dialog of the collection page, both chains.
+// One loop: the three arrows fly into the circle one after the other, then the circle pops (10 Flobits become 1).
+
+.site-v2 .upg-loader {
+    display: inline-block;
+    width: 72px;
+    height: 72px;
+    overflow: visible;
+}
+
+.site-v2 .upg-loader__dot,
+.site-v2 .upg-loader__ring {
+    transform-origin: 48px 20px;
+}
+
+.site-v2 .upg-loader__ring {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .site-v2 .upg-loader__arrow {
+        animation: upg-loader-arrow 1.8s linear infinite backwards;
+    }
+
+    .site-v2 .upg-loader g:nth-of-type(2) .upg-loader__arrow {
+        animation-delay: .15s;
+    }
+
+    .site-v2 .upg-loader g:nth-of-type(3) .upg-loader__arrow {
+        animation-delay: .3s;
+    }
+
+    .site-v2 .upg-loader__dot {
+        animation: upg-loader-dot 1.8s ease-out infinite;
+    }
+
+    .site-v2 .upg-loader__ring {
+        animation: upg-loader-ring 1.8s ease-out infinite;
+    }
+}
+
+// no motion wanted: the still icon, softly fading
+@media (prefers-reduced-motion: reduce) {
+    .site-v2 .upg-loader {
+        animation: upg-loader-fade 2.4s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes upg-loader-arrow {
+    0% {
+        opacity: 0;
+        transform: translateX(-12px);
+        animation-timing-function: ease-out;
+    }
+
+    18% {
+        opacity: 1;
+        transform: translateX(-7px);
+        animation-timing-function: ease-in;
+    }
+
+    42% {
+        opacity: 1;
+        transform: translateX(3px);
+    }
+
+    50%,
+    100% {
+        opacity: 0;
+        transform: translateX(10px) scale(.5);
+    }
+}
+
+@keyframes upg-loader-dot {
+    0%,
+    60% {
+        transform: scale(1);
+    }
+
+    70% {
+        transform: scale(1.3);
+    }
+
+    84% {
+        transform: scale(.94);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes upg-loader-ring {
+    0%,
+    64% {
+        opacity: 0;
+        transform: scale(1);
+    }
+
+    68% {
+        opacity: .9;
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(2);
+    }
+}
+
+@keyframes upg-loader-fade {
+    to {
+        opacity: .5;
+    }
+}

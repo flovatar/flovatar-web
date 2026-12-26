@@ -279,6 +279,17 @@ class UpgraderPageTest extends TestCase
         $this->assertStringContainsString('What you can get', $html);
     }
 
+    public function test_waiting_dialog_uses_the_upgrader_loader_not_a_spinning_icon(): void
+    {
+        $this->fakeChain(self::chain());
+        $html = $this->get('/upgrader')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<div class="upg-spin"[^>]*><svg class="upg-loader"#', $html);
+        $this->assertSame(3, substr_count($html, 'class="upg-loader__arrow"'));
+        foreach (['v2/_page-upgrader', 'layouts/_my-collection', 'sol-site'] as $sheet) {
+            $this->assertDoesNotMatchRegularExpression('#(upg|flow-upg|sol-upg)-spin \d#', file_get_contents(resource_path("scss/{$sheet}.scss")), $sheet);
+        }
+    }
+
     public function test_page_when_paused_shows_the_note_and_disabled_buttons(): void
     {
         $this->fakeChain(self::chain(false));
