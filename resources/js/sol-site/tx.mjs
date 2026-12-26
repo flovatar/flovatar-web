@@ -133,12 +133,14 @@ export const PROGRAM_ERRORS = {
     6015: 'The Flobit and the host must belong to the same wallet.',
     6022: 'Only the owner of this item can do that.',
     6023: 'You don’t own that Flobit any more.',
-    6040: 'This Flobit’s template is not known on Solana yet.',
-    6041: 'This Flobit can’t be worn here.',
-    6042: 'This Flobit is from another series.',
-    6043: 'That slot is taken: swap it instead.',
-    6044: 'The slot changed in the meantime. Reload and try again.',
-    6045: 'Two Flobits sit in that slot. Remove one first.',
+    // 6046–6051: the slot errors' codes in the current program (were 6040–6045 before later variants were added
+    // above them; flovatar-solana master programs/flovatar #[error_code]: UnknownTemplate = 6046 … SlotConflict = 6051)
+    6046: 'This Flobit’s template is not known on Solana yet.',
+    6047: 'This Flobit can’t be worn here.',
+    6048: 'This Flobit is from another series.',
+    6049: 'That slot is taken: swap it instead.',
+    6050: 'The slot changed in the meantime. Reload and try again.',
+    6051: 'Two Flobits sit in that slot. Remove one first.',
 };
 
 export function errorMessage(err) {

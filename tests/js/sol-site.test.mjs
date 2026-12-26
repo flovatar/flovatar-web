@@ -72,9 +72,16 @@ test('planEquip follows the Flow slot rules', () => {
 });
 
 test('program errors read as plain sentences', () => {
-    assert.match(errorMessage('Program log: AnchorError … custom program error: 0x179b'), /taken: swap/); // 6043
+    // codes = flovatar-solana master programs/flovatar #[error_code] (slot errors 6046–6051, were 6 off at 6040–6045)
+    assert.match(errorMessage('custom program error: 0x179e'), /not known on Solana/); // 6046 UnknownTemplate
+    assert.match(errorMessage('custom program error: 0x179f'), /can’t be worn/); // 6047 NotWearable
+    assert.match(errorMessage('Program log: AnchorError … custom program error: 0x17a1'), /taken: swap/); // 6049 SlotOccupied
     assert.match(errorMessage(new Error('User rejected the request.')), /cancelled/);
-    assert.match(errorMessage({message: '{"InstructionError":[1,{"Custom":6042}]}'}), /another series/);
+    assert.match(errorMessage({message: '{"InstructionError":[1,{"Custom":6048}]}'}), /another series/); // 6048 WrongSeries
+    assert.match(errorMessage({message: '{"InstructionError":[0,{"Custom":6050}]}'}), /changed in the meantime/); // 6050 WrongPrevFlobit
+    assert.match(errorMessage({message: '{"InstructionError":[0,{"Custom":6051}]}'}), /Two Flobits/); // 6051 SlotConflict
+    // the old (stale) codes are other errors now (6040 DustCapReached, 6042 PortalDisabled): not slot messages
+    assert.doesNotMatch(errorMessage({message: '{"InstructionError":[1,{"Custom":6042}]}'}), /another series/);
 });
 
 test('no BigInt ** in the page code (Babel turns ** into Math.pow)', () => {
