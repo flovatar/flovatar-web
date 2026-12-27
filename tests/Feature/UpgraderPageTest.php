@@ -284,7 +284,7 @@ class UpgraderPageTest extends TestCase
         $this->fakeChain(self::chain());
         $html = $this->get('/upgrader')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#<div class="upg-spin"[^>]*><svg class="upg-loader"#', $html);
-        $this->assertSame(3, substr_count($html, 'class="upg-loader__arrow"'));
+        $this->assertSame(3, substr_count($html, 'class="upg-loader__arrow '));
         foreach (['v2/_page-upgrader', 'layouts/_my-collection', 'sol-site'] as $sheet) {
             $this->assertDoesNotMatchRegularExpression('#(upg|flow-upg|sol-upg)-spin \d#', file_get_contents(resource_path("scss/{$sheet}.scss")), $sheet);
         }
