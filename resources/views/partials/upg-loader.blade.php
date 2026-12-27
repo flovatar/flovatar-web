@@ -1,8 +1,8 @@
-{{-- Flobit Upgrader loader (Luca 26 Dec): the upgrade icon, not spinning: the arrows fly into the circle, the circle pops. CSS: scss/v2/_upg-loader.scss --}}
-<svg class="upg-loader" viewBox="0 0 68 68" width="72" height="72" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-    <circle class="upg-loader__ring" cx="48" cy="20" r="12" stroke-width="3"/>
-    <circle class="upg-loader__dot" cx="48" cy="20" r="12"/>
-@foreach([0, -45, -90] as $angle)
-    <g transform="translate(48 20) rotate({{ $angle }})"><path class="upg-loader__arrow" d="M-37 0H-20M-27 -7L-20 0L-27 7"/></g>
-@endforeach
+{{-- Flobit Upgrader loader (Luca 26 Dec): the upgrade icon (same shapes as .icon-upgrade, upright), not spinning: the arrows fly into the circle, the circle pops. CSS: scss/v2/_upg-loader.scss --}}
+<svg class="upg-loader" viewBox="0 0 1117 1024" width="79" height="72" fill="currentColor" aria-hidden="true" focusable="false">
+    <circle class="upg-loader__ring" cx="555.4" cy="254.4" r="220" fill="none" stroke="currentColor" stroke-width="44"/>
+    <path class="upg-loader__dot" d="M555.442 508.897c-133.43 0-238.933-114.812-238.933-254.448s108.606-254.448 238.933-254.448 238.933 114.812 238.933 254.448c0 139.636-105.503 254.448-238.933 254.448v0zM555.442 83.782c-89.988 0-161.358 77.576-161.358 170.667s71.37 170.667 161.358 170.667c89.988 0 161.358-77.576 161.358-170.667 0-96.194-71.37-170.667-161.358-170.667z"/>
+    <path class="upg-loader__arrow upg-loader__arrow--left" d="M273.067 673.358c9.309-3.103 18.618-6.206 21.721-12.412 6.206-9.309 9.309-18.618 9.309-31.030l-27.927-186.182c-3.103-18.618-18.618-34.133-37.236-34.133l-179.976 3.103c-21.721 0-37.236 18.618-37.236 40.339s18.618 40.339 37.236 37.236l99.297-3.103-148.945 192.388c-12.412 15.515-12.412 40.339 6.206 55.855s40.339 12.412 52.752-6.206l148.945-189.285 15.515 102.4c3.103 21.721 21.721 37.236 40.339 31.030z"/>
+    <path class="upg-loader__arrow upg-loader__arrow--mid" d="M719.903 800.582c6.206-9.309 9.309-15.515 9.309-24.824s-3.103-21.721-12.412-27.927l-136.533-124.121c-12.412-12.412-34.133-12.412-49.648 0l-136.533 124.121c-15.515 12.412-18.618 40.339-3.103 55.855 12.412 15.515 37.236 18.618 52.752 3.103l74.473-68.267v248.242c0 21.721 15.515 40.339 37.236 40.339s37.236-18.618 37.236-40.339v-248.242l74.473 68.267c15.515 12.412 40.339 9.309 52.752-6.206v0z"/>
+    <path class="upg-loader__arrow upg-loader__arrow--right" d="M844.024 673.358c-9.309-3.103-18.618-6.206-21.721-12.412-6.206-9.309-9.309-18.618-9.309-31.030l27.927-186.182c3.103-18.618 18.618-34.133 37.236-34.133l179.976 3.103c21.721 0 37.236 18.618 37.236 40.339s-18.618 40.339-37.236 37.236l-99.297-3.103 148.945 192.388c12.412 15.515 12.412 40.339-6.206 55.855-15.515 12.412-40.339 12.412-52.752-6.206l-148.945-189.285-15.515 102.4c-3.103 21.721-21.721 37.236-40.339 31.030v0z"/>
 </svg>
